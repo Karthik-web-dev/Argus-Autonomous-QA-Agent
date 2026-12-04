@@ -238,7 +238,8 @@ def run_security_cases(url: str, tmp_path: Path, tag: str, only: str | None = No
 
             return dict(await asyncio.gather(*(one(case) for case in cases)))
 
-    return asyncio.run(scenario())
+    # A normal sweep takes under 20 s; fail loudly instead of hanging a CI job.
+    return asyncio.run(asyncio.wait_for(scenario(), timeout=240))
 
 
 def _for(results, check_id):

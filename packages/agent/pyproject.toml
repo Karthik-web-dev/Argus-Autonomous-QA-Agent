@@ -31,3 +31,6 @@ argus-contracts = { path = "../shared", editable = true }
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+# If any test runs longer than this, dump every thread's stack into the log, so a CI hang
+# shows exactly where it is stuck instead of silently burning the job's time.
+faulthandler_timeout = 180
