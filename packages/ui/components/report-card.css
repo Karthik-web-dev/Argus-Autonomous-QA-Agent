@@ -1,0 +1,43 @@
+.report-card{--rc-green:#81bd91;--rc-orange:#dc9e68;--rc-grey:#69716a;min-width:0;margin:0 0 12px;padding:16px 18px 18px;border:1px solid #ffffff14;border-left:3px solid var(--rc-orange);border-radius:7px;background:#111613;color:#cfd5cc;font-size:12px;display:grid;gap:14px}
+.report-card.verified{border-left-color:var(--rc-green)}
+.report-card.rejected{border-left-color:var(--rc-grey);opacity:.88}
+.report-card h3{margin:0;color:#edf0e9;font-size:15px;font-weight:560;line-height:1.35}
+.report-card h4{margin:0 0 7px;color:#879188;font-family:var(--mono,monospace);font-size:9px;font-weight:500;letter-spacing:.08em;text-transform:uppercase}
+.report-card p{margin:0;line-height:1.55}
+.report-card code{font-family:var(--mono,monospace);font-size:11px;color:#dfe4dc;overflow-wrap:anywhere}
+.report-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.report-card-title{display:flex;align-items:flex-start;gap:11px;min-width:0}
+.report-card-title small{display:block;margin-top:4px;color:#788278;font-family:var(--mono,monospace);font-size:9px;text-transform:capitalize}
+.report-severity{flex:none;padding:4px 7px;border-radius:4px;background:#272c28;color:#a0a79f;font-family:var(--mono,monospace);font-size:10px;font-weight:600}
+.report-severity.p0{background:#3a1f1f;color:#f0a0a0}.report-severity.p1{background:#3a2a1a;color:#f0bd85}.report-severity.p2{background:#312a1c;color:#dfbd81}
+.report-copy{flex:none;padding:6px 10px;border:1px solid #ffffff1f;border-radius:5px;background:transparent;color:#cfd5cc;font-size:10px;cursor:pointer}
+.report-copy:hover{background:#ffffff0d}
+.report-chips{display:flex;flex-wrap:wrap;gap:7px}
+.report-chip{padding:4px 9px;border-radius:999px;font-family:var(--mono,monospace);font-size:9px;white-space:nowrap;background:#222823;color:#9aa39b}
+.report-chip.green{background:#203326;color:#9bcda7}.report-chip.orange{background:#312a1c;color:#dfbd81}.report-chip.grey{background:#272c28;color:#a0a79f}
+.report-reason{color:#929b93;font-size:11px}
+.report-steps{list-style:decimal;margin:0;padding-left:20px;display:grid;gap:5px;line-height:1.5}
+.report-expected-actual{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.report-expected-actual section{padding:10px 12px;border:1px solid #ffffff10;border-radius:6px;background:#0e1310}
+.report-evidence{border:1px solid #ffffff12;border-radius:6px;overflow:hidden}
+.report-tabs{display:flex;flex-wrap:wrap;border-bottom:1px solid #ffffff12;background:#0e1310}
+.report-tabs button{padding:8px 13px;border:0;border-bottom:2px solid transparent;background:transparent;color:#8a948b;font-size:10px;cursor:pointer}
+.report-tabs button span{margin-left:3px;color:#677168;font-family:var(--mono,monospace)}
+.report-tabs button[aria-selected="true"]{color:#edf0e9;border-bottom-color:var(--rc-green)}
+.report-tab-panel{padding:11px 13px;min-height:54px}
+.report-files,.report-network,.report-console{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.report-network li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;font-size:11px}
+.report-network li span{overflow-wrap:anywhere}.report-network li b{font-family:var(--mono,monospace);color:#9bcda7}
+.report-network li.bad b{color:#e0a07a}
+.report-console li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;font-size:11px}
+.report-console li b{font-family:var(--mono,monospace);font-size:9px;text-transform:uppercase;color:#8a948b}
+.report-console li.error b{color:#e0a07a}.report-console li.warning b{color:#dfbd81}
+.report-empty,.report-hint{color:#788278;font-size:11px}
+.report-repro{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.report-repro>span{color:#879188;font-family:var(--mono,monospace);font-size:9px;letter-spacing:.08em;text-transform:uppercase}
+.report-repro a{color:#9bcda7;font-family:var(--mono,monospace);font-size:11px}
+.report-repro small{flex-basis:100%;color:#788278;font-size:10px}
+.reports-panel>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px}
+.reports-panel>header h2{margin:5px 0 0;color:#edf0e9;font-size:14px;font-weight:550}
+.reports-panel>header>span{color:#879188;font-family:var(--mono,monospace);font-size:9px}
+@media(max-width:700px){.report-expected-actual{grid-template-columns:1fr}.report-card-head{flex-direction:column}}

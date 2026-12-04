@@ -24,6 +24,7 @@ export default function ReplayPage() {
   const eventCount = useRunStore((state) => state.events.length);
   const panels = useMemo(() => getPanels(), []);
   const activePanel = getPanel("activity");
+  const reportsPanel = getPanel("reports");
 
   useEffect(() => {
     try {
@@ -79,6 +80,7 @@ export default function ReplayPage() {
             <span className="replay-control-hint">{loadState.error ?? (loadState.loaded ? "Events are replayed locally; no browser or API run is started." : "Loading golden fixture…")}</span>
           </section>
           {activePanel && <div id="activity"><activePanel.component runId={runId}/></div>}
+          {reportsPanel && <div id="reports"><reportsPanel.component runId={runId}/></div>}
         </section>
       </div>
     </main>

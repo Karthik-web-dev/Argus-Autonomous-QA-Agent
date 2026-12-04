@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -232,3 +233,63 @@ def crawl(
     print(f"[green]Crawl complete[/green]: {len(graph.nodes)} states, {len(graph.edges)} transitions")
     print(f"App graph: {output}")
 
+
+
+def _console_safe(text: str) -> str:
+    """Make text printable on consoles whose encoding cannot show box-drawing characters."""
+    encoding = sys.stdout.encoding or "utf-8"
+    return text.encode(encoding, errors="replace").decode(encoding, errors="replace")
+
+
+@app.command()
+def verify(
+    bug_id: str = typer.Argument(..., help="Bug ID whose Playwright repro should be re-run"),
+    url: str = typer.Option(..., "--url", help="Target application URL to test against"),
+    run_id: str | None = typer.Option(
+        None, "--run-id", help="Run that holds the repro (default: search all runs)"
+    ),
+    output: Path = typer.Option(settings.artifact_dir, help="Directory containing the run artifacts"),  # noqa: B008
+    project_dir: Path | None = typer.Option(  # noqa: B008
+        None, "--dir", help="Exported Playwright project that contains tests/repro"
+    ),
+    timeout: int = typer.Option(120, "--timeout", min=1, help="Seconds to allow the repro to run"),
+    install: bool = typer.Option(
+        False, "--install", help="Run npm install first when @playwright/test is missing"
+    ),
+) -> None:
+    """Re-run a bug's repro test against a target URL.
+
+    Exit code 0 = PASS (bug not reproducible), 1 = FAIL (bug still present),
+    2 = ERROR (the check could not run).
+    """
+    from argus.reporter.repro import VerifyStatus, verify_repro
+
+    run_dir = None
+    if run_id is not None:
+        try:
+            run_dir = RunArtifactLayout(output / "runs", run_id).run_dir
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc), param_hint="--run-id") from exc
+
+    result = verify_repro(
+        bug_id,
+        url,
+        run_dir=run_dir,
+        project_dir=project_dir,
+        runs_root=output / "runs",
+        timeout_s=timeout,
+        install_deps=install,
+    )
+    if result.repro_path is not None:
+        typer.echo(_console_safe(f"Repro: {result.repro_path}"))
+    if result.status is VerifyStatus.PASS:
+        typer.echo(typer.style(f"PASS: {bug_id} no longer reproduces on {url}", fg="green"))
+        raise typer.Exit(0)
+    if result.status is VerifyStatus.FAIL:
+        typer.echo(typer.style(f"FAIL: {bug_id} still reproduces on {url}", fg="red"))
+        typer.echo(_console_safe(result.output_tail))
+        raise typer.Exit(1)
+    typer.echo(typer.style(f"ERROR: {result.error}", fg="yellow"), err=True)
+    if result.output_tail:
+        typer.echo(_console_safe(result.output_tail), err=True)
+    raise typer.Exit(2)
