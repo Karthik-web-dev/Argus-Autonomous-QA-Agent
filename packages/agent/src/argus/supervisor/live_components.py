@@ -475,18 +475,56 @@ class LiveGate:
 
 
 class LiveRedTeam:
-    """Placeholder adapter until C-07 supplies the adversarial reviewer."""
+    """Adversarial reviewer (C-07): spec re-check by a second model plus variation replays."""
+
+    def __init__(
+        self,
+        run_id: str,
+        gateway: ModelGateway,
+        target_url: str,
+        layout: RunArtifactLayout,
+        finding_cases: dict[str, TestCase] | None = None,
+    ) -> None:
+        self.run_id = run_id
+        self.gateway = gateway
+        self.target_url = target_url
+        self.layout = layout
+        self.finding_cases = finding_cases if finding_cases is not None else {}
+
     def verify(self, finding: Finding, spec: Spec, evidence: Evidence) -> VerificationResult:
-        del spec, evidence
-        return VerificationResult(
-            finding_id=finding.id,
-            verdict="INCONCLUSIVE",
-            reason="Red Team review is not configured; implement it in C-07.",
+        from argus.agents.red_team import (
+            GATE_ACCEPT_MIN_SUCCESSES,
+            RedTeamReviewer,
+            claim_for_finding,
         )
+        from argus.browser.session import BrowserSessionFactory
+        from argus.replay import replay
+
+        reproduction = evidence.reproduction
+        if reproduction.attempts and reproduction.successes < GATE_ACCEPT_MIN_SUCCESSES:
+            # The gate did not accept it, so it will never be reported: spend no replays or tokens.
+            return VerificationResult(
+                finding_id=finding.id, verdict="INCONCLUSIVE",
+                reason="Not reviewed: the evidence gate did not accept this finding.",
+            )
+        case = self.finding_cases.get(finding.id)
+        claim = claim_for_finding(finding, spec, case.claim_ids if case else ())
+
+        async def replayer(replayable: Finding, attempts: int, variations):
+            # The browser is only launched if the model review leaves something to replay.
+            async with BrowserSessionFactory(artifact_dir=self.layout.artifacts_dir) as factory:
+                return await replay(
+                    replayable, attempts, target_url=self.target_url, browser_factory=factory,
+                    layout=self.layout, variations=variations,
+                )
+
+        reviewer = RedTeamReviewer(self.gateway, run_id=self.run_id, replayer=replayer)
+        return asyncio.run(reviewer.review(finding, evidence, claim))
 
 
 class LiveReporter:
     def build(self, findings, gates, verifications, evidence_by_finding):
+        from argus.agents.red_team import requires_red_team_confirmation
         from argus.agents.reporter import build_report
 
         gate_by_id = {item.finding_id: item for item in gates}
@@ -502,6 +540,8 @@ class LiveReporter:
                     continue
                 if gate.verdict != "ACCEPTED" or verification.verdict == "REFUTED":
                     continue
+                if requires_red_team_confirmation(finding) and verification.verdict != "CONFIRMED":
+                    continue  # low-confidence temporal findings need the Red Team's confirmation
                 # The report's numbered steps must be the ones actually executed
                 # (test-data placeholders filled in), i.e. the evidence's steps.
                 finding = finding.model_copy(update={"steps": list(evidence.steps)})
@@ -601,7 +641,7 @@ def build_live_components(
             on_screencast_frame=on_screencast_frame,
             on_action=on_action,
         ),
-        "red_team": LiveRedTeam,
+        "red_team": lambda: LiveRedTeam(run_id, gateway, target_url, layout, finding_cases),
         "reporter": LiveReporter,
         "exporter": lambda: LiveExporter(target_url),
         "event_bus": lambda: LiveEventBus(layout),

@@ -202,3 +202,14 @@ To run the Python test suite from the repository root:
 ```sh
 python -m pytest packages/shared/tests packages/agent/tests
 ```
+
+## Red Team review (C-07)
+
+Every accepted finding is attacked before it is reported. The Red Team (`argus.agents.red_team`) does two things:
+
+1. **Spec re-check** – a different model (`strong_alt` tier) sees only the spec claim and the evidence bundle (never Explorer reasoning, the oracle verdict or gate counts) and answers `violation`, `no_violation` or `unclear`.
+2. **Variation replays** – five replays through `argus.replay` varying browser, viewport, cleared session and alternate path; at least 4/5 usable replays must reproduce it.
+
+Verdicts: `CONFIRMED`, `REFUTED`, `INCONCLUSIVE`. Anything that stops the review (no model configured, budget, replay failure) is `INCONCLUSIVE`, never `CONFIRMED`. Low-confidence (<0.7) temporal findings are only reported when `CONFIRMED`.
+
+Configure the model with `ARGUS_MODEL_STRONG_ALT_*`; it must differ from the Explorer's (`cheap`) model or startup fails with `ModelConfigurationError`.
