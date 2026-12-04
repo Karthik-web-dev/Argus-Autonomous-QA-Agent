@@ -27,6 +27,7 @@ from argus.reporter.playwright_export import (
     render_package_json,
     render_playwright_config,
 )
+from argus.reporter.repro import VerifyResult, VerifyStatus, find_repro, verify_repro
 
 __all__ = [
     "DEFAULT_FLAKE_RATE_RUNS",
@@ -37,6 +38,8 @@ __all__ = [
     "FlakeFilterSummary",
     "FlakeRateReport",
     "PlaywrightExporter",
+    "VerifyResult",
+    "VerifyStatus",
     "check_case_stability",
     "check_case_stability_async",
     "export_playwright_project",
@@ -44,6 +47,7 @@ __all__ = [
     "export_test",
     "filter_exported_tests",
     "filter_exported_tests_async",
+    "find_repro",
     "measure_flake_rate",
     "measure_flake_rate_async",
     "playwright_codegen",
@@ -51,5 +55,6 @@ __all__ = [
     "render_ci_workflow",
     "render_package_json",
     "render_playwright_config",
+    "verify_repro",
     "write_flake_metrics",
 ]

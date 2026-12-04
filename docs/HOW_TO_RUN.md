@@ -135,6 +135,47 @@ argus run http://localhost:3100 --spec spec.md --output artifacts/login-run
 argus resume <run_id> --output artifacts/login-run
 ```
 
+## Verify a bug's repro test
+
+Every reported bug ships with a Playwright test at `artifacts/runs/<run_id>/tests/repro/<bug_id>.spec.ts`. The test asserts that the buggy symptom is absent, so it **fails while the bug exists and passes once it is fixed**. `argus verify` re-runs that test against a target URL:
+
+```sh
+argus verify SH-03 --url http://localhost:3101
+argus verify SH-03 --url http://localhost:3101 --run-id <run_id> --output artifacts
+argus verify SH-03 --url http://localhost:3101 --dir path/to/exported-suite
+```
+
+| Option | Required? | Description |
+|---|---:|---|
+| `BUG_ID` | Yes | Bug ID whose repro should be re-run. |
+| `--url TEXT` | Yes | Target application URL (`http://` or `https://`). |
+| `--run-id TEXT` | No | Run that holds the repro. Without it, every run under `--output` is searched; an ambiguous match is an error. |
+| `--output PATH` | No | Directory containing the run artifacts. Defaults to `artifacts`. |
+| `--dir PATH` | No | An exported Playwright project containing `tests/repro`, instead of a run. |
+| `--timeout INT` | No | Seconds to allow the repro to run. Defaults to 120. |
+| `--install` | No | Run `npm install` first when `@playwright/test` is missing from the project. |
+
+The command prints one result and sets the exit code, so it can be used in scripts and CI:
+
+| Result | Exit code | Meaning |
+|---|---:|---|
+| `PASS` | 0 | The repro passed: the bug is no longer reproducible on the target. |
+| `FAIL` | 1 | A test failed: the bug is still present. |
+| `ERROR` | 2 | The check could not run (no Node.js, no repro file, missing dependencies, unreachable target, timeout, or a browser problem). The bug state is unknown. |
+
+`ERROR` is kept separate from `FAIL` so that a stopped server or a missing browser is never mistaken for a bug that is still present.
+
+Requirements: Node.js with `npx`, `@playwright/test` installed in the exported project (`npm install` there, or pass `--install`), and a Playwright browser matching that package version. Pin `@playwright/test` to the Python Playwright version (for example `npm install --save-exact @playwright/test@1.63.0`) if `npm install` pulls a newer release that needs a different browser build.
+
+Red-to-green demo with the demo shop:
+
+```sh
+BUGS=SH-03 PORT=3101 python apps/demo-shop/app.py   # terminal 1: bug enabled
+argus verify SH-03 --url http://localhost:3101       # FAIL, exit 1
+BUGS=none PORT=3101 python apps/demo-shop/app.py     # restart clean
+argus verify SH-03 --url http://localhost:3101       # PASS, exit 0
+```
+
 ## Run the frontend and backend API
 
 The frontend form sends runs to the Python API at `http://localhost:8000`. First complete the Python setup above. Install Node.js 22, then enable Corepack (which supplies the repository-pinned pnpm version) if pnpm is not already available:
