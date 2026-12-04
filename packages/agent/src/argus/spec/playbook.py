@@ -33,7 +33,7 @@ def registered_checks() -> tuple[Check, ...]:
 def _fixture_catalog() -> list[ElementCatalogEntry]:
     import json
 
-    path = Path(__file__).resolve().parents[4] / "fixtures" / "element_catalog.json"
+    path = Path(__file__).resolve().parents[5] / "fixtures" / "element_catalog.json"
     rows = json.loads(path.read_text(encoding="utf-8"))
     return [ElementCatalogEntry.model_validate(row) for row in rows]
 

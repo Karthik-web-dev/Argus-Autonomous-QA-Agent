@@ -107,11 +107,50 @@ def describe_step(step: Step, base_url: str = "") -> str:
 
 
 _HEX_TITLE = re.compile(r"^[0-9a-f]{32,}$", re.IGNORECASE)
+_CALL = r"(GET|POST|PUT|PATCH|DELETE) (\S+)"
+
+
+def _divergence_title(actual: str) -> str | None:
+    """Titles for the correlation and invariant oracles (B-06).
+
+    These must be matched before the generic "returned HTTP 5xx" pattern, which
+    would otherwise reduce "the page said success while POST failed" to a plain
+    server error and lose the divergence that makes it a bug.
+    """
+    if match := re.search(rf"success message.*while {_CALL} (?:returned HTTP (\d{{3}})|got no response)", actual):
+        status = f"HTTP {match.group(3)}" if match.group(3) else "no response"
+        return f"The page says it worked, but {match.group(1)} {match.group(2)} failed ({status})"
+    if match := re.search(rf"showed an error.*although {_CALL} returned HTTP (\d{{3}})", actual):
+        return f"The page shows an error although {match.group(1)} {match.group(2)} succeeded (HTTP {match.group(3)})"
+    if match := re.search(rf"{_CALL} (?:returned HTTP \d{{3}}|got no response) but the page gave no feedback", actual):
+        return f"A failed action gives no feedback: {match.group(1)} {match.group(2)}"
+    if match := re.search(rf"sent {_CALL} (\d+) times", actual):
+        return f"One action sends {match.group(1)} {match.group(2)} {match.group(3)} times"
+    if match := re.search(r"Responses to GET (\S+) arrived out of order", actual):
+        return f"An older response overwrites a newer one ({match.group(1)})"
+    if re.search(r"returned the \w+ .* times in one list", actual):
+        return "The same id appears twice in one list"
+    if re.search(r"appears on both page \d+ and page \d+ of", actual):
+        return "The same item appears on two pages of a list"
+    if match := re.search(rf"{_CALL} reports a total of \d+ but returned", actual):
+        return f"The list total does not match its items ({match.group(2)})"
+    if match := re.search(rf"{_CALL} created .* (?:but a later|still reports)", actual):
+        return f"A newly created item is missing from the list ({match.group(2)})"
+    if match := re.search(rf"{_CALL} saved .* but a later", actual):
+        return f"A saved change is not shown on the next read ({match.group(2)})"
+    if re.search(r"is [\d.]+ in (?:GET|POST) \S+ but [\d.]+ in GET", actual):
+        return "The same item shows different numbers in the list and its detail"
+    if match := re.search(rf"{_CALL} reports a (?:total|subtotal) of .* line items", actual):
+        return f"A total does not equal the sum of its line items ({match.group(2)})"
+    return None
 
 
 def human_title(oracle_id: str, actual: str, steps: list[Step] | None = None) -> str:
     """A short readable title for a finding, derived from what was observed."""
     actual = (actual or "").strip()
+    divergence = _divergence_title(actual)
+    if divergence:
+        return divergence
     match = re.search(r"\b(GET|POST|PUT|PATCH|DELETE)\s+(\S+?)\s+returned HTTP (\d{3})", actual)
     if match:
         method, endpoint, status = match.groups()
@@ -170,6 +209,15 @@ def infer_severity(oracle_id: str, actual: str) -> str | None:
     """Map what was observed onto the P0-P3 rubric; None when there is no signal."""
     actual = actual or ""
     lowered = actual.casefold()
+    # B-06: network-versus-UI divergences. The user is told something false or loses data.
+    if re.search(r"success message.*while|but the page gave no feedback", actual):
+        return "P0" if _CORE_PATH.search(actual) else "P1"  # a core action silently fails or lies
+    if re.search(r"reports a (?:total|subtotal) of .* line items|showed an error.*although|"
+                 r"still reports a total|does not contain it|saved .* but a later", actual):
+        return "P1"
+    if re.search(r"times\.$|arrived out of order|appears on both page|returned the \w+ .* times|"
+                 r"reports a total of \d+ but returned|in GET \S+ but", actual):
+        return "P2"
     status = re.search(r"returned HTTP (\d{3})", actual)
     if status:
         code = int(status.group(1))

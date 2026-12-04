@@ -66,7 +66,15 @@ def test_stub_run_assembles_roles_and_writes_contract_artifacts(tmp_path):
     assert len(state.bugs_found) == 1  # flaky and refuted findings are not filed
     assert result["event_count"] >= 50
     assert len((artifact_dir / "events.ndjson").read_text(encoding="utf-8").splitlines()) == result["event_count"]
-    assert len(list((artifact_dir / "tests").glob("*.spec.ts"))) == 3
+    # B-08: only the passing journey becomes a regression test; the filed bug gets a
+    # repro spec; and the suite ships as a standalone, shard-ready project.
+    generated = sorted(path.name for path in (artifact_dir / "tests" / "generated").glob("*.spec.ts"))
+    repro = sorted(path.name for path in (artifact_dir / "tests" / "repro").glob("*.spec.ts"))
+    assert generated == ["tc-analytics-noise.spec.ts"]
+    assert repro == ["finding-true.spec.ts"]
+    assert "Spec Claims:" in (artifact_dir / "tests" / "generated" / generated[0]).read_text(encoding="utf-8")
+    for project_file in ("playwright.config.ts", "package.json", ".github/workflows/argus-tests.yml"):
+        assert (artifact_dir / project_file).is_file(), project_file
     assert len(__import__("json").loads((artifact_dir / "reports" / "bug_reports.json").read_text(encoding="utf-8"))) == 1
 
 

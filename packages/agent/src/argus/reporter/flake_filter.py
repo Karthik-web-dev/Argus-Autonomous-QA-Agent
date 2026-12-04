@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import logging
+import re
 import subprocess
 import tempfile
 from collections.abc import Awaitable, Callable, Sequence
@@ -15,6 +17,7 @@ from typing import Any, Literal
 from argus_contracts.artifacts import RunArtifactLayout
 from argus_contracts.models import Spec, TestCase, TestResult
 
+from argus.cancellation import RunCancelled
 from argus.reporter.playwright_export import (
     _write_lf,
     export_test,
@@ -22,6 +25,8 @@ from argus.reporter.playwright_export import (
     safe_test_filename,
 )
 from argus.spec.data_factory import TestDataFactory
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_STABILITY_ATTEMPTS = 5
 DEFAULT_FLAKE_RATE_RUNS = 20
@@ -135,6 +140,11 @@ def _coerce_outcome(raw: AttemptOutcome | TestResult | bool, attempt: int) -> At
     raise TypeError(f"Unsupported runner outcome: {raw!r}")
 
 
+def _short(text: str, limit: int = 160) -> str:
+    collapsed = re.sub(r"\s+", " ", text).strip()
+    return collapsed if len(collapsed) <= limit else collapsed[: limit - 1] + "…"
+
+
 def _format_quarantine_reason(
     test_id: str,
     attempts: int,
@@ -143,7 +153,7 @@ def _format_quarantine_reason(
     failed = [item for item in outcomes if not item.passed]
     passes = attempts - len(failed)
     details = "; ".join(
-        f"run {item.attempt}: {item.verdict}" + (f" ({item.reason})" if item.reason else "")
+        f"run {item.attempt}: {item.verdict}" + (f" ({_short(item.reason)})" if item.reason else "")
         for item in failed
     )
     return (
@@ -162,6 +172,43 @@ def _quarantine_header(reason: str) -> str:
     )
 
 
+async def _run_attempt(
+    browser_factory: Any,
+    layout: RunArtifactLayout,
+    case: TestCase,
+    attempt: int,
+    *,
+    target_url: str,
+    browser_type: str,
+    data_factory: TestDataFactory,
+) -> AttemptOutcome:
+    from argus.agents.tester import execute_case
+
+    session, _ = await browser_factory.new_context(
+        browser_type,  # type: ignore[arg-type]
+        artifact_id=f"{safe_test_filename(case.id)[:60]}-attempt-{attempt:03d}",
+    )
+    try:
+        verdict, evidence, duration = await execute_case(
+            session,
+            case,
+            layout,
+            initial_url=target_url,
+            data_factory=data_factory,
+        )
+    finally:
+        await session.close()
+    passed = verdict == "PASS"
+    reason = "" if passed else (evidence.actual or f"Execution finished with verdict {verdict}.")
+    return AttemptOutcome(
+        attempt=attempt,
+        passed=passed,
+        verdict=verdict,  # type: ignore[arg-type]
+        reason=reason,
+        duration_ms=duration,
+    )
+
+
 async def _default_browser_runner(
     case: TestCase,
     attempt: int,
@@ -169,39 +216,25 @@ async def _default_browser_runner(
     target_url: str,
     browser_type: str = "chromium",
     data_factory: TestDataFactory | None = None,
+    browser_factory: Any = None,
+    layout: RunArtifactLayout | None = None,
 ) -> AttemptOutcome:
-    """Execute one candidate case in a fresh browser context with fresh data."""
-    from argus.agents.tester import execute_case
+    """Execute one candidate case in a fresh browser context with fresh data.
+
+    Pass ``browser_factory`` and ``layout`` to reuse one browser across attempts;
+    otherwise a throwaway browser is launched for this attempt.
+    """
     from argus.browser.session import BrowserSessionFactory
 
     factory = data_factory or TestDataFactory()
+    if browser_factory is not None and layout is not None:
+        return await _run_attempt(browser_factory, layout, case, attempt, target_url=target_url,
+                                  browser_type=browser_type, data_factory=factory)
     with tempfile.TemporaryDirectory(prefix="argus-flake-") as temp_dir:
-        temp_root = Path(temp_dir)
-        layout = RunArtifactLayout(temp_root / "runs", f"flake-{attempt:03d}").initialize()
-        async with BrowserSessionFactory(artifact_dir=layout.artifacts_dir) as browser_factory:
-            session, _ = await browser_factory.new_context(
-                browser_type,  # type: ignore[arg-type]
-                artifact_id=f"attempt-{attempt:03d}",
-            )
-            try:
-                verdict, evidence, duration = await execute_case(
-                    session,
-                    case,
-                    layout,
-                    initial_url=target_url,
-                    data_factory=factory,
-                )
-            finally:
-                await session.close()
-        passed = verdict == "PASS"
-        reason = "" if passed else (evidence.actual or f"Execution finished with verdict {verdict}.")
-        return AttemptOutcome(
-            attempt=attempt,
-            passed=passed,
-            verdict=verdict,  # type: ignore[arg-type]
-            reason=reason,
-            duration_ms=duration,
-        )
+        temp_layout = RunArtifactLayout(Path(temp_dir) / "runs", f"flake-{attempt:03d}").initialize()
+        async with BrowserSessionFactory(artifact_dir=temp_layout.artifacts_dir) as owned_factory:
+            return await _run_attempt(owned_factory, temp_layout, case, attempt, target_url=target_url,
+                                      browser_type=browser_type, data_factory=factory)
 
 
 def run_playwright_spec(
@@ -236,6 +269,9 @@ async def check_case_stability_async(
     target_url: str | None = None,
     browser_type: str = "chromium",
     data_factory: TestDataFactory | None = None,
+    browser_factory: Any = None,
+    layout: RunArtifactLayout | None = None,
+    cancel_check: Callable[[], None] | None = None,
 ) -> FlakeCheckResult:
     """Run a candidate ``TestCase`` ``attempts`` times with fresh data and evaluate stability."""
     if attempts < 1:
@@ -246,21 +282,31 @@ async def check_case_stability_async(
     factory = data_factory or TestDataFactory()
     outcomes: list[AttemptOutcome] = []
     for attempt in range(1, attempts + 1):
-        if runner is not None:
-            prepared_case = factory.prepare(case).test_case
-            raw = runner(prepared_case, attempt)
-            if inspect.isawaitable(raw):
-                raw = await raw
-            outcome = _coerce_outcome(raw, attempt)
-        else:
-            assert target_url is not None
-            outcome = await _default_browser_runner(
-                case,
-                attempt,
-                target_url=target_url,
-                browser_type=browser_type,
-                data_factory=factory,
-            )
+        if cancel_check is not None:
+            cancel_check()  # raises RunCancelled so a stopped run ends promptly
+        try:
+            if runner is not None:
+                prepared_case = factory.prepare(case).test_case
+                raw = runner(prepared_case, attempt)
+                if inspect.isawaitable(raw):
+                    raw = await raw
+                outcome = _coerce_outcome(raw, attempt)
+            else:
+                assert target_url is not None
+                outcome = await _default_browser_runner(
+                    case,
+                    attempt,
+                    target_url=target_url,
+                    browser_type=browser_type,
+                    data_factory=factory,
+                    browser_factory=browser_factory,
+                    layout=layout,
+                )
+        except RunCancelled:
+            raise
+        except Exception as exc:  # noqa: BLE001 - a crashed attempt marks the test unstable, not the export failed
+            outcome = AttemptOutcome(attempt=attempt, passed=False, verdict="FAIL",
+                                     reason=f"{type(exc).__name__}: {exc}")
         outcomes.append(outcome)
 
     passes = sum(item.passed for item in outcomes)
@@ -275,6 +321,65 @@ async def check_case_stability_async(
         stable=stable,
         quarantine_reason=reason,
         outcomes=tuple(outcomes),
+    )
+
+
+async def check_cases_stability_async(
+    cases: Sequence[TestCase],
+    *,
+    attempts: int = DEFAULT_STABILITY_ATTEMPTS,
+    target_url: str,
+    concurrency: int = 4,
+    browser_type: str = "chromium",
+    data_factory: TestDataFactory | None = None,
+    run_id: str = "flake",
+    cancel_check: Callable[[], None] | None = None,
+) -> list[FlakeCheckResult]:
+    """Check many candidates at once: one shared browser, ``concurrency`` cases in parallel.
+
+    Results are returned in the order of ``cases``. ``run_id`` names the throwaway
+    layout so a cancel flag raised for that run is honoured by ``cancel_check``.
+    """
+    from argus.browser.session import BrowserSessionFactory
+
+    semaphore = asyncio.Semaphore(max(1, concurrency))
+    with tempfile.TemporaryDirectory(prefix="argus-flake-") as temp_dir:
+        layout = RunArtifactLayout(Path(temp_dir) / "runs", run_id).initialize()
+        async with BrowserSessionFactory(artifact_dir=layout.artifacts_dir) as browser_factory:
+
+            async def check(case: TestCase) -> FlakeCheckResult:
+                async with semaphore:
+                    return await check_case_stability_async(
+                        case,
+                        attempts=attempts,
+                        target_url=target_url,
+                        browser_type=browser_type,
+                        data_factory=data_factory,
+                        browser_factory=browser_factory,
+                        layout=layout,
+                        cancel_check=cancel_check,
+                    )
+
+            return list(await asyncio.gather(*(check(case) for case in cases)))
+
+
+def summarize_checks(results: Sequence[FlakeCheckResult], *, runs: int) -> FlakeRateReport:
+    """Aggregate per-test stability checks into one flake-rate report."""
+    total_runs = sum(item.attempts for item in results)
+    total_failures = sum(item.failures for item in results)
+    return FlakeRateReport(
+        runs_per_test=runs,
+        total_runs=total_runs,
+        total_failures=total_failures,
+        flake_rate=round(total_failures / total_runs, 4) if total_runs else 0.0,
+        flaky_test_rate=(
+            round(sum(0 < item.passes < item.attempts for item in results) / len(results), 4)
+            if results else 0.0
+        ),
+        stable_tests=sum(item.passes == item.attempts for item in results),
+        flaky_tests=sum(0 < item.passes < item.attempts for item in results),
+        failing_tests=sum(item.passes == 0 for item in results),
+        per_test=tuple(results),
     )
 
 
@@ -352,24 +457,7 @@ async def measure_flake_rate_async(
             )
         )
 
-    total_runs = sum(item.attempts for item in results)
-    total_failures = sum(item.failures for item in results)
-    stable_tests = sum(item.passes == item.attempts for item in results)
-    flaky_tests = sum(0 < item.passes < item.attempts for item in results)
-    failing_tests = sum(item.passes == 0 for item in results)
-    flake_rate = round(total_failures / total_runs, 4) if total_runs else 0.0
-    flaky_test_rate = round(flaky_tests / len(results), 4) if results else 0.0
-    return FlakeRateReport(
-        runs_per_test=runs,
-        total_runs=total_runs,
-        total_failures=total_failures,
-        flake_rate=flake_rate,
-        flaky_test_rate=flaky_test_rate,
-        stable_tests=stable_tests,
-        flaky_tests=flaky_tests,
-        failing_tests=failing_tests,
-        per_test=tuple(results),
-    )
+    return summarize_checks(results, runs=runs)
 
 
 def measure_flake_rate(

@@ -3,16 +3,20 @@ from __future__ import annotations
 import importlib.util
 import json
 import threading
+from dataclasses import replace
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+from argus.config import settings
 from argus.reporter.flake_filter import (
     AttemptOutcome,
+    FlakeCheckResult,
     check_case_stability,
     filter_exported_tests,
     measure_flake_rate,
 )
+from argus.supervisor.live_components import LiveExporter
 from argus_contracts.models import Evidence, Spec, SpecClaim, Step, TestCase, TestResult
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -179,3 +183,64 @@ def test_flake_filter_runs_real_browser_against_clean_demo_shop(tmp_path: Path):
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def _fake_check(cases, **kwargs):
+    assert kwargs["attempts"] == 3
+    results = []
+    for case in cases:
+        flaky = case.id == "tc-flaky"
+        results.append(FlakeCheckResult(
+            test_id=case.id,
+            attempts=3,
+            passes=2 if flaky else 3,
+            failures=1 if flaky else 0,
+            stable=not flaky,
+            quarantine_reason=f"Test '{case.id}' failed stability check (2/3 passed)." if flaky else "",
+        ))
+    return results
+
+
+def test_live_exporter_flake_filter_is_opt_in_and_quarantines_unstable_journeys(tmp_path, monkeypatch):
+    calls = []
+
+    async def fake_check(cases, **kwargs):
+        calls.append(kwargs["attempts"])
+        return _fake_check(cases, **kwargs)
+
+    monkeypatch.setattr("argus.reporter.flake_filter.check_cases_stability_async", fake_check)
+    cases = [_case("tc-stable"), _case("tc-flaky")]
+
+    # Off by default: every journey is exported and nothing is re-run.
+    monkeypatch.setattr("argus.config.settings", replace(settings, flake_filter_enabled=False))
+    off = LiveExporter("http://127.0.0.1:3100").export(cases, tmp_path / "off" / "tests")
+    assert sorted(path.name for path in off) == ["tc-flaky.spec.ts", "tc-stable.spec.ts"]
+    assert calls == []
+
+    # On: ARGUS_FLAKE_ATTEMPTS runs each; the unstable journey is quarantined, not exported.
+    monkeypatch.setattr("argus.config.settings", replace(settings, flake_filter_enabled=True, flake_attempts=3))
+    root = tmp_path / "on"
+    on = LiveExporter("http://127.0.0.1:3100").export(cases, root / "tests")
+    assert calls == [3]
+    assert [path.name for path in on] == ["tc-stable.spec.ts"]
+    quarantine = root / "tests" / "quarantine"
+    assert (quarantine / "tc-flaky.spec.ts").is_file()
+    assert (quarantine / "tc-flaky.reason.txt").read_text(encoding="utf-8").startswith("Test 'tc-flaky'")
+    metrics = json.loads((root / "metrics.json").read_text(encoding="utf-8"))
+    assert metrics["runs_per_test"] == 3
+    assert metrics["quarantined_tests"] == ["tc-flaky"]
+    assert metrics["flaky_tests"] == 1 and metrics["stable_tests"] == 1
+    # The generated config must never run quarantined tests.
+    assert "testIgnore: '**/quarantine/**'" in (root / "playwright.config.ts").read_text(encoding="utf-8")
+
+
+def test_a_crashing_attempt_marks_the_test_unstable_instead_of_aborting():
+    def crashing_runner(_case, attempt):
+        if attempt == 2:
+            raise RuntimeError("browser crashed")
+        return True
+
+    result = check_case_stability(_case("tc-crash"), attempts=3, runner=crashing_runner)
+    assert result.stable is False
+    assert result.passes == 2 and result.failures == 1
+    assert "browser crashed" in result.quarantine_reason

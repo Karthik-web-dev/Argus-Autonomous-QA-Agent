@@ -303,7 +303,8 @@
           "default": "journey",
           "enum": [
             "journey",
-            "edge_case"
+            "edge_case",
+            "security"
           ],
           "title": "Category",
           "type": "string"
@@ -660,6 +661,55 @@
           ],
           "default": null,
           "title": "Step Index"
+        },
+        "resource_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resource Type"
+        },
+        "response_seq": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Response Seq"
+        },
+        "request_body": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Request Body"
+        },
+        "response_body": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Response Body"
         }
       },
       "required": [

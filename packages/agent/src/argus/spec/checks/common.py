@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from urllib.parse import quote
 
 from argus_contracts.models import ElementCatalogEntry, Step, TestCase
 
@@ -31,8 +33,19 @@ _ROLES = {
     "numeric": {"spinbutton"},
     "submit": {"button"},
     "list": {"button", "link", "option"},
+    # Links whose name suggests private content ("My account", "Settings", ...).
+    "private_link": {"link"},
+    # Free-text inputs, where injected markup or SQL-shaped text would be stored or echoed.
+    "text_input": {"textbox", "searchbox"},
     "any": None,
 }
+_SUBMIT_WORDS = ("submit", "save", "create", "publish", "register", "comment", "post")
+_PRIVATE_LINK = re.compile(
+    r"\b(my\s+\w+|account|profile|settings|dashboard|admin|billing|orders?)\b", re.IGNORECASE)
+_TEXT_FIELD_TYPES = {"text", "textarea", "search"}
+# Plausible values for the other fields of a form, so the browser lets it submit.
+_SIBLING_VALUES = {"email": "argus+{{unique}}@example.test", "password": "Argus-Test-Passw0rd!",
+                   "url": "https://example.test/", "tel": "5550100", "date": "2026-01-01"}
 _NON_FILLABLE_TYPES = {"button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "select", "submit"}
 _PAGE_CHECKS = {"assert_no_broken_images", "assert_internal_links", "assert_no_console_errors",
                 "assert_empty_state", "assert_no_text_overflow", "assert_pagination_boundaries",
@@ -66,6 +79,11 @@ def define_check(
               or element.state.get("field_type") == "number"
               and element.state.get("step_value", "1") == "1") and
              (id != "list-sort-stability" or element.state.get("sort_control") is True) and
+             (family != "private_link" or bool(_PRIVATE_LINK.search(element.name))) and
+             (family != "text_input" or (element.state.get("field_type") in _TEXT_FIELD_TYPES
+                                         or "field_type" not in element.state)
+              and not element.state.get("readonly")) and
+             (flow != "stored_payload" or _submit_for(elements, element) is not None) and
              (family != "submit" or any(word in element.name.casefold()
                                         for word in ("submit", "save", "create", "publish", "register", "comment", "post"))) and
              (flow not in {"throttled", "offline"} or any(
@@ -87,7 +105,8 @@ def define_check(
 
     def targets(elements: Sequence[ElementCatalogEntry]) -> list[ElementCatalogEntry]:
         found = candidates(elements)
-        if action in _PAGE_CHECKS or action == "assert_named_control":
+        # Page-level checks run once, whatever element anchors them.
+        if action in _PAGE_CHECKS or action == "assert_named_control" or flow in {"protected_route", "query_payload"}:
             return found[:1]
         return found
 
@@ -100,6 +119,26 @@ def define_check(
         if flow == "protected_route":
             steps = [Step(action="goto", value=value or "/account"),
                      Step(action="wait", timeout_ms=250), Step(action="assert_protected_route")]
+        elif flow == "protected_link":
+            # Follow the app's own "My account"-style link while logged out.
+            steps = [Step(action="click", locator=target.semantic_locator),
+                     Step(action="wait", timeout_ms=300), Step(action="assert_protected_route")]
+        elif flow == "query_payload":
+            query = "&".join(f"{name}={quote(value or '')}" for name in ("q", "search", "query", "s"))
+            steps = [Step(action="goto", value=f"?{query}"),
+                     Step(action="wait", timeout_ms=300), Step(action="assert_no_unsafe_markup")]
+        elif flow in {"stored_payload", "submit_payload"}:
+            # Fill the rest of the form plausibly so the browser lets it submit, then send it.
+            steps = [*_sibling_fills(elements, target),
+                     Step(action="fill", locator=target.semantic_locator, value=value or "")]
+            submit = _submit_for(elements, target)
+            steps.append(Step(action="click", locator=submit.semantic_locator) if submit is not None
+                         else Step(action="press", locator=target.semantic_locator, value="Enter"))
+            steps.append(Step(action="wait", timeout_ms=500))
+            if flow == "stored_payload":
+                # Stored means it survives a reload and is rendered again from the server.
+                steps += [Step(action="reload"), Step(action="wait", timeout_ms=400),
+                          Step(action="assert_no_unsafe_markup")]
         elif flow == "sort_stability":
             steps = [Step(action="assert_sort_stability", locator=target.semantic_locator)]
         elif flow == "filter_zero":
@@ -200,12 +239,45 @@ def define_check(
             description=f"Check {title.lower()} for {target.role} {target.name!r}.",
             steps=steps,
             expected=expected,
-            category="edge_case",
+            category="security" if category == "security" else "edge_case",
             source="playbook",
         )
 
     return Check(id, title, category, family, action, value, expected, flow,
                  condition, targets, build)
+
+
+def _submit_for(elements: Sequence[ElementCatalogEntry], target: ElementCatalogEntry) -> ElementCatalogEntry | None:
+    """The submit-like button in the same form as ``target`` (None outside a form)."""
+    if target.form_group is None:
+        return None
+    return next((element for element in elements
+                 if element.visible and element.enabled and element.role.casefold() == "button"
+                 and element.form_group == target.form_group
+                 and any(word in element.name.casefold() for word in _SUBMIT_WORDS)), None)
+
+
+def _sibling_fills(elements: Sequence[ElementCatalogEntry], target: ElementCatalogEntry) -> list[Step]:
+    """Fill the target's form-mates with plausible values (selects and checkboxes keep defaults)."""
+    if target.form_group is None:
+        return []
+    steps = []
+    for element in elements:
+        field_type = str(element.state.get("field_type") or "text")
+        if (element is target or element.form_group != target.form_group or not element.visible
+                or not element.enabled or element.state.get("readonly")
+                or element.role.casefold() not in {"textbox", "searchbox", "spinbutton"}
+                or field_type in _NON_FILLABLE_TYPES):
+            continue
+        if element.role.casefold() == "spinbutton" or field_type == "number":
+            value = str(element.state.get("min_value") or "1")
+        else:
+            value = _SIBLING_VALUES.get(field_type, "Argus security check")
+        max_length = element.state.get("max_length")
+        if isinstance(max_length, int) and max_length > 0 and "{{" not in value:
+            value = value[:max_length]
+        steps.append(Step(action="fill", locator=element.semantic_locator, value=value))
+    return steps
 
 
 def _number(value: object) -> float | None:

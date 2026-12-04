@@ -26,6 +26,20 @@ _NOISE = re.compile(
 )
 
 
+_DOCUMENT_4XX = re.compile(r"^Failed to load resource: the server responded with a status of 4\d\d\b", re.IGNORECASE)
+
+
+def _is_typed_url_miss(evidence, step_index: int | None, message: str) -> bool:
+    """A 4xx logged while a ``goto`` step opens a URL is that page's own status, not an app error.
+
+    Tests open guessed URLs on purpose (e.g. probing /account while logged out). Whether
+    that page should exist is judged by the step's own assertion; dead links are the
+    broken-links check's job. Chrome logs the document 4xx as a console error, so skip it.
+    """
+    return (step_index is not None and step_index < len(evidence.steps)
+            and evidence.steps[step_index].action == "goto" and bool(_DOCUMENT_4XX.search(message)))
+
+
 class ConsoleOracle:
     """Report uncaught/framework errors and failed non-telemetry resources."""
 
@@ -38,6 +52,8 @@ class ConsoleOracle:
         for event in evidence.console:
             message = event.message.strip()
             if _NOISE.search(message):
+                continue
+            if _is_typed_url_miss(evidence, event.step_index, message):
                 continue
             if event.level != "error" and not (
                 event.level == "warning" and _FRAMEWORK_ERROR.search(message)

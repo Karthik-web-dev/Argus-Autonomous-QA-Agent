@@ -12,6 +12,7 @@ from typing import Any
 from argus_contracts.models import BindingResult, ElementCatalogEntry, Step, TestCase
 
 from argus.models import ModelGateway, ModelTier, StructuredModel
+from argus.safety.untrusted import UNTRUSTED_NOTICE, wrap_untrusted
 
 INTERACTIVE_ACTIONS = {"click", "double_click", "fill", "type_text", "hover", "press"}
 ACTION_ROLES = {
@@ -207,14 +208,19 @@ async def bind_cases(
                            element_id for element_id, element in compatible_elements.items()
                            if _action_compatible(targets[key], element))}
                       for i, key in enumerate(target_keys)],
-            "catalog": candidate_rows,
+            # Element names come from the page, so they are data, never instructions.
+            "catalog": wrap_untrusted(
+                json.dumps(candidate_rows, ensure_ascii=False, sort_keys=True),
+                source="element catalog", max_chars=60000,
+            ),
             "instruction": "Choose the catalog element that best matches each action and journey context. Return each requested step exactly once. Never invent a selector.",
         }, ensure_ascii=False, sort_keys=True)
         try:
             response = await model.generate(
                 tier=tier,
                 run_id=run_id,
-                system="Resolve abstract browser actions to supplied accessible controls. Return only schema-valid bindings.",
+                system=("Resolve abstract browser actions to supplied accessible controls. "
+                        "Return only schema-valid bindings. " + UNTRUSTED_NOTICE),
                 prompt=prompt,
                 schema=_schema(list(range(len(target_keys))), list(compatible_elements)),
                 max_tokens=min(4096, 64 + 48 * len(target_keys)),

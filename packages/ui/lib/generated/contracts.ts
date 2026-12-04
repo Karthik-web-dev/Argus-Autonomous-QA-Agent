@@ -33,7 +33,7 @@ export interface TestCase {
   "steps"?: Array<Step>;
   "expected"?: string;
   "claim_ids"?: Array<string>;
-  "category"?: "journey" | "edge_case";
+  "category"?: "journey" | "edge_case" | "security";
   "source"?: "spec" | "playbook";
 }
 
@@ -97,6 +97,10 @@ export interface NetworkEvent {
   "failed"?: boolean;
   "timestamp"?: string | null;
   "step_index"?: number | null;
+  "resource_type"?: string | null;
+  "response_seq"?: number | null;
+  "request_body"?: string | null;
+  "response_body"?: string | null;
 }
 
 export interface ConsoleEvent {

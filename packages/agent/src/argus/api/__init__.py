@@ -36,6 +36,7 @@ from argus.cancellation import clear as clear_cancellation
 from argus.config import settings
 from argus.graph.build import run_supervisor
 from argus.run_store import RunStore
+from argus.safety.guard import release_run_guard
 from argus.supervisor.live_components import build_live_components
 
 logger = logging.getLogger(__name__)
@@ -184,6 +185,7 @@ class RunService:
             self.store.update(run_id, status="failed", error=str(exc))
         finally:
             clear_cancellation(run_id)
+            release_run_guard(run_id)
             self.screencasts[run_id].close()
 
 

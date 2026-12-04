@@ -29,6 +29,19 @@ class Settings:
     test_concurrency: int = max(1, int(os.getenv("ARGUS_TEST_CONCURRENCY", "4")))
     # Delay before each step of the case shown in the live view, so humans can follow it.
     demo_step_delay_ms: int = int(os.getenv("ARGUS_DEMO_STEP_DELAY_MS", "350"))
+    # B-09 flake filter (opt-in): re-run each journey this many times with fresh data
+    # before exporting it; any failure quarantines the test and the flake rate is
+    # written to metrics.json. Use 20 to report the dossier's flake rate over 20 runs.
+    flake_filter_enabled: bool = os.getenv("ARGUS_FLAKE_FILTER", "0").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
+    flake_attempts: int = max(1, int(os.getenv("ARGUS_FLAKE_ATTEMPTS", "3")))
+    # D-07 safety guard. Destructive controls (delete / pay / send) are blocked unless
+    # this is on, and a per-host cap keeps a run from hammering the target.
+    allow_destructive: bool = os.getenv("ARGUS_ALLOW_DESTRUCTIVE", "0").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
+    guard_max_actions_per_minute: int = max(1, int(os.getenv("ARGUS_GUARD_MAX_ACTIONS_PER_MINUTE", "600")))
 
 
 settings = Settings()

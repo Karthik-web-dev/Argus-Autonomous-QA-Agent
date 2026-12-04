@@ -50,6 +50,10 @@ def normalize_message(message: str) -> str:
 
 
 def is_ignored_resource(url: str) -> bool:
+    from argus.safety.guard import was_blocked
+
+    if was_blocked(url):
+        return True  # Argus aborted this navigation on purpose; it is not an app bug.
     parsed = urlsplit(url)
     host = parsed.netloc.casefold().split(":", 1)[0]
     path = parsed.path.casefold()

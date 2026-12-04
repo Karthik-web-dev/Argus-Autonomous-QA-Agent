@@ -167,8 +167,9 @@ class LivePlaybook:
     # Page-level checks first: one run each, and they find the most real bugs.
     PRIORITY: ClassVar[tuple[str, ...]] = (
         "list-broken-images", "list-broken-links", "list-console-errors", "list-accessible-names",
-        "security-logged-out-protected", "list-pagination-boundary", "list-zero-result-filter",
-        "form-empty-required", "form-xss-payload", "security-reflected-xss", "form-double-submit",
+        "security-logged-out-protected", "security-protected-link", "list-pagination-boundary",
+        "list-zero-result-filter", "form-empty-required", "form-xss-payload", "security-reflected-xss",
+        "security-stored-xss", "security-sql-injection", "security-reflected-xss-url", "form-double-submit",
         "form-password-masking", "form-max-length",
     )
 
@@ -559,8 +560,9 @@ class LiveReporter:
 
 
 class LiveExporter:
-    def __init__(self, target_url: str = "") -> None:
+    def __init__(self, target_url: str = "", run_id: str = "") -> None:
         self.target_url = target_url
+        self.run_id = run_id
         self.spec: Spec | None = None
         self.bugs: list = []
         self.findings: list[Finding] = []
@@ -582,11 +584,57 @@ class LiveExporter:
         self.findings = list(findings)
         self.all_test_cases = list(test_cases)
 
+    def _filter_flaky(self, test_cases: Sequence[TestCase], destination: Path) -> list[TestCase]:
+        """B-09 (opt-in): re-run each journey with fresh data; quarantine unstable ones.
+
+        Returns the stable journeys. Flaky ones are written to ``tests/quarantine/``
+        with a readable reason, and the measured flake rate goes to ``metrics.json``.
+        """
+        from argus.cancellation import raise_if_cancelled
+        from argus.config import settings
+        from argus.reporter.flake_filter import (
+            check_cases_stability_async,
+            quarantine_test,
+            summarize_checks,
+            write_flake_metrics,
+        )
+
+        project_root = destination.parent if destination.name == "tests" else destination
+        run_id = self.run_id or "flake"
+        checks = asyncio.run(check_cases_stability_async(
+            test_cases,
+            attempts=settings.flake_attempts,
+            target_url=self.target_url,
+            concurrency=settings.test_concurrency,
+            run_id=run_id,
+            cancel_check=lambda: raise_if_cancelled(run_id) if self.run_id else None,
+        ))
+        stable: list[TestCase] = []
+        quarantined: list[str] = []
+        for case, check in zip(test_cases, checks, strict=True):
+            if check.stable:
+                stable.append(case)
+                continue
+            quarantine_test(case, project_root / "tests" / "quarantine", check.quarantine_reason,
+                            base_url=self.target_url, spec=self.spec)
+            quarantined.append(case.id)
+        write_flake_metrics(
+            project_root / "metrics.json",
+            summarize_checks(checks, runs=settings.flake_attempts),
+            quarantined_ids=quarantined,
+        )
+        logger.info("Flake filter: %d stable, %d quarantined (%d attempts each)",
+                    len(stable), len(quarantined), settings.flake_attempts)
+        return stable
+
     def export(self, test_cases: Sequence[TestCase], destination: Path) -> list[Path]:
         # The supervisor passes only passing journeys into tests/generated/, while
         # verified BugReports export repro specs into tests/repro/.
+        from argus.config import settings
         from argus.reporter.playwright_export import PlaywrightExporter
 
+        if settings.flake_filter_enabled and test_cases and self.target_url:
+            test_cases = self._filter_flaky(test_cases, destination)
         exporter = PlaywrightExporter(target_url=self.target_url, spec=self.spec)
         exporter.set_context(
             spec=self.spec,
@@ -643,7 +691,7 @@ def build_live_components(
         ),
         "red_team": lambda: LiveRedTeam(run_id, gateway, target_url, layout, finding_cases),
         "reporter": LiveReporter,
-        "exporter": lambda: LiveExporter(target_url),
+        "exporter": lambda: LiveExporter(target_url, run_id=run_id),
         "event_bus": lambda: LiveEventBus(layout),
     }
     for role, factory in factories.items():
