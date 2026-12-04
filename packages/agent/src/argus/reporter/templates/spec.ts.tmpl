@@ -1,0 +1,29 @@
+__HEADER__
+import { test, expect, type TestInfo } from '@playwright/test';
+
+export interface ArgusTestData {
+  unique: string;
+  token: string;
+  email: string;
+  username: string;
+  displayName: string;
+}
+
+export function createTestData(testInfo: TestInfo): ArgusTestData {
+  const randomPart = (
+    globalThis.crypto?.randomUUID?.().replace(/-/g, '') ??
+    `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
+  ).slice(0, 16);
+  const token = `w${testInfo.parallelIndex}r${testInfo.retry}-${randomPart}`;
+  return {
+    unique: token,
+    token,
+    email: `argus+${token}@example.test`,
+    username: `argus-${token}`,
+    displayName: `Argus ${token}`,
+  };
+}
+__TEST_USE__
+test(__TEST_NAME__, async (__TEST_ARGS__) => {
+__BODY__
+});

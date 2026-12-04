@@ -1,0 +1,15 @@
+{
+  "name": __PACKAGE_NAME__,
+  "version": "1.0.0",
+  "private": true,
+  "description": "Standalone Playwright test suite exported by Argus",
+  "scripts": {
+    "test": "playwright test",
+    "test:generated": "playwright test tests/generated",
+    "test:repro": "playwright test tests/repro",
+    "test:ci": "playwright test --reporter=blob"
+  },
+  "devDependencies": {
+    "@playwright/test": __PLAYWRIGHT_VERSION__
+  }
+}
