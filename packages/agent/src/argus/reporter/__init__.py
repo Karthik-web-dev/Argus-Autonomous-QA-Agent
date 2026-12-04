@@ -9,11 +9,13 @@ from argus.reporter.flake_filter import (
     FlakeRateReport,
     check_case_stability,
     check_case_stability_async,
+    check_cases_stability_async,
     filter_exported_tests,
     filter_exported_tests_async,
     measure_flake_rate,
     measure_flake_rate_async,
     quarantine_test,
+    summarize_checks,
     write_flake_metrics,
 )
 from argus.reporter.playwright_export import (
@@ -39,6 +41,7 @@ __all__ = [
     "PlaywrightExporter",
     "check_case_stability",
     "check_case_stability_async",
+    "check_cases_stability_async",
     "export_playwright_project",
     "export_repro",
     "export_test",
@@ -51,5 +54,6 @@ __all__ = [
     "render_ci_workflow",
     "render_package_json",
     "render_playwright_config",
+    "summarize_checks",
     "write_flake_metrics",
 ]

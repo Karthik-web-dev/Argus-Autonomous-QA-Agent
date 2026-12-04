@@ -118,7 +118,8 @@
       "default": "journey",
       "enum": [
         "journey",
-        "edge_case"
+        "edge_case",
+        "security"
       ],
       "title": "Category",
       "type": "string"

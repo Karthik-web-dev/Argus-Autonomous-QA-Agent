@@ -74,9 +74,15 @@ locators from that catalog and validate as shared `TestCase` contracts.
 
 | ID | Check | Condition and expected behavior |
 | --- | --- | --- |
-| `security-logged-out-protected` | Logged-out protected route | Opens `/account` in a fresh context and requires a redirect or explicit sign-in/denial feedback. |
+| `security-logged-out-protected` | Logged-out protected route | Opens `/account` once in a fresh context and requires a redirect or explicit sign-in/denial feedback. An error status (e.g. 404) counts as nothing exposed. |
+| `security-protected-link` | Logged-out private link | A link named like "My account", "Settings", "Profile", "Admin", "Billing" or "Orders" exists; following it while logged out must ask to sign in or refuse, never show private data. |
 | `security-idor` | Cross-account object access | Marked inconclusive unless the run has two authenticated users and a known owned-resource ID; no unsafe guess is made. |
 | `security-reflected-xss` | Reflected XSS input | Text input exists; reflected markup cannot execute. |
+| `security-reflected-xss-url` | Reflected XSS in query parameters | Runs once per page: opens it with an URL-encoded markup payload in `q`, `search`, `query` and `s`; the page must not render it as executable markup. |
+| `security-stored-xss` | Stored XSS input | A free-text field in a form with a submit-like button exists; the other fields are filled with plausible data, the form is submitted, the page reloaded, and the saved markup must not execute (a clean rejection is fine). |
+| `security-sql-injection` | SQL-shaped input reaching the server | A free-text field exists; an SQL-shaped string is submitted (submit button, else Enter). A server error on that request is reported by the HTTP oracle; a clean rejection is fine. |
+
+Every case from these checks is emitted with `source=playbook` and `category=security`. Expected-behaviour text avoids HTTP status codes on purpose, because the HTTP oracle treats codes written in an expectation as expected. Checks that may be refused legitimately say "rejected", which lets a 4xx pass while a 5xx is still reported.
 | `security-session-expiry` | Expired session | Action control exists; expired sessions clear private data safely. |
 | `security-open-redirect` | Untrusted redirect target | Text input exists; untrusted destinations cannot redirect off-site. |
 | `security-csrf-state-change` | Cross-site state change | Action control exists; state changes require same-site protections. |

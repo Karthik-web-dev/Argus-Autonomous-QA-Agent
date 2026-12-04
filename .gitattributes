@@ -1,0 +1,2 @@
+# Golden files are compared byte-for-byte against generated output, which is always LF.
+packages/agent/tests/golden/** text eol=lf

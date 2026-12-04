@@ -137,7 +137,11 @@ async def _execute_attempt(session: Any, finding: Finding, steps: list[Step],
                            layout: RunArtifactLayout, attempt_id: str,
                            target_url: str) -> Evidence:
     """Execute and record a replay, ensuring the browser context always closes."""
-    from argus.agents.tester import _run_step, _step_element
+    from argus.agents.tester import _guard_step, _run_step, _step_element
+    from argus.safety.guard import get_run_guard, install_navigation_guard
+
+    guard = get_run_guard(layout.run_dir.name, target_url)
+    await install_navigation_guard(session.context, guard)
 
     recorder = EvidenceRecorder(session, layout, attempt_id, steps,
                                 expected=finding.expected)
@@ -149,6 +153,9 @@ async def _execute_attempt(session: Any, finding: Finding, steps: list[Step],
             try:
                 if step_index == 0 and step.action != "goto":
                     await session.page.goto(target_url, wait_until="domcontentloaded", timeout=30000)
+                decision = await _guard_step(guard, step, session.page.url)
+                if not decision.allowed:
+                    raise PermissionError(f"Blocked by safety policy ({decision.policy}): {decision.reason}")
                 await recorder.begin_step(step_index, _step_element(session.page, step), step=step)
                 await _run_step(session.page, step)
             except Exception as exc:  # noqa: BLE001 - browser action failures are replay outcomes

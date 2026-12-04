@@ -728,12 +728,17 @@ def _emit_step(step: Step) -> list[str]:
         ]
     if action == "assert_protected_route":
         return [
-            "  const protectedResult = await page.evaluate(() => ({",
-            "    path: location.pathname,",
-            "    body: (document.body.innerText || '').toLowerCase(),",
-            "  }));",
-            "  if (/\\/(account|dashboard|settings|profile)(?:\\/|$)/i.test(protectedResult.path)) {",
-            "    const markers = ['sign in', 'log in', 'login', 'unauthorized', 'forbidden', 'access denied'];",
+            "  const protectedResult = await page.evaluate(() => {",
+            "    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;",
+            "    return {",
+            "      path: location.pathname,",
+            "      status: nav && (nav as any).responseStatus ? (nav as any).responseStatus : 0,",
+            "      body: (document.body.innerText || '').toLowerCase(),",
+            "    };",
+            "  });",
+            "  // An error status means nothing was exposed; otherwise a private route must deny access.",
+            "  if (protectedResult.status < 400 && /\\/(account|accounts|dashboard|settings|profile|admin|billing|orders|my[-_][\\w-]+|me)(?:\\/|$)/i.test(protectedResult.path)) {",
+            "    const markers = ['sign in', 'log in', 'login', 'unauthorized', 'forbidden', 'access denied', 'not found'];",
             "    expect(markers.some((m) => protectedResult.body.includes(m))).toBe(true);",
             "  }",
         ]

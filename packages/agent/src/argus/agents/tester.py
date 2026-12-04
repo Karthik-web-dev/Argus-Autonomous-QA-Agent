@@ -18,8 +18,20 @@ from argus.browser.session import BrowserSession
 from argus.cancellation import is_cancelled
 from argus.evidence.recorder import EvidenceRecorder
 from argus.perception.a11y import resolve_semantic_locator
+from argus.safety.guard import (
+    ActionGuard,
+    GuardDecision,
+    get_run_guard,
+    install_navigation_guard,
+)
 from argus.spec.data_factory import TestDataFactory
 from argus.state.test_case import Step, TestCase
+
+# Routes that should never show content to a logged-out visitor.
+_PROTECTED_PATH = re.compile(
+    r"/(account|accounts|dashboard|settings|profile|admin|billing|orders|my[-_][\w-]+|me)(?:/|$)",
+    re.IGNORECASE,
+)
 
 
 class TestStepInconclusive(RuntimeError):
@@ -31,7 +43,8 @@ async def execute_case(session: BrowserSession, case: TestCase, layout: RunArtif
                        synthetic_values: tuple[str, ...] = (),
                        data_factory: TestDataFactory | None = None,
                        on_action: Callable[[dict[str, Any]], None] | None = None,
-                       step_delay_ms: int = 0) -> tuple[str, Evidence, int]:
+                       step_delay_ms: int = 0,
+                       guard: ActionGuard | None = None) -> tuple[str, Evidence, int]:
     started = asyncio.get_running_loop().time()
     page = session.page
     # Enforce step timeout bounds wherever the case came from, not only at parse time.
@@ -69,11 +82,18 @@ async def execute_case(session: BrowserSession, case: TestCase, layout: RunArtif
             preparation_error
             or f"Test data reset failed: {type(exc).__name__}: {exc}"
         )
+    # D-07: one guard per run. Steps are checked below; the network layer also aborts
+    # any top-level navigation off the allowed domains (link clicks, page redirects).
+    guard = guard or get_run_guard(layout.run_dir.name, initial_url)
+    await install_navigation_guard(session.context, guard)
     if initial_url:
         recorder.current_step_index = None
         if verdict == "PASS":
             try:
                 await page.goto(initial_url, wait_until="domcontentloaded", timeout=30000)
+                # Let the page's own start-up API calls finish, so step 0 does not abort
+                # them (an aborted fetch would otherwise look like a failed resource load).
+                await recorder.settle()
             except PlaywrightError as exc:
                 verdict, actual = "FAIL", f"{type(exc).__name__}: {exc}"
                 failure_kind = "setup"
@@ -84,6 +104,19 @@ async def execute_case(session: BrowserSession, case: TestCase, layout: RunArtif
             break
         if is_cancelled(layout.run_dir.name):
             verdict, actual = "INCONCLUSIVE", "Run stopped by user before this step."
+            break
+        decision = await _guard_step(guard, step, page.url)
+        if not decision.allowed:
+            verdict = "INCONCLUSIVE"
+            actual = f"Blocked by safety policy ({decision.policy}): {decision.reason}"
+            failure_kind, failed_step_index = "setup", step_index
+            layout.append_event(RunEvent(
+                id=uuid4().hex, run_id=layout.run_dir.name, agent="tester",
+                correlation_id=case.id, type="action",
+                payload={"phase": "failed", "step_index": step_index, "action": step.action,
+                         "verdict": verdict, "duration_ms": 0,
+                         "blocked_by": decision.policy, "reason": decision.reason},
+            ))
             break
         action_started = asyncio.get_running_loop().time()
         action = await _action_payload(page, step, step_index, case)
@@ -167,6 +200,18 @@ async def execute_case(session: BrowserSession, case: TestCase, layout: RunArtif
     )
     elapsed = int((asyncio.get_running_loop().time() - started) * 1000)
     return verdict, evidence, elapsed
+
+
+async def _guard_step(guard: ActionGuard, step: Step, current_url: str) -> GuardDecision:
+    """Check a step against the guard, briefly waiting out a rate-limit denial."""
+    decision = guard.check(step, current_url=current_url)
+    waited = 0.0
+    while not decision.allowed and decision.policy == "rate_limit" and waited < 5.0:
+        pause = min(max(decision.retry_after, 0.05), 5.0 - waited)
+        await asyncio.sleep(pause)
+        waited += pause
+        decision = guard.check(step, current_url=current_url)
+    return decision
 
 
 async def _action_payload(page: Page, step: Step, step_index: int, case: TestCase) -> dict[str, Any]:
@@ -428,9 +473,17 @@ async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = 
             raise AssertionError("Next-page control remains enabled on the last page")
     elif step.action == "assert_protected_route":
         path = await page.evaluate("location.pathname")
+        # An error status means the server refused or has no such page: nothing was exposed.
+        status = await page.evaluate(
+            "() => { const n = performance.getEntriesByType('navigation')[0];"
+            " return n && n.responseStatus ? n.responseStatus : 0; }"
+        )
+        if status >= 400:
+            return
         body = (await page.locator("body").inner_text()).casefold()
-        denial_markers = ("sign in", "log in", "login", "unauthorized", "forbidden", "access denied")
-        protected_path = bool(re.search(r"/(account|dashboard|settings|profile)(?:/|$)", path, re.IGNORECASE))
+        denial_markers = ("sign in", "log in", "login", "unauthorized", "forbidden", "access denied",
+                          "not found")
+        protected_path = bool(_PROTECTED_PATH.search(path))
         if protected_path and not any(marker in body for marker in denial_markers):
             raise AssertionError(f"Logged-out visitor remained on protected route {path!r} without denial feedback")
     elif step.action == "assert_idor_isolation":

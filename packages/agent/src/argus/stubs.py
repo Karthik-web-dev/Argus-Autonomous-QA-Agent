@@ -24,7 +24,7 @@ from argus_contracts.models import (
 )
 
 from argus.components import ComponentRegistry, DemoExplorer, DemoTester
-from argus.reporter.playwright_export import export_test
+from argus.reporter.playwright_export import PlaywrightExporter
 
 FIXTURE_DIR = Path(__file__).resolve().parents[4] / "fixtures"
 
@@ -137,9 +137,16 @@ class FixtureReporter:
         return reports
 
 
-class FixtureExporter:
-    def export(self, test_cases: Sequence[TestCase], destination: Path) -> list[Path]:
-        return [export_test(case, destination / f"{case.id}.spec.ts") for case in test_cases]
+class FixtureExporter(PlaywrightExporter):
+    """Fixture-mode exporter: the same B-08 project a live run produces.
+
+    Writes ``tests/generated`` (passing journeys), ``tests/repro`` (one per filed
+    bug), ``playwright.config.ts``, ``package.json`` and the shard-ready CI
+    workflow, so the deterministic demo shows exactly what a real run delivers.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(target_url="https://demo.realworld.io")
 
 
 class FixtureEventBus:
@@ -195,7 +202,14 @@ def run_stub_demo(
     gates = [roles["gate"].evaluate(finding, evidence_by_finding[finding.id]) for finding in findings]
     verifications = [roles["red_team"].verify(finding, spec, evidence_by_finding[finding.id]) for finding in findings]
     reports = roles["reporter"].build(findings, gates, verifications, evidence_by_finding)
-    exports = roles["exporter"].export(test_cases, layout.tests_dir)
+    set_context = getattr(roles["exporter"], "set_context", None)
+    if callable(set_context):
+        set_context(spec=spec, bugs=reports, findings=findings, test_cases=test_cases)
+    # Same rule as the live graph: only passing journeys become regression tests;
+    # failing ones are exported as repro specs from their bug reports.
+    passed = {item.test_id for item in test_results if item.verdict == "PASS"}
+    exports = roles["exporter"].export([case for case in test_cases if case.id in passed],
+                                       layout.tests_dir)
 
     for event in fixtures.run_events:
         roles["event_bus"].emit(event.model_copy(update={"run_id": run_id}))

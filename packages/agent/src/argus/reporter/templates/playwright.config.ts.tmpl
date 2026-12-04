@@ -2,6 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: __TEST_DIR__,
+  // Flaky tests quarantined by the Argus flake filter stay on disk but never run.
+  testIgnore: '**/quarantine/**',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,

@@ -35,7 +35,7 @@ class TestCase(ContractModel):
     steps: list[Step] = Field(default_factory=list)
     expected: str = ""
     claim_ids: list[str] = Field(default_factory=list)
-    category: Literal["journey", "edge_case"] = "journey"
+    category: Literal["journey", "edge_case", "security"] = "journey"
     source: Literal["spec", "playbook"] = "spec"
 
 
@@ -125,6 +125,12 @@ class NetworkEvent(ContractModel):
     failed: bool = False
     timestamp: str | None = None
     step_index: int | None = Field(default=None, ge=0)
+    # Optional richer capture for the correlation and invariant oracles (B-06).
+    resource_type: str | None = None
+    # Order in which responses (or failures) arrived; events themselves are in request order.
+    response_seq: int | None = Field(default=None, ge=0)
+    request_body: str | None = None
+    response_body: str | None = None
 
 
 class ConsoleEvent(ContractModel):

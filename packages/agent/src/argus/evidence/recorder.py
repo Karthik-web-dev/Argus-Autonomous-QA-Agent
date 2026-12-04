@@ -1,6 +1,7 @@
 """Capture per-step browser evidence into the shared run artifact layout."""
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from collections import defaultdict, deque
@@ -22,6 +23,15 @@ if TYPE_CHECKING:
     from playwright.async_api import Locator
 
     from argus.browser.session import BrowserSession
+
+# Network capture limits: bodies are kept only for JSON API calls and are truncated,
+# so evidence stays small. Correlation and invariant oracles read them.
+_API_RESOURCE_TYPES = frozenset({"xhr", "fetch"})
+_MAX_REQUEST_BODY = 2000
+_MAX_RESPONSE_BODY = 8000
+_MAX_CAPTURED_BODIES = 80
+_SETTLE_MAX_SECONDS = 1.5
+_SETTLE_RENDER_SECONDS = 0.06
 
 _SECRET_LOCATOR = re.compile(r"password|passcode|secret|token|api[-_ ]?key|authorization|credential", re.IGNORECASE)
 _SECRET_ASSIGNMENT = re.compile(
@@ -120,6 +130,9 @@ class EvidenceRecorder:
         self.current_step_index: int | None = None
         self._network_entries: list[dict[str, Any]] = []
         self._pending_requests: dict[tuple[int, str, str], deque[dict[str, Any]]] = defaultdict(deque)
+        self._response_seq = 0
+        self._captured_bodies = 0
+        self._body_tasks: set[asyncio.Future[None]] = set()
         self.console: list[ConsoleEvent] = []
         self.step_evidence: list[StepEvidence] = []
         self.screenshots: list[str] = []
@@ -151,6 +164,10 @@ class EvidenceRecorder:
             "failed": False,
             "timestamp": self._now(),
             "step_index": self.current_step_index,
+            "resource_type": request.resource_type,
+            "response_seq": None,
+            "request_body": self._request_body(request),
+            "response_body": None,
         }
         self._network_entries.append(entry)
         self._pending_requests[self._request_key(request)].append(entry)
@@ -164,16 +181,68 @@ class EvidenceRecorder:
             self._pending_requests.pop(self._request_key(request), None)
         return entry
 
+    def _request_body(self, request: Any) -> str | None:
+        if request.method.upper() in {"GET", "HEAD", "OPTIONS"}:
+            return None
+        try:
+            body = request.post_data
+        except (PlaywrightError, UnicodeDecodeError):
+            return None
+        return self.redactor.redact_text(body[:_MAX_REQUEST_BODY]) if body else None
+
+    def _next_seq(self) -> int:
+        self._response_seq += 1
+        return self._response_seq
+
     def _on_response(self, response: Any) -> None:
         entry = self._take_request_entry(response.request)
         if entry is None:
             return
         entry["status"] = response.status
+        entry["response_seq"] = self._next_seq()
+        content_type = str(response.headers.get("content-type", "")).lower()
+        if (entry["resource_type"] in _API_RESOURCE_TYPES and "json" in content_type
+                and self._captured_bodies < _MAX_CAPTURED_BODIES):
+            self._captured_bodies += 1
+            task = asyncio.ensure_future(self._capture_body(response, entry))
+            self._body_tasks.add(task)
+            task.add_done_callback(self._body_tasks.discard)
+
+    async def _capture_body(self, response: Any, entry: dict[str, Any]) -> None:
+        try:
+            text = await response.text()
+        except PlaywrightError:
+            return  # the body is gone (redirect, closed page); the event is still recorded
+        entry["response_body"] = self.redactor.redact_text(text[:_MAX_RESPONSE_BODY])
 
     def _on_request_failed(self, request: Any) -> None:
         entry = self._take_request_entry(request)
         if entry is not None:
             entry["failed"] = True
+            entry["response_seq"] = self._next_seq()
+
+    def _api_requests_in_flight(self) -> bool:
+        return any(entry["resource_type"] in _API_RESOURCE_TYPES
+                   for queue in self._pending_requests.values() for entry in queue)
+
+    async def settle(self) -> None:
+        """Public wait for in-flight API calls (used after the tester's initial page load)."""
+        await self._settle()
+
+    async def _settle(self) -> None:
+        """Let in-flight API calls finish and the page react before snapshotting.
+
+        Correlation oracles compare the UI with the network, so the snapshot must
+        include the page's reaction to a response. Bounded, so a hung request
+        (a dropped response, say) delays a step by at most ~1.5s.
+        """
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + _SETTLE_MAX_SECONDS
+        while self._api_requests_in_flight() and loop.time() < deadline:
+            await asyncio.sleep(0.03)
+        await asyncio.sleep(_SETTLE_RENDER_SECONDS)
+        if self._body_tasks:
+            await asyncio.gather(*list(self._body_tasks), return_exceptions=True)
 
     def _on_console(self, message: Any) -> None:
         level = message.type if message.type in {"debug", "info", "warning", "error"} else "info"
@@ -230,6 +299,7 @@ class EvidenceRecorder:
 
     async def finish_step(self, step_index: int) -> StepEvidence:
         """Capture a full screenshot and an accessibility snapshot after a step."""
+        await self._settle()
         screenshot = self.paths["screenshots"] / f"step-{step_index:03d}.png"
         try:
             await self.page.screenshot(path=str(screenshot), full_page=True,
@@ -265,6 +335,8 @@ class EvidenceRecorder:
         if self._finished:
             raise RuntimeError("EvidenceRecorder.finish() can only be called once")
         self._finished = True
+        if self._body_tasks:
+            await asyncio.gather(*list(self._body_tasks), return_exceptions=True)
         # Retain requests that never received a response/failure callback.
         for queue in self._pending_requests.values():
             for entry in queue:
