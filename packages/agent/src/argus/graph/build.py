@@ -274,9 +274,16 @@ def build_supervisor_graph(components: Mapping[str, Any], layout: RunArtifactLay
 
     def export(state: SupervisorState) -> dict[str, Any]:
         passed = {item["test_id"] for item in state.get("test_results", []) if item.get("verdict") == "PASS"}
-        cases = [TestCase.model_validate(item) for item in state["test_cases"]]
-        if state.get("test_results"):
-            cases = [case for case in cases if case.id in passed]
+        all_cases = [TestCase.model_validate(item) for item in state["test_cases"]]
+        cases = [case for case in all_cases if case.id in passed] if state.get("test_results") else all_cases
+        set_context = getattr(components["exporter"], "set_context", None)
+        if callable(set_context):
+            set_context(
+                spec=Spec.model_validate(state["spec"]) if state.get("spec") else None,
+                bugs=[BugReport.model_validate(item) for item in state.get("bugs_found", [])],
+                findings=[Finding.model_validate(item) for item in state.get("findings", [])],
+                test_cases=all_cases,
+            )
         paths = components["exporter"].export(cases, layout.tests_dir)
         return {"exports": [str(path) for path in paths]}
 

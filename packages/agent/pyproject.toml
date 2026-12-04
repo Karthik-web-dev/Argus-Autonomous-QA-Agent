@@ -18,6 +18,9 @@ argus = "argus.cli:app"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+argus = ["reporter/templates/*.tmpl"]
+
 [tool.uv.sources]
 argus-contracts = { path = "../shared", editable = true }
 

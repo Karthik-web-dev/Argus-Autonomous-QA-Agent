@@ -521,13 +521,40 @@ class LiveReporter:
 class LiveExporter:
     def __init__(self, target_url: str = "") -> None:
         self.target_url = target_url
+        self.spec: Spec | None = None
+        self.bugs: list = []
+        self.findings: list[Finding] = []
+        self.all_test_cases: list[TestCase] = []
+
+    def set_spec(self, spec: Spec) -> None:
+        self.spec = spec
+
+    def set_context(
+        self,
+        *,
+        spec: Spec | None = None,
+        bugs: Sequence = (),
+        findings: Sequence[Finding] = (),
+        test_cases: Sequence[TestCase] = (),
+    ) -> None:
+        self.spec = spec
+        self.bugs = list(bugs)
+        self.findings = list(findings)
+        self.all_test_cases = list(test_cases)
 
     def export(self, test_cases: Sequence[TestCase], destination: Path) -> list[Path]:
-        # The supervisor passes only passing journeys: the reusable suite must be green.
-        from argus.reporter.playwright_export import export_test
+        # The supervisor passes only passing journeys into tests/generated/, while
+        # verified BugReports export repro specs into tests/repro/.
+        from argus.reporter.playwright_export import PlaywrightExporter
 
-        return [export_test(case, destination / f"{case.id}.spec.ts", base_url=self.target_url or None)
-                for case in test_cases]
+        exporter = PlaywrightExporter(target_url=self.target_url, spec=self.spec)
+        exporter.set_context(
+            spec=self.spec,
+            bugs=self.bugs,
+            findings=self.findings,
+            test_cases=self.all_test_cases or test_cases,
+        )
+        return exporter.export(test_cases, destination)
 
 
 def build_live_components(
