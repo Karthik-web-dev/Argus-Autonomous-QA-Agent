@@ -1,5 +1,21 @@
 """Report formatting and portable test export."""
 
+from argus.reporter.flake_filter import (
+    DEFAULT_FLAKE_RATE_RUNS,
+    DEFAULT_STABILITY_ATTEMPTS,
+    AttemptOutcome,
+    FlakeCheckResult,
+    FlakeFilterSummary,
+    FlakeRateReport,
+    check_case_stability,
+    check_case_stability_async,
+    filter_exported_tests,
+    filter_exported_tests_async,
+    measure_flake_rate,
+    measure_flake_rate_async,
+    quarantine_test,
+    write_flake_metrics,
+)
 from argus.reporter.playwright_export import (
     ExportBundle,
     PlaywrightExporter,
@@ -13,13 +29,27 @@ from argus.reporter.playwright_export import (
 )
 
 __all__ = [
+    "DEFAULT_FLAKE_RATE_RUNS",
+    "DEFAULT_STABILITY_ATTEMPTS",
+    "AttemptOutcome",
     "ExportBundle",
+    "FlakeCheckResult",
+    "FlakeFilterSummary",
+    "FlakeRateReport",
     "PlaywrightExporter",
+    "check_case_stability",
+    "check_case_stability_async",
     "export_playwright_project",
     "export_repro",
     "export_test",
+    "filter_exported_tests",
+    "filter_exported_tests_async",
+    "measure_flake_rate",
+    "measure_flake_rate_async",
     "playwright_codegen",
+    "quarantine_test",
     "render_ci_workflow",
     "render_package_json",
     "render_playwright_config",
+    "write_flake_metrics",
 ]
