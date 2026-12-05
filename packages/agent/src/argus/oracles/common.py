@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from urllib.parse import urlsplit
 
-from argus_contracts.models import Finding, TestCase, TestResult
+from argus_contracts.models import Finding, ReplayInfo, ReplayRef, TestCase, TestResult
 
 _UUID = re.compile(r"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b")
 _LONG_HEX = re.compile(r"(?i)\b[0-9a-f]{16,}\b")
@@ -100,4 +100,23 @@ def make_finding(
         expected=expected,
         actual=actual,
         affected_paths=[affected_path] if affected_path else [],
+        replay_ref=replay_ref_for(execution.result.evidence.replay, step_index),
     )
+
+
+# Start the replay a little before the step, so the viewer sees what led up to it.
+_REPLAY_LEAD_IN_MS = 2000
+
+
+def replay_ref_for(replay: ReplayInfo | None, step_index: int | None) -> ReplayRef | None:
+    """Where in the case's DOM replay a finding at ``step_index`` happened (C-08)."""
+    if replay is None or replay.fallback:
+        return None
+    offsets = replay.step_offsets_ms
+    if step_index is not None and str(step_index) in offsets:
+        offset = offsets[str(step_index)]
+    elif offsets:  # a whole-case finding: show the last step
+        offset = max(offsets.values())
+    else:
+        offset = 0
+    return ReplayRef(path=replay.path, offset_ms=max(0, offset - _REPLAY_LEAD_IN_MS))

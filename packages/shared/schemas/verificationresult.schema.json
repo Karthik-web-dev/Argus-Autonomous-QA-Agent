@@ -10,7 +10,8 @@
       "enum": [
         "CONFIRMED",
         "REFUTED",
-        "INCONCLUSIVE"
+        "INCONCLUSIVE",
+        "SKIPPED"
       ],
       "title": "Verdict",
       "type": "string"

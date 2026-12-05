@@ -9,6 +9,8 @@
     "lint": "eslint . --ext .ts,.tsx --ignore-pattern dist"
   },
   "dependencies": {
+    "@rrweb/record": "2.3.1",
+    "@rrweb/replay": "2.3.1",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "zustand": "^5.0.15"

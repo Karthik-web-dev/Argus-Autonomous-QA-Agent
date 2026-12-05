@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import math
 import re
+import weakref
 from collections.abc import Callable
 from contextlib import suppress
 from typing import Any
@@ -44,7 +46,11 @@ async def execute_case(session: BrowserSession, case: TestCase, layout: RunArtif
                        data_factory: TestDataFactory | None = None,
                        on_action: Callable[[dict[str, Any]], None] | None = None,
                        step_delay_ms: int = 0,
-                       guard: ActionGuard | None = None) -> tuple[str, Evidence, int]:
+                       guard: ActionGuard | None = None,
+                       record_replay: bool = False,
+                       replay_worker_id: int | None = None,
+                       on_replay_events: Callable[[list[dict[str, Any]]], None] | None = None,
+                       ) -> tuple[str, Evidence, int]:
     started = asyncio.get_running_loop().time()
     page = session.page
     # Enforce step timeout bounds wherever the case came from, not only at parse time.
@@ -86,6 +92,15 @@ async def execute_case(session: BrowserSession, case: TestCase, layout: RunArtif
     # any top-level navigation off the allowed domains (link clicks, page redirects).
     guard = guard or get_run_guard(layout.run_dir.name, initial_url)
     await install_navigation_guard(session.context, guard)
+    if record_replay:
+        # C-08: only the case's own run records a replay; gate and Red Team replays of the
+        # same case pass record_replay=False so they never overwrite it.
+        from argus.config import settings
+
+        if settings.replay_enabled:
+            await recorder.attach_replay(worker_id=replay_worker_id,
+                                         max_bytes=int(settings.replay_max_mb * 1024 * 1024),
+                                         on_events=on_replay_events)
     if initial_url:
         recorder.current_step_index = None
         if verdict == "PASS":
@@ -97,6 +112,14 @@ async def execute_case(session: BrowserSession, case: TestCase, layout: RunArtif
             except PlaywrightError as exc:
                 verdict, actual = "FAIL", f"{type(exc).__name__}: {exc}"
                 failure_kind = "setup"
+    if verdict == "PASS" and recorder.replay is not None and _cursor_glide_enabled():
+        # Put the pointer on the page from the start, so the live mirror and replays
+        # show a cursor before the first click, not only once something is clicked.
+        with suppress(PlaywrightError):
+            viewport = page.viewport_size or {"width": 1280, "height": 720}
+            rest = (viewport["width"] * 0.5, viewport["height"] * 0.55)
+            await page.mouse.move(*rest)
+            _MOUSE_POSITIONS[page] = rest
     console_baseline = len(session.console)
     request_baseline = len(session.requests)
     for step_index, step in enumerate(case.steps):
@@ -127,7 +150,14 @@ async def execute_case(session: BrowserSession, case: TestCase, layout: RunArtif
         ))
         if on_action is not None:
             on_action(action)
-        if step_delay_ms > 0:
+        if (recorder.replay is not None and _cursor_glide_enabled()
+                and not step.action.startswith("assert") and "x" in action):
+            # Move a real mouse to the target along a curved path. rrweb records these
+            # moves, so the live mirror and replays show the cursor travelling instead
+            # of jumping (a Playwright click alone emits no intermediate mousemove).
+            # The watched case (it has a demo delay) moves slowly; other workers briefly.
+            await _glide_mouse(page, action["x"], action["y"], watched=step_delay_ms > 0)
+        elif step_delay_ms > 0:
             # Demo pacing: let viewers see the cursor land before the action fires.
             await asyncio.sleep(step_delay_ms / 1000)
         await recorder.begin_step(
@@ -143,6 +173,7 @@ async def execute_case(session: BrowserSession, case: TestCase, layout: RunArtif
                 await _run_step(
                     page, step, cdp_session=session.cdp_session, session=session,
                     console_baseline=console_baseline, request_baseline=request_baseline,
+                    missing_page_is_a_gap=not case.id.startswith("playbook-"),
                 )
         except TestStepInconclusive as exc:
             verdict, actual = "INCONCLUSIVE", str(exc)
@@ -168,7 +199,7 @@ async def execute_case(session: BrowserSession, case: TestCase, layout: RunArtif
             verdict, actual = "FAIL", f"{type(exc).__name__}: {exc}"
             failure_kind = "assertion" if step.action == "assert" or step.action.startswith("assert_") else "interaction"
             failed_step_index = step_index
-        await recorder.finish_step(step_index)
+        await recorder.finish_step(step_index, navigated=step.action == "goto")
         layout.append_event(RunEvent(
             id=uuid4().hex, run_id=layout.run_dir.name, agent="tester",
             correlation_id=case.id, type="action",
@@ -256,6 +287,56 @@ async def _action_payload(page: Page, step: Step, step_index: int, case: TestCas
     return payload
 
 
+_MOUSE_POSITIONS: weakref.WeakKeyDictionary[Page, tuple[float, float]] = weakref.WeakKeyDictionary()
+
+
+def _cursor_glide_enabled() -> bool:
+    from argus import config
+
+    return config.settings.cursor_glide
+
+
+async def _glide_mouse(page: Page, x: float, y: float, *, watched: bool) -> None:
+    """Move the real mouse to (x, y) like a person would: a gentle arc, eased, with a
+    small overshoot that settles onto the target. Duration grows with distance."""
+    start_x, start_y = _MOUSE_POSITIONS.get(page, (x - 160, y + 90))
+    dx, dy = x - start_x, y - start_y
+    distance = math.hypot(dx, dy)
+    if distance < 2:
+        _MOUSE_POSITIONS[page] = (x, y)
+        return
+    if watched:
+        duration = min(900.0, 380.0 + distance * 0.45)
+    else:
+        duration = min(260.0, 120.0 + distance * 0.12)
+    # Control point off to one side of the straight line gives the arc.
+    bend = min(90.0, distance * 0.18) * (1 if (int(start_x + start_y) // 7) % 2 else -1)
+    ctrl_x = start_x + dx * 0.5 - dy / distance * bend
+    ctrl_y = start_y + dy * 0.5 + dx / distance * bend
+    overshoot = min(10.0, distance * 0.04) if watched else 0.0
+    end_x, end_y = x + dx / distance * overshoot, y + dy / distance * overshoot
+    frames = max(6, int(duration / 16))
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    try:
+        for frame in range(1, frames + 1):
+            t = frame / frames
+            eased = 1 - (1 - t) ** 3  # fast start, slow landing
+            inv = 1 - eased
+            px = inv * inv * start_x + 2 * inv * eased * ctrl_x + eased * eased * end_x
+            py = inv * inv * start_y + 2 * inv * eased * ctrl_y + eased * eased * end_y
+            await page.mouse.move(px, py)
+            delay = started + duration * t / 1000 - loop.time()
+            if delay > 0:
+                await asyncio.sleep(delay)
+        if overshoot:
+            await asyncio.sleep(0.04)
+            await page.mouse.move(x, y, steps=3)
+    except PlaywrightError:
+        return
+    _MOUSE_POSITIONS[page] = (x, y)
+
+
 def _step_element(page: Page, step: Step):
     if step.action in {"click", "double_click", "assert_double_submit", "assert_mobile_layout", "assert_back_mid_flow", "assert_refresh_mid_flow", "fill", "type_text", "hover", "press", "assert_invalid", "assert_password_masked", "assert_value_length", "assert_numeric_value", "assert_input_value", "assert_sort_stability", "assert_numeric_boundary"} and step.locator:
         return _semantic_locator(page, step.locator)
@@ -288,10 +369,22 @@ def _assert_target(page: Page, step: Step):
 
 async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = None,
                     session: BrowserSession | None = None, console_baseline: int = 0,
-                    request_baseline: int = 0) -> None:
+                    request_baseline: int = 0, missing_page_is_a_gap: bool = False) -> None:
+    """``missing_page_is_a_gap``: a 404 on goto ends the case INCONCLUSIVE. On for
+    model-written journeys; off for playbook probes, where a 404 can be the expected answer
+    (e.g. a logged-out check of /account on an app that has no such page)."""
     if step.action == "goto":
         destination = step.value or step.locator
-        await page.goto(urljoin(page.url, destination), wait_until="domcontentloaded", timeout=step.timeout_ms)
+        response = await page.goto(urljoin(page.url, destination), wait_until="domcontentloaded",
+                                   timeout=step.timeout_ms)
+        if missing_page_is_a_gap and response is not None and response.status == 404:
+            # A journey that opens a page the app does not have (often a route a model
+            # guessed from a vague spec, e.g. /signin on a shop) cannot check its claim.
+            # That is a gap in coverage, not a defect, so it must not become a bug report.
+            raise TestStepInconclusive(
+                f"The page {destination} does not exist (HTTP 404), so this journey's expectation "
+                "could not be checked. If the spec expects this page, check the URL."
+            )
     elif step.action == "wait":
         await page.wait_for_timeout(min(step.timeout_ms, 10000))
     elif step.action == "assert":

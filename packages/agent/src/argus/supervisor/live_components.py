@@ -215,10 +215,14 @@ class LiveTester:
         on_screencast_frame: Callable[[dict], None] | None = None,
         on_action: Callable[[dict], None] | None = None,
         finding_cases: dict[str, TestCase] | None = None,
+        on_replay: Callable[[dict], None] | None = None,
     ) -> None:
         self.layout = layout
         self.on_screencast_frame = on_screencast_frame
         self.on_action = on_action
+        # C-08: every case's DOM replay events, streamed live ({"case_id", "worker_id", "events"}),
+        # then {"case_id", "end": True} when the case finishes.
+        self.on_replay = on_replay
         self.binding_results: dict[str, dict] = {}
         # finding id -> the test case that produced it, so the gate can replay it.
         self.finding_cases: dict[str, TestCase] = finding_cases if finding_cases is not None else {}
@@ -304,6 +308,14 @@ class LiveTester:
                         initial_url=target_url,
                         on_action=self.on_action if foreground else None,
                         step_delay_ms=settings.demo_step_delay_ms if foreground else 0,
+                        record_replay=True,
+                        replay_worker_id=worker_id,
+                        on_replay_events=(
+                            None if self.on_replay is None else
+                            lambda events, case_id=case.id: self.on_replay(
+                                {"case_id": case_id, "worker_id": worker_id, "events": events,
+                                 "foreground": foreground})
+                        ),
                     )
                 finally:
                     if screencast is not None:
@@ -311,6 +323,9 @@ class LiveTester:
                     await session.close()
                     if foreground:
                         self._release_viewer()
+                    if self.on_replay is not None:
+                        self.on_replay({"case_id": case.id, "worker_id": worker_id, "end": True,
+                                        "foreground": foreground})
             return TestResult(test_id=case.id, verdict=verdict, evidence=evidence, duration_ms=duration)
 
         async def execute() -> list[TestResult]:
@@ -520,34 +535,39 @@ class LiveRedTeam:
         self.finding_cases = finding_cases if finding_cases is not None else {}
 
     def verify(self, finding: Finding, spec: Spec, evidence: Evidence) -> VerificationResult:
+        return self.verify_many([finding], spec, {finding.id: evidence})[0]
+
+    def verify_many(self, findings: Sequence[Finding], spec: Spec,
+                    evidence: dict[str, Evidence]) -> list[VerificationResult]:
+        """Review every finding in one pass: model calls are batched, no browser is used."""
         from argus.agents.red_team import (
             GATE_ACCEPT_MIN_SUCCESSES,
             RedTeamReviewer,
+            ReviewItem,
             claim_for_finding,
         )
-        from argus.browser.session import BrowserSessionFactory
-        from argus.replay import replay
 
-        reproduction = evidence.reproduction
-        if reproduction.attempts and reproduction.successes < GATE_ACCEPT_MIN_SUCCESSES:
-            # The gate did not accept it, so it will never be reported: spend no replays or tokens.
-            return VerificationResult(
-                finding_id=finding.id, verdict="INCONCLUSIVE",
-                reason="Not reviewed: the evidence gate did not accept this finding.",
-            )
-        case = self.finding_cases.get(finding.id)
-        claim = claim_for_finding(finding, spec, case.claim_ids if case else ())
-
-        async def replayer(replayable: Finding, attempts: int, variations):
-            # The browser is only launched if the model review leaves something to replay.
-            async with BrowserSessionFactory(artifact_dir=self.layout.artifacts_dir) as factory:
-                return await replay(
-                    replayable, attempts, target_url=self.target_url, browser_factory=factory,
-                    layout=self.layout, variations=variations,
+        results: dict[int, VerificationResult] = {}
+        items: list[tuple[int, ReviewItem]] = []
+        for index, finding in enumerate(findings):
+            reproduction = evidence[finding.id].reproduction
+            if reproduction.attempts and reproduction.successes < GATE_ACCEPT_MIN_SUCCESSES:
+                # The gate did not accept it, so it will never be reported: spend no tokens.
+                results[index] = VerificationResult(
+                    finding_id=finding.id, verdict="INCONCLUSIVE",
+                    reason="Not reviewed: the evidence gate did not accept this finding.",
                 )
-
-        reviewer = RedTeamReviewer(self.gateway, run_id=self.run_id, replayer=replayer)
-        return asyncio.run(reviewer.review(finding, evidence, claim))
+                continue
+            case = self.finding_cases.get(finding.id)
+            claim = claim_for_finding(finding, spec, case.claim_ids if case else ())
+            items.append((index, ReviewItem(finding, evidence[finding.id], claim,
+                                            case.id if case else None)))
+        if items:
+            reviewer = RedTeamReviewer(self.gateway, run_id=self.run_id)
+            reviewed = asyncio.run(reviewer.review_many([item for _, item in items]))
+            for (index, _), result in zip(items, reviewed, strict=True):
+                results[index] = result
+        return [results[index] for index in range(len(findings))]
 
 
 class LiveReporter:
@@ -679,6 +699,7 @@ def build_live_components(
     layout: RunArtifactLayout,
     on_screencast_frame: Callable[[dict], None] | None = None,
     on_action: Callable[[dict], None] | None = None,
+    on_replay: Callable[[dict], None] | None = None,
 ) -> dict:
     """Return runtime roles for the actual browser pipeline."""
     from argus.components import ROLE_PROTOCOLS
@@ -709,6 +730,7 @@ def build_live_components(
             on_screencast_frame=on_screencast_frame,
             on_action=on_action,
             finding_cases=finding_cases,
+            on_replay=on_replay,
         ),
         "oracle": lambda: LiveOracle(target_url),
         "gate": lambda: LiveGate(

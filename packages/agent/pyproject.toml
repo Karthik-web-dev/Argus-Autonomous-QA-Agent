@@ -23,7 +23,7 @@ argus = "argus.cli:app"
 where = ["src"]
 
 [tool.setuptools.package-data]
-argus = ["reporter/templates/*.tmpl"]
+argus = ["reporter/templates/*.tmpl", "evidence/vendor/*.js"]
 
 [tool.uv.sources]
 argus-contracts = { path = "../shared", editable = true }

@@ -161,3 +161,23 @@ def test_screencast_websocket_authenticates_and_delivers_frames(tmp_path, monkey
             assert frame["run_id"] == run_id
             assert base64.b64decode(frame["data"]) == b"fake-jpeg"
             assert websocket.receive_json()["kind"] == "closed"
+
+
+def test_replay_events_are_never_dropped_and_late_viewers_catch_up():
+    hub = ScreencastHub("run-replay", queue_size=2)
+    viewer = hub.subscribe()
+    for index in range(20):  # a slow viewer: frames may be dropped, replay batches may not
+        hub.publish_frame({"data": f"frame-{index}", "metadata": {}})
+        hub.publish_replay({"case_id": "case-a", "worker_id": 1, "events": [{"type": 3, "timestamp": index}]})
+    messages = [viewer.get_nowait() for _ in range(viewer.qsize())]
+    replays = [message for message in messages if message["kind"] == "replay"]
+    assert [message["events"][0]["timestamp"] for message in replays] == list(range(20))
+    assert sum(message["kind"] == "frame" for message in messages) <= 2
+
+    late = hub.subscribe()
+    catch_up = late.get_nowait()
+    assert catch_up["catch_up"] and catch_up["case_id"] == "case-a" and catch_up["worker_id"] == 1
+    assert [event["timestamp"] for event in catch_up["events"]] == list(range(20))
+
+    hub.publish_replay({"case_id": "case-a", "worker_id": 1, "end": True})
+    assert hub.subscribe().get_nowait()["kind"] == "frame"  # finished cases are not replayed to new viewers

@@ -259,6 +259,17 @@
           ],
           "default": null,
           "title": "Video Path"
+        },
+        "replay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReplayInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "title": "Evidence",
@@ -316,6 +327,17 @@
           },
           "title": "Affected Paths",
           "type": "array"
+        },
+        "replay_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReplayRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -450,6 +472,68 @@
         "url"
       ],
       "title": "NetworkEvent",
+      "type": "object"
+    },
+    "ReplayInfo": {
+      "additionalProperties": false,
+      "description": "A case's DOM replay (C-08): where it is saved and where each step starts in it.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "step_offsets_ms": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Step Offsets Ms",
+          "type": "object"
+        },
+        "truncated": {
+          "default": false,
+          "title": "Truncated",
+          "type": "boolean"
+        },
+        "fallback": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fallback"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "ReplayInfo",
+      "type": "object"
+    },
+    "ReplayRef": {
+      "additionalProperties": false,
+      "description": "Where in a case's replay a finding happened.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "offset_ms": {
+          "minimum": 0,
+          "title": "Offset Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "offset_ms"
+      ],
+      "title": "ReplayRef",
       "type": "object"
     },
     "ReproductionResult": {

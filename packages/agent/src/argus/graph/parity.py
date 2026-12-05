@@ -93,14 +93,27 @@ def offline_components(layout: RunArtifactLayout, target_url: str) -> dict:
 
 
 def run_pipeline(target_url: str, output_dir: Path, run_id: str, *, workers: int,
-                 spec: str = "Parity run: exercise the app with the playbook") -> ParityRun:
-    """One full graph run; returns its findings' symptom signatures and test-phase timing."""
+                 spec: str = "Parity run: exercise the app with the playbook",
+                 replay: bool | None = None) -> ParityRun:
+    """One full graph run; returns its findings' symptom signatures and test-phase timing.
+
+    ``replay`` forces the C-08 DOM recorder on or off for this run (default: the setting).
+    """
+    from dataclasses import replace
+
+    from argus import config
     from argus.graph.build import run_supervisor
 
     layout = RunArtifactLayout(Path(output_dir) / "runs", run_id)
-    result = run_supervisor(offline_components(layout, target_url), target_url=target_url,
-                            spec_description=spec, output_dir=output_dir, run_id=run_id,
-                            test_workers=workers)
+    saved = config.settings
+    if replay is not None:
+        config.settings = replace(saved, replay_enabled=replay)
+    try:
+        result = run_supervisor(offline_components(layout, target_url), target_url=target_url,
+                                spec_description=spec, output_dir=output_dir, run_id=run_id,
+                                test_workers=workers)
+    finally:
+        config.settings = saved
     state = result["state"]
     return ParityRun(
         workers=workers,

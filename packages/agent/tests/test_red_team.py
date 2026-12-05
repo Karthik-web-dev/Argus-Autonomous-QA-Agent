@@ -23,19 +23,20 @@ from argus_contracts.models import (
 
 from argus.agents import red_team
 from argus.agents.red_team import (
-    CONFIRM_RATIO,
     RED_TEAM_TIER,
     RedTeamReviewer,
+    ReviewItem,
     assert_red_team_independent,
     claim_for_finding,
-    default_variations,
+    needs_judgment,
     requires_red_team_confirmation,
+    review_batch,
     review_finding,
-    vote_on_replays,
 )
 from argus.agents.red_team_prompt import (
     EVIDENCE_CLOSE,
     EVIDENCE_OPEN,
+    RED_TEAM_BATCH_SCHEMA,
     RED_TEAM_SCHEMA,
     RED_TEAM_SYSTEM,
     build_review_prompt,
@@ -49,7 +50,6 @@ from argus.models import (
     ModelRoute,
     ModelSettings,
 )
-from argus.replay import ReplayAttempt, ReplayResult
 from argus.stubs import GoldenFixtures
 from argus.supervisor.live_components import LiveRedTeam, LiveReporter
 
@@ -77,36 +77,9 @@ class ScriptedGateway:
         return outcome
 
 
-def replay_result(finding: Finding, outcomes: Sequence[bool | None]) -> ReplayResult:
-    """``True``/``False`` = matched or not; ``None`` = the replay could not run (browser error)."""
-    attempts = tuple(
-        ReplayAttempt(
-            index=index + 1,
-            matched=bool(outcome),
-            evidence=Evidence(finding_id=finding.id, steps=finding.steps, trace_path=f"trace-{index + 1}.zip"),
-            error="Error: browserType.launch: not installed" if outcome is None else None,
-        )
-        for index, outcome in enumerate(outcomes)
-    )
-    return ReplayResult(finding_id=finding.id, symptom_signature=finding.symptom_signature, attempts=attempts)
-
-
-class FakeReplayer:
-    def __init__(self, outcomes):
-        self.outcomes = outcomes
-        self.calls: list[dict] = []
-
-    async def __call__(self, finding, attempts, variations):
-        self.calls.append({"finding": finding, "attempts": attempts, "variations": tuple(variations)})
-        outcome = self.outcomes[finding.id] if isinstance(self.outcomes, dict) else self.outcomes
-        if isinstance(outcome, Exception):
-            raise outcome
-        return replay_result(finding, outcome)
-
-
 def make_finding(**overrides) -> Finding:
     data = {
-        "id": "f-1", "oracle_id": "http-status", "symptom_signature": "count increments twice",
+        "id": "f-1", "oracle_id": "spec-assertion", "symptom_signature": "count increments twice",
         "confidence": 0.9, "evidence_ref": "artifacts/f-1", "steps": [Step(action="goto", value="/feed")],
         "expected": "The count increases by one.", "actual": "The count increased by two.",
     }
@@ -137,15 +110,10 @@ async def test_removes_known_false_positive_and_confirms_true_findings():
 
     def judge(prompt: str) -> dict:
         # The false positive reproduces every time, but the model sees it is only a failed beacon.
-        return NO_VIOLATION if '"finding_id": "finding-false-positive"' in prompt else VIOLATION
+        return NO_VIOLATION if '"finding_id":"finding-false-positive"' in prompt else VIOLATION
 
     gateway = ScriptedGateway(judge)
-    replayer = FakeReplayer({
-        "finding-true": [True] * 5,
-        "finding-false-positive": [True] * 5,
-        "finding-flaky": [True, False, False, True, False],
-    })
-    reviewer = RedTeamReviewer(gateway, run_id="run-1", replayer=replayer)
+    reviewer = RedTeamReviewer(gateway, run_id="run-1", batch_size=1)
 
     verdicts = {}
     for finding_id in ("finding-true", "finding-false-positive", "finding-flaky"):
@@ -155,13 +123,12 @@ async def test_removes_known_false_positive_and_confirms_true_findings():
         assert result.finding_id == finding_id
         verdicts[finding_id] = result.verdict
 
+    # Flakiness is the evidence gate's job; the Red Team only judges whether it is a bug.
     assert verdicts == {
         "finding-true": "CONFIRMED",
         "finding-false-positive": "REFUTED",
-        "finding-flaky": "INCONCLUSIVE",
+        "finding-flaky": "CONFIRMED",
     }
-    # The false positive is settled by the spec re-check alone: no browser replays were spent on it.
-    assert [call["finding"].id for call in replayer.calls] == ["finding-true", "finding-flaky"]
 
 
 # --- acceptance: no Explorer reasoning reaches the model --------------------------
@@ -191,7 +158,7 @@ async def test_prompt_contains_no_explorer_or_oracle_reasoning():
         reproduction=ReproductionResult(attempts=7, successes=6, contexts=["fresh"] * 7),
     )
     gateway = ScriptedGateway(VIOLATION)
-    reviewer = RedTeamReviewer(gateway, run_id="run-1", replayer=FakeReplayer([True] * 5))
+    reviewer = RedTeamReviewer(gateway, run_id="run-1")
     await reviewer.review(finding, evidence, "CLAIM-TEXT")
 
     sent = gateway.calls[0]["system"] + "\n" + gateway.calls[0]["prompt"]
@@ -240,7 +207,7 @@ def test_reviewer_refuses_to_start_when_red_team_model_equals_explorer_model(tmp
     same = ModelRoute("test", "shared-model", "https://unused.invalid")
     settings = model_settings(tmp_path, cheap=same, strong_alt=same)
     with pytest.raises(ModelConfigurationError, match="must resolve to different"):
-        RedTeamReviewer(ScriptedGateway(VIOLATION), run_id="r", replayer=FakeReplayer([]), settings=settings)
+        RedTeamReviewer(ScriptedGateway(VIOLATION), run_id="r", settings=settings)
 
 
 def test_reviewer_refuses_to_start_when_both_roles_share_a_tier(tmp_path):
@@ -251,90 +218,27 @@ def test_reviewer_refuses_to_start_when_both_roles_share_a_tier(tmp_path):
 
 
 def test_reviewer_starts_with_distinct_models(tmp_path):
-    reviewer = RedTeamReviewer(ScriptedGateway(VIOLATION), run_id="r", replayer=FakeReplayer([]),
-                               settings=model_settings(tmp_path))
+    reviewer = RedTeamReviewer(ScriptedGateway(VIOLATION), run_id="r", settings=model_settings(tmp_path))
     assert reviewer.configured
 
 
-# --- flakiness vote and replay variations -----------------------------------------
+# --- verdict rules, batching and what needs a judgment ----------------------------
 
 
-@pytest.mark.parametrize(
-    ("outcomes", "expected"),
-    [
-        ([True] * 5, "REPRODUCED"),
-        ([True, True, True, True, False], "REPRODUCED"),   # 4/5 = 0.8 meets the threshold
-        ([True, True, True, False, False], "FLAKY"),
-        ([True, False, False, False, False], "FLAKY"),
-        ([False] * 5, "NOT_REPRODUCED"),
-        ([True, True, True, True, None], "REPRODUCED"),    # an unusable replay does not count against it
-        ([True, True, None, None, None], "UNUSABLE"),
-        ([None] * 5, "UNUSABLE"),
-    ],
-)
-def test_vote_on_replays(outcomes, expected):
-    vote = vote_on_replays(replay_result(make_finding(), outcomes))
-    assert vote.outcome == expected
-    assert vote.errored == sum(outcome is None for outcome in outcomes)
-
-
-def test_confirmation_threshold_is_four_of_five():
-    assert CONFIRM_RATIO == 0.8
-
-
-def test_default_variations_cover_browser_viewport_session_and_path():
-    variations = default_variations()
-    assert len(variations) == 5
-    assert {item.browser_type for item in variations} >= {"chromium", "firefox"}
-    assert any(item.viewport for item in variations)
-    assert any(item.clear_storage for item in variations)
-    alternate = (Step(action="goto", value="/other-route"),)
-    with_path = default_variations(alternate)
-    assert len(with_path) == 5
-    assert with_path[-1].alternate_steps == alternate
-    assert all(item.alternate_steps is None for item in with_path[:-1])
-
-
-async def test_replays_receive_five_attempts_with_variations_and_executed_steps():
-    finding = make_finding(steps=[Step(action="goto", value="/planned")])
-    evidence = make_evidence(steps=[Step(action="goto", value="/executed")])
-    replayer = FakeReplayer([True] * 5)
-    reviewer = RedTeamReviewer(ScriptedGateway(VIOLATION), run_id="r", replayer=replayer)
-    result = await reviewer.review(finding, evidence, "claim")
-    call = replayer.calls[0]
-    assert call["attempts"] == 5 and len(call["variations"]) == 5
-    assert call["finding"].steps[0].value == "/executed"   # the steps actually run, not the plan
-    assert result.verdict == "CONFIRMED" and result.attempts == 5
-    assert result.evidence_refs == [f"trace-{n}.zip" for n in range(1, 6)]
-    assert "5/5 replays reproduced it" in result.reason
-
-
-# --- verdict rules and failure paths ----------------------------------------------
-
-
-async def run_review(model_answer, replay_outcomes, **kwargs):
+async def run_review(model_answer, **kwargs):
     gateway = ScriptedGateway(model_answer)
-    replayer = FakeReplayer(replay_outcomes)
-    reviewer = RedTeamReviewer(gateway, run_id="r", replayer=replayer)
+    reviewer = RedTeamReviewer(gateway, run_id="r")
     result = await reviewer.review(make_finding(), make_evidence(), "claim", **kwargs)
-    return result, gateway, replayer
+    return result, gateway
 
 
 @pytest.mark.parametrize(
-    ("model_answer", "outcomes", "verdict", "replays_run"),
-    [
-        (VIOLATION, [True] * 5, "CONFIRMED", True),
-        (VIOLATION, [False] * 5, "REFUTED", True),
-        (VIOLATION, [True, True, False, False, False], "INCONCLUSIVE", True),
-        (VIOLATION, [None] * 5, "INCONCLUSIVE", True),
-        (NO_VIOLATION, [True] * 5, "REFUTED", False),
-        (UNCLEAR, [True] * 5, "INCONCLUSIVE", False),
-    ],
+    ("model_answer", "verdict"),
+    [(VIOLATION, "CONFIRMED"), (NO_VIOLATION, "REFUTED"), (UNCLEAR, "INCONCLUSIVE")],
 )
-async def test_verdict_rules(model_answer, outcomes, verdict, replays_run):
-    result, _, replayer = await run_review(model_answer, outcomes)
+async def test_verdict_rules(model_answer, verdict):
+    result, _ = await run_review(model_answer)
     assert result.verdict == verdict
-    assert bool(replayer.calls) is replays_run
     assert result.reason
 
 
@@ -342,33 +246,75 @@ async def test_verdict_rules(model_answer, outcomes, verdict, replays_run):
     "error", [BudgetExceeded("budget"), MalformedModelResponse("bad json"), RuntimeError("provider down"),
               FileNotFoundError("no cassette")],
 )
-async def test_model_failure_degrades_to_inconclusive_without_replays(error):
-    result, _, replayer = await run_review(error, [True] * 5)
+async def test_model_failure_degrades_to_inconclusive(error):
+    result, _ = await run_review(error)
     assert result.verdict == "INCONCLUSIVE"
     assert "model review failed" in result.reason
-    assert replayer.calls == []
-
-
-async def test_replay_failure_is_inconclusive_never_confirmed():
-    result, _, _ = await run_review(VIOLATION, RuntimeError("browser crashed"))
-    assert result.verdict == "INCONCLUSIVE"
-    assert "could not run" in result.reason
-
-
-async def test_partial_browser_availability_is_reported_in_the_reason():
-    result, _, _ = await run_review(VIOLATION, [True, True, True, True, None])
-    assert result.verdict == "CONFIRMED"
-    assert "4/4 replays reproduced it (1 could not run)" in result.reason
 
 
 async def test_unconfigured_red_team_model_is_inconclusive_and_spends_nothing(tmp_path):
     settings = model_settings(tmp_path, strong_alt=ModelRoute("openai_compatible", "", ""))
     gateway = ScriptedGateway(VIOLATION)
-    replayer = FakeReplayer([True] * 5)
-    reviewer = RedTeamReviewer(gateway, run_id="r", replayer=replayer, settings=settings)
+    reviewer = RedTeamReviewer(gateway, run_id="r", settings=settings)
     result = await reviewer.review(make_finding(), make_evidence(), "claim")
     assert result.verdict == "INCONCLUSIVE" and "not configured" in result.reason
-    assert gateway.calls == [] and replayer.calls == []
+    assert gateway.calls == []
+
+
+@pytest.mark.parametrize(
+    ("oracle_id", "confidence", "case_id", "needed"),
+    [
+        ("http-status", 0.95, None, False),       # a confident 500/404 is the bug itself
+        ("console-error", 0.95, None, False),
+        ("correlation", 0.9, None, False),
+        ("http-status", 0.54, None, True),        # low confidence: maybe an analytics beacon
+        ("spec-assertion", 0.95, "J-001", True),  # a model-written expectation
+        ("spec-assertion", 0.95, "playbook-list-broken-links-x", False),  # a fixed playbook rule
+        ("temporal-flicker", 0.5, None, True),    # must be confirmed to be reported
+    ],
+)
+def test_only_findings_that_rest_on_a_judgment_are_reviewed(oracle_id, confidence, case_id, needed):
+    assert needs_judgment(make_finding(oracle_id=oracle_id, confidence=confidence), case_id) is needed
+
+
+async def test_deterministic_findings_are_skipped_without_a_model_call():
+    gateway = ScriptedGateway(NO_VIOLATION)
+    reviewer = RedTeamReviewer(gateway, run_id="r")
+    result = await reviewer.review(make_finding(oracle_id="http-status", confidence=0.95), make_evidence(), "claim")
+    assert result.verdict == "SKIPPED" and "no judgment is needed" in result.reason
+    assert gateway.calls == []
+
+
+async def test_findings_are_reviewed_several_per_call():
+    def judge(prompt: str) -> dict:
+        ids = [line.split(":", 1)[1].strip() for line in prompt.splitlines() if line.startswith("item_id:")]
+        return {"reviews": [dict(VIOLATION if int(item) % 2 == 0 else NO_VIOLATION, item_id=item)
+                            for item in ids]}
+
+    gateway = ScriptedGateway(judge)
+    reviewer = RedTeamReviewer(gateway, run_id="r", batch_size=4)
+    items = [ReviewItem(make_finding(id=f"f-{n}"), make_evidence(f"f-{n}"), f"claim {n}") for n in range(6)]
+    results = await reviewer.review_many(items)
+    assert len(gateway.calls) == 2                      # 6 findings, 4 per call
+    assert gateway.calls[0]["schema"] == RED_TEAM_BATCH_SCHEMA
+    assert [item.finding_id for item in results] == [f"f-{n}" for n in range(6)]
+    assert [item.verdict for item in results] == ["CONFIRMED", "REFUTED"] * 3
+
+
+async def test_a_finding_the_model_leaves_out_of_a_batch_is_inconclusive():
+    gateway = ScriptedGateway({"reviews": [dict(VIOLATION, item_id="0")]})
+    items = [ReviewItem(make_finding(id=f"f-{n}"), make_evidence(f"f-{n}"), "claim") for n in range(2)]
+    results = await RedTeamReviewer(gateway, run_id="r").review_many(items)
+    assert [item.verdict for item in results] == ["CONFIRMED", "INCONCLUSIVE"]
+
+
+async def test_batch_prompt_keeps_each_findings_evidence_fenced():
+    gateway = ScriptedGateway({"reviews": []})
+    items = [("0", make_evidence(actual="FIRST"), "claim a"), ("1", make_evidence(actual="SECOND"), "claim b")]
+    await review_batch(items, gateway=gateway, run_id="r")
+    prompt = gateway.calls[0]["prompt"]
+    assert prompt.count(EVIDENCE_OPEN) == 2 and prompt.count(EVIDENCE_CLOSE) == 2
+    assert "FIRST" in prompt and "SECOND" in prompt
 
 
 # --- claim selection and the mandatory-review rule --------------------------------
@@ -415,6 +361,19 @@ def test_reporter_skips_unconfirmed_low_confidence_temporal_findings(monkeypatch
     assert reports == ["report-temporal-confirmed", "report-http-inconclusive"]
 
 
+def test_every_red_team_verdict_can_be_reported_by_the_real_report_builder():
+    # Regression: a verdict missing from the severity scorer made every report raise and be
+    # skipped silently (a demo-shop run with 12 accepted bugs produced 0 reports).
+    for verdict in ("CONFIRMED", "INCONCLUSIVE", "SKIPPED"):
+        finding = make_finding(id=f"f-{verdict}", oracle_id="http-status", confidence=0.95)
+        gate = GateResult(finding_id=finding.id, verdict="ACCEPTED", attempts=2, successes=2, threshold=0.66)
+        verification = VerificationResult(finding_id=finding.id, verdict=verdict)
+        evidence = make_evidence(finding.id, trace_path="trace.zip",
+                                 console=[ConsoleEvent(level="error", message="The count increased by two.")])
+        reports = LiveReporter().build([finding], [gate], [verification], {finding.id: evidence})
+        assert len(reports) == 1, verdict
+
+
 # --- the live adapter ---------------------------------------------------------------
 
 
@@ -431,7 +390,7 @@ def test_live_adapter_skips_findings_the_gate_did_not_accept(tmp_path):
     assert gateway.calls == []
 
 
-def test_live_adapter_without_a_configured_model_is_inconclusive_and_launches_no_browser(tmp_path):
+def test_live_adapter_without_a_configured_model_is_inconclusive(tmp_path):
     settings = model_settings(tmp_path, strong_alt=ModelRoute("openai_compatible", "", ""))
     gateway = ModelGateway(settings)
     adapter = live_red_team(tmp_path, gateway)

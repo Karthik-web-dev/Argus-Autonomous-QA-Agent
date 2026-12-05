@@ -1,0 +1,40 @@
+{
+  "additionalProperties": false,
+  "description": "A case's DOM replay (C-08): where it is saved and where each step starts in it.",
+  "properties": {
+    "path": {
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+    },
+    "step_offsets_ms": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Step Offsets Ms",
+      "type": "object"
+    },
+    "truncated": {
+      "default": false,
+      "title": "Truncated",
+      "type": "boolean"
+    },
+    "fallback": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fallback"
+    }
+  },
+  "required": [
+    "path"
+  ],
+  "title": "ReplayInfo",
+  "type": "object"
+}

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import re
 from collections import OrderedDict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlparse
 
-from argus_contracts.models import BugReport, Finding
+from argus_contracts.models import BugReport, Evidence, Finding
 
 
 @dataclass(frozen=True)
@@ -68,13 +70,71 @@ def deduplicate(
     return result
 
 
-def deduplicate_findings(findings: Iterable[Finding]) -> list[list[Finding]]:
-    """Group findings by their exact symptom signature and affected surface."""
+def deduplicate_findings(
+    findings: Iterable[Finding],
+    evidence: Mapping[str, Evidence] | None = None,
+) -> list[list[Finding]]:
+    """Group findings by exact symptom and surface, then by root cause when evidence is given.
+
+    One broken resource is often seen several ways: a console "Failed to load resource
+    (404)", the broken-images check, the console-errors check. With ``evidence`` (keyed by
+    finding id), groups whose findings point at the same failing request (method-free path
+    and status) are merged, and the most descriptive finding leads the group (see
+    ``_ORACLE_RANK``). Findings with no failing request keep their own group.
+    """
     groups: OrderedDict[tuple[str, str], list[Finding]] = OrderedDict()
     for finding in findings:
         surface = _surface_from_paths(finding.affected_paths)
         groups.setdefault((finding.symptom_signature.casefold().strip(), surface), []).append(finding)
-    return list(groups.values())
+    if not evidence:
+        return list(groups.values())
+
+    merged: list[list[Finding]] = []
+    by_cause: dict[tuple[str, int], int] = {}
+    for group in groups.values():
+        causes = set()
+        for finding in group:
+            item = evidence.get(finding.id)
+            if item is not None:
+                causes |= root_causes(finding, item)
+        target = next((by_cause[cause] for cause in sorted(causes) if cause in by_cause), None)
+        if target is None:
+            merged.append(list(group))
+            target = len(merged) - 1
+        else:
+            merged[target].extend(group)
+        for cause in causes:
+            by_cause.setdefault(cause, target)
+    # Most descriptive first; Python's sort is stable, so ties keep discovery order.
+    return [sorted(group, key=lambda item: _ORACLE_RANK.get(item.oracle_id, 5)) for group in merged]
+
+
+#: Which finding best describes a shared root cause: "the page said it worked but the
+#: order failed" beats "HTTP 500", which beats a named check, which beats a console line.
+_ORACLE_RANK = {"correlation": 0, "http-status": 1, "spec-assertion": 2, "invariant": 3, "console-error": 4}
+_URL = re.compile(r"(?:https?://)?(?:localhost|127\.0\.0\.1|[\w.-]+\.\w{2,})(?::\d+)?(/[^\s'\"),;]*)")
+_STATUS = re.compile(r"(?:status of|HTTP)\s*(\d{3})")
+
+
+def root_causes(finding: Finding, evidence: Evidence) -> set[tuple[str, int]]:
+    """The failing requests (path, status) a finding is about; empty when it is not about one."""
+    failing = [event for event in evidence.network
+               if event.status is not None and event.status >= 400]
+    if not failing:
+        return set()
+    text = f"{finding.actual} {evidence.actual or ''}"
+    named_paths = {match.rstrip(".") for match in _URL.findall(text)}
+    if named_paths:
+        chosen = [event for event in failing if urlparse(event.url).path in named_paths]
+    else:
+        statuses = {int(code) for code in _STATUS.findall(text)}
+        if statuses:
+            chosen = [event for event in failing if event.status in statuses]
+        elif finding.oracle_id == "correlation":
+            chosen = [event for event in failing if event.status >= 500]
+        else:
+            chosen = []
+    return {(urlparse(event.url).path, int(event.status)) for event in chosen}
 
 
 def _get(report: BugReport | Mapping[str, Any], name: str, default: Any = None) -> Any:

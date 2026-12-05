@@ -1,11 +1,12 @@
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import type { BugReport, GateResult, VerificationResult } from "@/lib/generated/contracts";
 import { formatStep, reportToMarkdown } from "@/lib/report-markdown";
+import { ReplayPlayer } from "@/components/replay-player";
 import "./report-card.css";
 
 type Tone = "green" | "orange" | "grey" | "neutral";
 type CardState = "verified" | "pending" | "rejected";
-type TabId = "screenshots" | "network" | "console" | "trace";
+type TabId = "replay" | "screenshots" | "network" | "console" | "trace";
 
 export interface ReportCardProps {
   report: BugReport;
@@ -15,6 +16,8 @@ export interface ReportCardProps {
   verification?: VerificationResult | null;
   /** Turns `playwright_repro_path` into a link; without it the path is shown as text. */
   reproHref?: (path: string) => string | undefined;
+  /** The run this report belongs to; enables the "Watch it happen" replay tab (C-08). */
+  runId?: string;
 }
 
 const gateChip: Record<GateResult["verdict"], { label: string; tone: Tone }> = {
@@ -27,12 +30,15 @@ const redTeamChip: Record<VerificationResult["verdict"], { label: string; tone: 
   CONFIRMED: { label: "Red Team: confirmed", tone: "green" },
   INCONCLUSIVE: { label: "Red Team: inconclusive", tone: "orange" },
   REFUTED: { label: "Red Team: refuted", tone: "grey" },
+  SKIPPED: { label: "Red Team: not needed", tone: "neutral" },
 };
 
 /** grey = rejected, green = verified, orange = pending (same rules as the findings feed). */
 export function reportState(gate?: GateResult | null, verification?: VerificationResult | null): CardState {
   if (gate?.verdict === "REJECTED" || verification?.verdict === "REFUTED") return "rejected";
   if (verification?.verdict === "CONFIRMED") return "verified";
+  // Deterministic evidence (a 500, a console error) that the gate reproduced is verified as is.
+  if (verification?.verdict === "SKIPPED" && gate?.verdict === "ACCEPTED") return "verified";
   return "pending";
 }
 
@@ -45,7 +51,7 @@ export function reproBadge(successes: number, attempts: number): { label: string
   return { label, tone: "orange" };
 }
 
-export function ReportCard({ report, gate, verification, reproHref }: ReportCardProps) {
+export function ReportCard({ report, gate, verification, reproHref, runId }: ReportCardProps) {
   const evidence = report.evidence;
   const state = reportState(gate, verification);
   const badge = reproBadge(evidence.reproduction?.successes ?? 0, evidence.reproduction?.attempts ?? 0);
@@ -99,7 +105,7 @@ export function ReportCard({ report, gate, verification, reproHref }: ReportCard
         <section aria-label="Actual behaviour"><h4>Actual</h4><p>{report.actual}</p></section>
       </div>
 
-      <EvidenceTabs report={report} />
+      <EvidenceTabs report={report} runId={runId} />
 
       {report.playwright_repro_path ? (
         <p className="report-repro">
@@ -112,13 +118,15 @@ export function ReportCard({ report, gate, verification, reproHref }: ReportCard
   );
 }
 
-function EvidenceTabs({ report }: { report: BugReport }) {
+function EvidenceTabs({ report, runId }: { report: BugReport; runId?: string }) {
   const evidence = report.evidence;
   const screenshots = evidence.screenshots ?? [];
   const network = evidence.network ?? [];
   const consoleEvents = evidence.console ?? [];
   const traceFiles = [evidence.trace_path, evidence.video_path].filter((path): path is string => Boolean(path));
+  const replayRef = runId ? report.replay_ref ?? null : null;
   const tabs: Array<{ id: TabId; label: string; count: number }> = [
+    ...(replayRef ? [{ id: "replay" as const, label: "Watch it happen", count: 1 }] : []),
     { id: "screenshots", label: "Screenshots", count: screenshots.length },
     { id: "network", label: "Network", count: network.length },
     { id: "console", label: "Console", count: consoleEvents.length },
@@ -154,11 +162,14 @@ function EvidenceTabs({ report }: { report: BugReport }) {
             onClick={() => setActive(tab.id)}
             onKeyDown={(event) => onKeyDown(event, index)}
           >
-            {tab.label} <span>{tab.count}</span>
+            {tab.label} {tab.id === "replay" ? <span aria-hidden="true">▶</span> : <span>{tab.count}</span>}
           </button>
         ))}
       </div>
       <div role="tabpanel" id={`${uid}-panel-${active}`} aria-labelledby={`${uid}-tab-${active}`} className="report-tab-panel" tabIndex={0}>
+        {active === "replay" && replayRef && runId && (
+          <ReplayPlayer runId={runId} path={replayRef.path} startAtMs={replayRef.offset_ms} />
+        )}
         {active === "screenshots" && (screenshots.length
           ? <ul className="report-files">{screenshots.map((path) => <li key={path}><code>{path}</code></li>)}</ul>
           : <p className="report-empty">No screenshots captured.</p>)}

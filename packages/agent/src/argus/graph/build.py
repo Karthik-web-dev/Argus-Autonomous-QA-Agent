@@ -10,6 +10,7 @@ import json
 import logging
 import time
 from collections.abc import Mapping
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from itertools import pairwise
 from pathlib import Path
 from typing import Annotated, Any, TypedDict
@@ -333,9 +334,31 @@ def build_supervisor_graph(components: Mapping[str, Any], layout: RunArtifactLay
         spec = Spec.model_validate(state["spec"])
         findings = [Finding.model_validate(item) for item in state["findings"]]
         evidence = {key: Evidence.model_validate(item) for key, item in state["gated_evidence_by_finding"].items()}
-        results = [components["red_team"].verify(item, spec, evidence[item.id]) for item in findings]
-        for result in results:
-            emit(state, "verification_result", agent="red_team", payload=result.model_dump(mode="json"))
+        # Each finding's review (one model call plus browser replays) is independent, so
+        # they run in parallel; the shared rate limiter and run budget are thread-safe.
+        # Verdicts are emitted as each one lands, so the dashboard shows progress.
+        verify_many = getattr(components["red_team"], "verify_many", None)
+        if callable(verify_many):
+            # Batched model review (no browser): one pass, verdicts emitted together.
+            results = verify_many(findings, spec, evidence)
+            for result in results:
+                emit(state, "verification_result", agent="red_team", payload=result.model_dump(mode="json"))
+            return {
+                "verifications": [item.model_dump(mode="json") for item in results],
+                "verified_finding_ids": [item.finding_id for item in results if item.verdict == "CONFIRMED"],
+            }
+        from argus.config import settings
+
+        workers = max(1, min(settings.test_concurrency, len(findings)))
+        by_id: dict[str, Any] = {}
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="red-team") as pool:
+            futures = {pool.submit(components["red_team"].verify, item, spec, evidence[item.id]): item
+                       for item in findings}
+            for future in as_completed(futures):
+                result = future.result()
+                by_id[futures[future].id] = result
+                emit(state, "verification_result", agent="red_team", payload=result.model_dump(mode="json"))
+        results = [by_id[item.id] for item in findings]
         return {
             "verifications": [item.model_dump(mode="json") for item in results],
             "verified_finding_ids": [item.finding_id for item in results if item.verdict == "CONFIRMED"],
@@ -348,8 +371,10 @@ def build_supervisor_graph(components: Mapping[str, Any], layout: RunArtifactLay
         accepted = set(state.get("accepted_finding_ids", []))
         # Represent each group with a gate-accepted member when one exists, so the
         # reporter does not silently drop a real bug because group[0] was flaky.
+        evidence = {key: Evidence.model_validate(item)
+                    for key, item in state.get("gated_evidence_by_finding", {}).items()}
         unique = [next((item for item in group if item.id in accepted), group[0])
-                  for group in deduplicate_findings(findings)]
+                  for group in deduplicate_findings(findings, evidence)]
         return {"deduplicated_findings": [item.model_dump(mode="json") for item in unique]}
 
     def report(state: SupervisorState) -> dict[str, Any]:
@@ -452,6 +477,8 @@ def run_supervisor(
     root = Path(output_dir)
     layout = RunArtifactLayout(root / "runs", run_id).initialize()
     metadata_path = layout.run_dir / "run.json"
+    # Wall-clock run time for the dashboard (a resumed run counts from the resume).
+    run_started_at = time.monotonic()
     if resume:
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
         target_url = metadata["target_url"]
@@ -536,6 +563,7 @@ def run_supervisor(
             ),
             "raw_findings": len(findings),
             **_test_phase_metrics(result.get("test_worker_timings", [])),
+            "run_seconds": round(time.monotonic() - run_started_at, 1),
             "exported_tests": len(result.get("exports", [])),
         },
         iteration=1,
@@ -558,7 +586,8 @@ def run_supervisor(
         logging.getLogger(__name__).exception("Could not render the bug report document")
     components["event_bus"].emit(RunEvent(
         id=uuid4().hex, run_id=run_id, agent="supervisor", correlation_id=run_id,
-        type="run_completed", payload={"status": "completed", "finding_count": len(findings)},
+        type="run_completed", payload={"status": "completed", "finding_count": len(findings),
+                                       "duration_seconds": round(time.monotonic() - run_started_at, 1)},
     ))
     return {"run_id": run_id, "artifact_dir": str(layout.run_dir), "state": state,
             "exports": result.get("exports", []), "reports": state.bugs_found}

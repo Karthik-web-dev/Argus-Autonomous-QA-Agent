@@ -254,3 +254,21 @@ Every accepted finding is attacked before it is reported. The Red Team (`argus.a
 Verdicts: `CONFIRMED`, `REFUTED`, `INCONCLUSIVE`. Anything that stops the review (no model configured, budget, replay failure) is `INCONCLUSIVE`, never `CONFIRMED`. Low-confidence (<0.7) temporal findings are only reported when `CONFIRMED`.
 
 Configure the model with `ARGUS_MODEL_STRONG_ALT_*`; it must differ from the Explorer's (`cheap`) model or startup fails with `ModelConfigurationError`.
+
+## Live page mirror and replays (C-08)
+
+Every test case is recorded at DOM level with [rrweb](https://github.com/rrweb-io/rrweb) (the recorder is vendored in `packages/agent/src/argus/evidence/vendor/`).
+
+- **Live:** while a run is going, the dashboard's browser panel mirrors the focused case's page about 1 second behind the real browser. With parallel workers (`ARGUS_TEST_CONCURRENCY`), the other running cases appear as tiles under the panel, one colour per worker; click a tile to bring it into focus. If a page cannot be recorded (a strict CSP, say), the panel falls back to the screencast and says so.
+- **After the run:** each bug card has a **Watch it happen** tab that opens the case's replay a couple of seconds before the step where the bug appeared. The player has play/pause, a scrubber with step markers, 1×, 1.5× and 2× speed, and skip-idle.
+- **Files:** one gzipped replay per case at `artifacts/runs/<run>/replays/<case>.json.gz`, served by `GET /runs/{id}/replays/{case}.json.gz`. A recording that reaches `ARGUS_REPLAY_MAX_MB` (default 5) stops cleanly and is marked `truncated`.
+- **Privacy:** password inputs are masked in the page by rrweb, and every event passes through the same redactor as the rest of the evidence (typed secrets, tokens), so neither reaches the file.
+- **Not evidence:** the replay is a viewing aid. The official evidence is still the screenshots, network and console logs and the Playwright trace; reproduction is still proven by the evidence gate and the repro test.
+
+Turn recording off with `ARGUS_REPLAY_ENABLED=0`. Only the tester records: evidence-gate and Red Team replays of a case never overwrite its replay.
+
+To check the recorder's cost and that it does not change what Argus finds:
+
+```sh
+python benchmarks/scripts/replay_overhead.py --app demo-shop --flags DEMO
+```

@@ -156,6 +156,7 @@ async def build_report(
         playwright_repro_path=f"tests/repro/{finding.id}.spec.ts",
         affected_paths=list(finding.affected_paths),
         verified_by="red_team" if verification.verdict == "CONFIRMED" else "none",
+        replay_ref=finding.replay_ref,
     )
     # Deterministic titles are derived from the receipts themselves; only an
     # LLM-written title needs the claim-support check.
