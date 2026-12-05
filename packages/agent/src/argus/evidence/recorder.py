@@ -23,10 +23,13 @@ if TYPE_CHECKING:
     from playwright.async_api import Locator
 
     from argus.browser.session import BrowserSession
+    from argus.evidence.dom_replay import DomReplayRecorder
 
 # Network capture limits: bodies are kept only for JSON API calls and are truncated,
 # so evidence stays small. Correlation and invariant oracles read them.
 _API_RESOURCE_TYPES = frozenset({"xhr", "fetch"})
+# After the initial page load: how long nothing may be in flight before step 0 starts.
+_INITIAL_QUIET_SECONDS = 0.15
 # Loads a render kicks off whose failures surface as console errors.
 _SUBRESOURCE_TYPES = frozenset({"image", "stylesheet", "script", "font"})
 _MAX_REQUEST_BODY = 2000
@@ -35,6 +38,7 @@ _MAX_CAPTURED_BODIES = 80
 _SETTLE_MAX_SECONDS = 1.5
 _SETTLE_RENDER_SECONDS = 0.06
 _BODY_READ_SECONDS = 3.0
+_CAPTURE_TIMEOUT_MS = 3000
 
 _SECRET_LOCATOR = re.compile(r"password|passcode|secret|token|api[-_ ]?key|authorization|credential", re.IGNORECASE)
 _SECRET_ASSIGNMENT = re.compile(
@@ -123,6 +127,7 @@ class EvidenceRecorder:
                  secret_values: Iterable[str] = ()) -> None:
         self.session = session
         self.page = session.page
+        self.artifact_id = artifact_id
         self.layout = layout
         self.paths = layout.initialize_finding(artifact_id)
         self.steps = list(steps)
@@ -141,6 +146,8 @@ class EvidenceRecorder:
         self.screenshots: list[str] = []
         self._sensitive_locators: list[Locator] = []
         self._finished = False
+        # C-08 DOM replay of this case, when the caller records one (see attach_replay).
+        self.replay: DomReplayRecorder | None = None
         self.page.on("request", self._on_request)
         self.page.on("response", self._on_response)
         self.page.on("requestfailed", self._on_request_failed)
@@ -240,8 +247,23 @@ class EvidenceRecorder:
                    for queue in self._pending_requests.values() for entry in queue)
 
     async def settle(self) -> None:
-        """Public wait for in-flight API calls (used after the tester's initial page load)."""
+        """Wait for the initial page load to go quiet (used once, after the tester's goto).
+
+        A page usually renders an API response and only then requests its images; under
+        parallel load that can start well after the response. So, unlike the per-step
+        settle, wait until nothing has been in flight for a short quiet period (still
+        within the same bound): a failing image then belongs to the page load, not to
+        whichever step happens to be running when it lands.
+        """
         await self._settle()
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + _SETTLE_MAX_SECONDS
+        quiet_since = loop.time()
+        while loop.time() < deadline and loop.time() - quiet_since < _INITIAL_QUIET_SECONDS:
+            await asyncio.sleep(0.03)
+            if self._api_requests_in_flight() or self._subresources_in_flight():
+                quiet_since = loop.time()
+        await self._drain_body_tasks()
 
     async def _settle(self) -> None:
         """Let in-flight API calls finish and the page react before snapshotting.
@@ -298,10 +320,37 @@ class EvidenceRecorder:
             step_index=self.current_step_index,
         ))
 
+    async def attach_replay(self, *, worker_id: int | None = None, max_bytes: int,
+                            on_events=None) -> None:
+        """Record a DOM replay of this case (C-08). Call before the first navigation."""
+        from argus.evidence.dom_replay import DomReplayRecorder
+
+        replay = DomReplayRecorder(run_dir=self.layout.run_dir, case_id=self.artifact_id,
+                                   redactor=self.redactor, worker_id=worker_id, max_bytes=max_bytes,
+                                   on_events=on_events)
+        try:
+            await replay.attach(self.session.context, self.page)
+        except PlaywrightError:
+            return  # no replay for this case; the trace and screenshots still cover it
+        self.replay = replay
+
     async def begin_step(self, step_index: int, element: Locator | None = None,
                          *, step: Step | None = None, sensitive: bool = False) -> None:
         """Set the network attribution index and capture the target before action."""
         self.current_step_index = step_index
+        if self.replay is not None:
+            self.replay.mark_step(step_index, action=step.action if step is not None else "step",
+                                  target=step.locator if step is not None else None)
+        if element is not None:
+            # Never wait for a target that is not on the page: Playwright's element
+            # screenshot ignores its timeout while waiting and stalled 30 s per step, and
+            # evaluate() below has no timeout at all. The step itself reports the miss.
+            # wait_for honours its timeout, so a late-rendering field still gets the
+            # password check, and a missing one costs at most 1.5 s.
+            try:
+                await element.first.wait_for(state="visible", timeout=1500)
+            except PlaywrightError:
+                element = None
         if element is not None and step is not None and step.action == "fill" and step.value:
             try:
                 field_info = await element.first.evaluate(
@@ -326,12 +375,20 @@ class EvidenceRecorder:
         except PlaywrightError:
             return
 
-    async def finish_step(self, step_index: int) -> StepEvidence:
-        """Capture a full screenshot and an accessibility snapshot after a step."""
-        await self._settle()
+    async def finish_step(self, step_index: int, *, navigated: bool = False) -> StepEvidence:
+        """Capture a full screenshot and an accessibility snapshot after a step.
+
+        ``navigated``: the step loaded a page, so wait for the load to go quiet (see settle).
+        """
+        if navigated:
+            await self.settle()
+        else:
+            await self._settle()
         screenshot = self.paths["screenshots"] / f"step-{step_index:03d}.png"
         try:
-            await self.page.screenshot(path=str(screenshot), full_page=True,
+            # Bounded: Playwright's default 30 s wait (fonts, an unresolved mask) cost ~31 s
+            # on every failing assert in real runs.
+            await self.page.screenshot(path=str(screenshot), full_page=True, timeout=_CAPTURE_TIMEOUT_MS,
                                        mask=self._sensitive_locators, mask_color="#000000")
             screenshot_path: str | None = str(screenshot)
             self.screenshots.append(screenshot_path)
@@ -340,7 +397,7 @@ class EvidenceRecorder:
         element_path = self.paths["screenshots"] / f"step-{step_index:03d}-element.png"
         element_screenshot = str(element_path) if element_path.is_file() else None
         try:
-            dom_snapshot = await self.page.locator("body").aria_snapshot()
+            dom_snapshot = await self.page.locator("body").aria_snapshot(timeout=_CAPTURE_TIMEOUT_MS)
         except PlaywrightError:
             dom_snapshot = None
         dom_snapshot = self.redactor.redact_text(dom_snapshot)
@@ -370,6 +427,13 @@ class EvidenceRecorder:
             for entry in queue:
                 entry["failed"] = True
         self._pending_requests.clear()
+        replay_info = None
+        if self.replay is not None:
+            await self.replay.flush()
+            try:
+                replay_info = self.replay.save()
+            except OSError:
+                replay_info = None
         await self.session.close()
 
         network = [NetworkEvent.model_validate(event) for event in self._network_entries]
@@ -403,4 +467,5 @@ class EvidenceRecorder:
             "dom_snapshot_after": last_snapshot,
             "trace_path": trace_path,
             "video_path": str(videos[0]) if videos else None,
+            "replay": replay_info,
         })

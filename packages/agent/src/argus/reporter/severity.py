@@ -58,7 +58,10 @@ def confidence_score(
     if finding.id != gate.finding_id or finding.id != verification.finding_id:
         raise ValueError("finding, gate, and verification must refer to the same finding")
     replay_score = gate.successes / gate.attempts if gate.attempts else 0.0
-    review_score = {"CONFIRMED": 1.0, "INCONCLUSIVE": 0.5, "REFUTED": 0.0}[verification.verdict]
+    # SKIPPED: deterministic evidence (a 500, a console error) the gate reproduced; there was
+    # nothing for a reviewer to doubt, so it counts like a confirmation.
+    review_score = {"CONFIRMED": 1.0, "SKIPPED": 1.0, "INCONCLUSIVE": 0.5, "REFUTED": 0.0}.get(
+        verification.verdict, 0.5)
     return round(0.5 * finding.confidence + 0.3 * replay_score + 0.2 * review_score, 4)
 
 

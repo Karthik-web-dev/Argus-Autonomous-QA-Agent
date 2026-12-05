@@ -179,3 +179,22 @@ def test_reports_endpoint_says_when_a_run_has_not_filed_reports(tmp_path, monkey
     api.run_service.store.create("run-unfinished", "http://localhost:3100", "spec")
     with TestClient(api.app) as client:
         assert client.get("/runs/run-unfinished/reports").status_code == 409
+
+
+def test_replay_endpoint_serves_a_saved_case_replay_gzipped(tmp_path, monkeypatch):
+    import gzip
+
+    monkeypatch.delenv("ARGUS_API_TOKEN", raising=False)
+    _configure_api(monkeypatch, tmp_path)
+    api.run_service.store.create("run-replay", "http://localhost:3100", "spec")
+    replays = api.run_service.store.runs_root / "run-replay" / "replays"
+    replays.mkdir(parents=True)
+    (replays / "case-1.json.gz").write_bytes(gzip.compress(json.dumps({"events": [1, 2]}).encode()))
+    with TestClient(api.app) as client:
+        response = client.get("/runs/run-replay/replays/case-1.json.gz")
+        assert response.status_code == 200 and response.json() == {"events": [1, 2]}
+        assert response.headers["content-encoding"] == "gzip"
+        assert client.get("/runs/run-replay/replays/missing.json.gz").status_code == 404
+        assert client.get("/runs/run-replay/replays/..%2Fstate.json").status_code in {400, 404}
+        assert client.get("/runs/run-replay/replays/notes.txt").status_code == 400
+        assert client.get("/runs/nope/replays/case-1.json.gz").status_code == 404

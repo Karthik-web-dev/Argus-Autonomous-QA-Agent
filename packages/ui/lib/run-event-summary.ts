@@ -62,6 +62,8 @@ export function summarizeFindings(events: RunEvent[]): FindingSummary[] {
       const verdict = payloadString(event, "verdict")?.toUpperCase() ?? null;
       current.verification = verdict;
       if (verdict === "CONFIRMED") current.state = "verified";
+      // SKIPPED: deterministic evidence the gate reproduced; no review was needed.
+      if (verdict === "SKIPPED" && current.gate === "ACCEPTED") current.state = "verified";
       if (verdict === "REFUTED") current.state = "rejected";
     }
     current.updatedAt = event.ts;

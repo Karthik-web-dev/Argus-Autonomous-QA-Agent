@@ -124,6 +124,18 @@ export interface StepEvidence {
   "dom_snapshot"?: string | null;
 }
 
+export interface ReplayInfo {
+  "path": string;
+  "step_offsets_ms"?: Record<string, number>;
+  "truncated"?: boolean;
+  "fallback"?: string | null;
+}
+
+export interface ReplayRef {
+  "path": string;
+  "offset_ms": number;
+}
+
 export interface Evidence {
   "finding_id"?: string | null;
   "steps"?: Array<Step>;
@@ -140,6 +152,7 @@ export interface Evidence {
   "reproduction"?: ReproductionResult;
   "trace_path"?: string | null;
   "video_path"?: string | null;
+  "replay"?: ReplayInfo | null;
 }
 
 export interface Finding {
@@ -152,6 +165,7 @@ export interface Finding {
   "expected"?: string;
   "actual"?: string;
   "affected_paths"?: Array<string>;
+  "replay_ref"?: ReplayRef | null;
 }
 
 export interface GateResult {
@@ -165,7 +179,7 @@ export interface GateResult {
 
 export interface VerificationResult {
   "finding_id": string;
-  "verdict": "CONFIRMED" | "REFUTED" | "INCONCLUSIVE";
+  "verdict": "CONFIRMED" | "REFUTED" | "INCONCLUSIVE" | "SKIPPED";
   "attempts"?: number;
   "reason"?: string;
   "evidence_refs"?: Array<string>;
@@ -183,6 +197,7 @@ export interface BugReport {
   "playwright_repro_path"?: string | null;
   "affected_paths"?: Array<string>;
   "verified_by"?: "red_team" | "none";
+  "replay_ref"?: ReplayRef | null;
 }
 
 export interface ManifestBug {

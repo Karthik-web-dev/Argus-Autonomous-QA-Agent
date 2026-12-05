@@ -157,6 +157,22 @@ class StepEvidence(ContractModel):
     dom_snapshot: str | None = None
 
 
+class ReplayInfo(ContractModel):
+    """A case's DOM replay (C-08): where it is saved and where each step starts in it."""
+
+    path: str = Field(min_length=1)  # relative to the run directory
+    step_offsets_ms: dict[str, int] = Field(default_factory=dict)  # step index -> ms from start
+    truncated: bool = False
+    fallback: str | None = None  # why the DOM recording is unusable, if it is
+
+
+class ReplayRef(ContractModel):
+    """Where in a case's replay a finding happened."""
+
+    path: str = Field(min_length=1)
+    offset_ms: int = Field(ge=0)
+
+
 class Evidence(ContractModel):
     finding_id: str | None = None
     steps: list[Step] = Field(default_factory=list)
@@ -173,6 +189,7 @@ class Evidence(ContractModel):
     reproduction: ReproductionResult = Field(default_factory=ReproductionResult)
     trace_path: str | None = None
     video_path: str | None = None
+    replay: ReplayInfo | None = None
 
 
 class Finding(ContractModel):
@@ -185,6 +202,7 @@ class Finding(ContractModel):
     expected: str = ""
     actual: str = ""
     affected_paths: list[str] = Field(default_factory=list)
+    replay_ref: ReplayRef | None = None
 
 
 class GateResult(ContractModel):
@@ -198,7 +216,8 @@ class GateResult(ContractModel):
 
 class VerificationResult(ContractModel):
     finding_id: str = Field(min_length=1)
-    verdict: Literal["CONFIRMED", "REFUTED", "INCONCLUSIVE"]
+    # SKIPPED: deterministic evidence the gate reproduced; no model judgment was needed.
+    verdict: Literal["CONFIRMED", "REFUTED", "INCONCLUSIVE", "SKIPPED"]
     attempts: int = Field(default=0, ge=0)
     reason: str = ""
     evidence_refs: list[str] = Field(default_factory=list)
@@ -216,6 +235,7 @@ class BugReport(ContractModel):
     playwright_repro_path: str | None = None
     affected_paths: list[str] = Field(default_factory=list)
     verified_by: Literal["red_team", "none"] = "none"
+    replay_ref: ReplayRef | None = None
 
 
 class ManifestBug(ContractModel):

@@ -5,6 +5,9 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+# Replay history kept for viewers who join mid-case, across all of a run's active cases.
+_MAX_REPLAY_HISTORY_BYTES = 20 * 1024 * 1024
+
 
 class ScreencastHub:
     """Publish the newest browser frames and action cues to websocket clients."""
@@ -18,6 +21,10 @@ class ScreencastHub:
         self._sequence = 0
         self._latest_frame: dict[str, Any] | None = None
         self._latest_action: dict[str, Any] | None = None
+        # C-08: every replay event of the cases still running, so a viewer who connects
+        # mid-case can rebuild the page (rrweb needs the full snapshot and every change).
+        self._replays: dict[str, dict[str, Any]] = {}
+        self._replay_bytes = 0
         self._closed = False
 
     @property
@@ -25,8 +32,15 @@ class ScreencastHub:
         return self._closed
 
     def subscribe(self) -> asyncio.Queue[dict[str, Any]]:
-        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=self.queue_size)
+        # Unbounded: replay events must never be dropped. Frames and action cues are
+        # still capped at ``queue_size`` per subscriber (see _offer).
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
         self._subscribers.add(queue)
+        for case_id, replay in self._replays.items():
+            self._offer(queue, {"kind": "replay", "run_id": self.run_id, "sequence": self._sequence,
+                                "case_id": case_id, "worker_id": replay["worker_id"],
+                                "events": list(replay["events"]), "catch_up": True,
+                                "foreground": replay.get("foreground", False)})
         initial_messages = sorted(
             (message for message in (self._latest_action, self._latest_frame) if message is not None),
             key=lambda message: message["sequence"],
@@ -61,6 +75,28 @@ class ScreencastHub:
         self._latest_action = message
         self._publish(message)
 
+    def publish_replay(self, update: dict[str, Any]) -> None:
+        """Forward one case's rrweb events (or its end) to every viewer, in order."""
+        case_id = str(update.get("case_id", ""))
+        message = {"kind": "replay", "run_id": self.run_id, "sequence": self._next_sequence(),
+                   "case_id": case_id, "worker_id": update.get("worker_id"),
+                   "events": list(update.get("events") or []), "end": bool(update.get("end")),
+                   # The paced case the viewer should follow (the others run at full speed).
+                   "foreground": bool(update.get("foreground"))}
+        if message["end"]:
+            dropped = self._replays.pop(case_id, None)
+            if dropped is not None:
+                self._replay_bytes -= dropped["bytes"]
+        else:
+            replay = self._replays.setdefault(case_id, {"worker_id": message["worker_id"], "events": [],
+                                                        "bytes": 0, "foreground": message["foreground"]})
+            size = sum(len(str(event)) for event in message["events"])
+            if self._replay_bytes + size <= _MAX_REPLAY_HISTORY_BYTES:
+                replay["events"].extend(message["events"])
+                replay["bytes"] += size
+                self._replay_bytes += size
+        self._publish(message)
+
     def close(self) -> None:
         if self._closed:
             return
@@ -76,15 +112,17 @@ class ScreencastHub:
             self._offer(queue, message)
 
     def _offer(self, queue: asyncio.Queue[dict[str, Any]], message: dict[str, Any]) -> None:
-        if queue.full():
+        """Queue a message; a slow viewer loses its oldest frame or cue, never a replay event."""
+        if message.get("kind") != "replay":
             queued: list[dict[str, Any]] = []
             while not queue.empty():
                 queued.append(queue.get_nowait())
-            drop_index = next(
-                (index for index, item in enumerate(queued) if item.get("kind") == "frame"),
-                0,
-            )
-            queued.pop(drop_index)
-            for item in queued[-(self.queue_size - 1) :]:
-                queue.put_nowait(item)
+            views = [index for index, item in enumerate(queued) if item.get("kind") != "replay"]
+            while len(views) >= self.queue_size:
+                drop = next((index for index in views if queued[index].get("kind") == "frame"), views[0])
+                queued[drop] = {}
+                views.remove(drop)
+            for item in queued:
+                if item:
+                    queue.put_nowait(item)
         queue.put_nowait(message)

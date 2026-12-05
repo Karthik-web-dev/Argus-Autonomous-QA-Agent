@@ -7,6 +7,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -105,8 +106,11 @@ class RunService:
         def publish_action(action: dict[str, Any]) -> None:
             event_loop.call_soon_threadsafe(hub.publish_action, action)
 
+        def publish_replay(update: dict[str, Any]) -> None:
+            event_loop.call_soon_threadsafe(hub.publish_replay, update)
+
         task = asyncio.create_task(
-            self._execute(run_id, request, mode, publish_frame, publish_action)
+            self._execute(run_id, request, mode, publish_frame, publish_action, publish_replay)
         )
         self._tasks[run_id] = task
         task.add_done_callback(lambda _task: self._tasks.pop(run_id, None))
@@ -126,6 +130,7 @@ class RunService:
         mode: Literal["real", "fixture"],
         publish_frame: Callable[[dict[str, Any]], None],
         publish_action: Callable[[dict[str, Any]], None],
+        publish_replay: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
         self.store.update(run_id, status="running")
         try:
@@ -149,6 +154,7 @@ class RunService:
                         layout=layout,
                         on_screencast_frame=publish_frame,
                         on_action=publish_action,
+                        on_replay=publish_replay,
                     )
                     run_supervisor(
                         components,
@@ -337,6 +343,22 @@ async def get_reports(run_id: str) -> dict[str, Any]:
 
     return {"reports": load("bug_reports.json"), "gates": load("gate_results.json"),
             "verifications": load("verification_results.json")}
+
+
+_REPLAY_NAME = re.compile(r"^[A-Za-z0-9._-]{1,120}\.json\.gz$")
+
+
+@app.get("/runs/{run_id}/replays/{name}", dependencies=[Depends(require_api_token)])
+async def get_replay(run_id: str, name: str) -> FileResponse:
+    """One case's saved DOM replay (C-08), as gzipped JSON the browser decompresses itself."""
+    if run_service.store.get(run_id) is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    if not _REPLAY_NAME.fullmatch(name):
+        raise HTTPException(status_code=400, detail="Invalid replay name")
+    path = run_service.store.runs_root / run_id / "replays" / name
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="No replay for this case")
+    return FileResponse(path, media_type="application/json", headers={"Content-Encoding": "gzip"})
 
 
 @app.post("/runs/{run_id}/cancel", status_code=202, dependencies=[Depends(require_api_token)])

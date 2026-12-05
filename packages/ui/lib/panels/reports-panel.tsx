@@ -74,6 +74,7 @@ export function ReportsPanel({ runId, live = false }: PanelProps) {
             report={report}
             gate={gateByFinding.get(findingId)}
             verification={verificationByFinding.get(findingId)}
+            runId={live ? runId : undefined}
           />
         );
       })}

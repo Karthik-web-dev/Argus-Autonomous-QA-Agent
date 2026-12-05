@@ -1,0 +1,22 @@
+{
+  "additionalProperties": false,
+  "description": "Where in a case's replay a finding happened.",
+  "properties": {
+    "path": {
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+    },
+    "offset_ms": {
+      "minimum": 0,
+      "title": "Offset Ms",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "path",
+    "offset_ms"
+  ],
+  "title": "ReplayRef",
+  "type": "object"
+}

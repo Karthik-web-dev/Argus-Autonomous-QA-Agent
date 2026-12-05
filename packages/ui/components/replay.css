@@ -1,0 +1,223 @@
+/* C-08 DOM replay: post-run player and live mirror. */
+
+.replay-stage {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #0f1712;
+}
+
+/* rrweb renders the page at its recorded size; scale it to the stage. */
+.replay-host .replayer-wrapper {
+  transform: scale(var(--replay-scale, 1));
+  transform-origin: top left;
+}
+
+.replay-host iframe {
+  border: 0;
+  background: #fff;
+}
+
+/* rrweb's own cursor jumps between samples; Argus draws a smooth one (replay-cursor.tsx). */
+.replay-host .replayer-mouse,
+.replay-host .replayer-mouse-tail {
+  display: none !important;
+}
+
+.replay-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+  will-change: transform;
+}
+
+.replay-cursor svg {
+  display: block;
+  margin: -3px 0 0 -4px;
+  fill: #fff;
+  stroke: hsl(var(--worker-hue, 168deg) 70% 22%);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.45));
+  transform-origin: 4px 3px;
+  transition: transform 0.12s ease-out;
+}
+
+/* Worker-coloured cursor (D-06 parallel workers). */
+.replay-cursor[data-pressed="true"] svg {
+  fill: hsl(var(--worker-hue, 168deg) 85% 88%);
+  transform: scale(0.85);
+}
+
+.replay-cursor-ripple {
+  position: absolute;
+  top: -16px;
+  left: -16px;
+  width: 32px;
+  height: 32px;
+  border: 2px solid hsl(var(--worker-hue, 168deg) 80% 60%);
+  border-radius: 50%;
+  opacity: 0;
+}
+
+.replay-cursor-ripple.on {
+  animation: replay-ripple 0.5s ease-out;
+}
+
+@keyframes replay-ripple {
+  from { opacity: 0.9; transform: scale(0.3); }
+  to { opacity: 0; transform: scale(1.4); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .replay-cursor-ripple.on { animation: none; }
+}
+
+.replay-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.replay-controls button {
+  min-width: 34px;
+  padding: 4px 8px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.replay-controls button[aria-pressed="true"] {
+  background: #5eead4;
+  color: #0f1712;
+}
+
+.replay-timeline {
+  position: relative;
+  flex: 1 1 200px;
+}
+
+.replay-timeline input[type="range"] {
+  width: 100%;
+}
+
+.replay-markers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.replay-marker {
+  position: absolute;
+  top: 0;
+  width: 3px;
+  min-width: 0 !important;
+  height: 100%;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 1px;
+  background: #f59e0b !important;
+  pointer-events: auto;
+  transform: translateX(-1px);
+}
+
+.replay-clock {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85em;
+}
+
+.replay-speeds {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.replay-skip {
+  font-size: 0.85em;
+}
+
+.replay-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.replay-steps button {
+  padding: 2px 8px;
+  border: 1px solid #5eead433;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.8em;
+  cursor: pointer;
+}
+
+.replay-note {
+  margin: 8px 0 0;
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+
+.live-case-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.live-case-tiles button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid #ffffff22;
+  border-radius: 8px;
+  background: #ffffff08;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.live-case-tiles button[aria-pressed="true"] {
+  border-color: hsl(var(--worker-hue, 168deg) 80% 60%);
+}
+
+.live-case-tiles i {
+  grid-row: span 3;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: hsl(var(--worker-hue, 168deg) 80% 60%);
+}
+
+.live-case-tiles span,
+.live-case-tiles small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.8em;
+}
+
+.live-case-tiles small {
+  opacity: 0.7;
+}
+
+.argus-live-mirror {
+  position: absolute;
+  inset: 0;
+}

@@ -79,3 +79,50 @@ def test_confidence_combines_oracle_gate_and_red_team_verdict():
     )
     assert revised.severity == "P1"
     assert report.severity == "P2"
+
+
+def _root_cause_case():
+    from argus_contracts.models import ConsoleEvent, Evidence, NetworkEvent
+
+    image = NetworkEvent(url="http://localhost:3101/static/img/loaf.png", status=404)
+    orders = NetworkEvent(url="http://localhost:3101/api/orders", method="POST", status=500)
+    deals = NetworkEvent(url="http://localhost:3101/deals", status=404)
+    findings = [
+        Finding(id="console-404", oracle_id="console-error", symptom_signature="s1", confidence=0.95,
+                evidence_ref="e", actual="Failed to load resource: the server responded with a status of 404"),
+        Finding(id="broken-image", oracle_id="spec-assertion", symptom_signature="s2", confidence=0.95,
+                evidence_ref="e", actual="AssertionError: Broken images found: http://localhost:3101/static/img/loaf.png"),
+        Finding(id="http-500", oracle_id="http-status", symptom_signature="s3", confidence=0.95,
+                evidence_ref="e", actual="POST localhost:3101/api/orders returned HTTP 500."),
+        Finding(id="false-success", oracle_id="correlation", symptom_signature="s4", confidence=0.9,
+                evidence_ref="e", actual='The page showed a success message ("Order placed!")'),
+        Finding(id="broken-link", oracle_id="spec-assertion", symptom_signature="s5", confidence=0.95,
+                evidence_ref="e", actual="AssertionError: Internal links failed (1): http://localhost:3101/deals: HTTP 404"),
+        Finding(id="coupon", oracle_id="console-error", symptom_signature="s6", confidence=0.95,
+                evidence_ref="e", actual="Cannot read properties of undefined (reading 'percent')"),
+    ]
+    evidence = {
+        "console-404": Evidence(network=[image], console=[ConsoleEvent(level="error", message="404")]),
+        "broken-image": Evidence(network=[image]),
+        "http-500": Evidence(network=[orders]),
+        "false-success": Evidence(network=[orders]),
+        "broken-link": Evidence(network=[deals]),
+        "coupon": Evidence(),
+    }
+    return findings, evidence
+
+
+def test_findings_about_the_same_failing_request_merge_into_one_bug():
+    findings, evidence = _root_cause_case()
+    groups = deduplicate_findings(findings, evidence)
+    assert [[item.id for item in group] for group in groups] == [
+        ["broken-image", "console-404"],     # the named check leads, the console line joins it
+        ["false-success", "http-500"],       # "said it worked but failed" leads
+        ["broken-link"],                     # a different 404 stays separate
+        ["coupon"],                          # no failing request: its own bug
+    ]
+
+
+def test_without_evidence_grouping_is_by_exact_symptom_only():
+    findings, _ = _root_cause_case()
+    assert len(deduplicate_findings(findings)) == 6

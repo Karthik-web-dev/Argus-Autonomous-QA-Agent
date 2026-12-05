@@ -29,6 +29,12 @@ class Settings:
     test_concurrency: int = max(1, int(os.getenv("ARGUS_TEST_CONCURRENCY", "4")))
     # Delay before each step of the case shown in the live view, so humans can follow it.
     demo_step_delay_ms: int = int(os.getenv("ARGUS_DEMO_STEP_DELAY_MS", "350"))
+    # C-08 DOM replay: record each case with rrweb for the live view and post-run replay.
+    replay_enabled: bool = os.getenv("ARGUS_REPLAY_ENABLED", "1").strip().lower() not in {"0", "false", "no", "off"}
+    # Ease a real mouse along a curved path to each pointer target, so the live mirror and
+    # replays show the cursor travelling. 0 keeps the old timing (for CI and benchmarks).
+    cursor_glide: bool = os.getenv("ARGUS_CURSOR_GLIDE", "1").strip().lower() not in {"0", "false", "no", "off"}
+    replay_max_mb: float = max(0.1, float(os.getenv("ARGUS_REPLAY_MAX_MB", "5")))
     # B-09 flake filter (opt-in): re-run each journey this many times with fresh data
     # before exporting it; any failure quarantines the test and the flake rate is
     # written to metrics.json. Use 20 to report the dossier's flake rate over 20 runs.

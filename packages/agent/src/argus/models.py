@@ -41,6 +41,54 @@ class ModelConfigurationError(ValueError):
     """Model routes are missing or violate the role separation rules."""
 
 
+class RateLimited(RuntimeError):
+    """A provider refused a call with HTTP 429; ``retry_after`` is how long it asked us to wait."""
+
+    def __init__(self, message: str, retry_after: float) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+#: Key prefix -> (platform, OpenAI-compatible base URL). The platform of a pool entry is read
+#: from its key, so a pool can mix platforms freely: ``ARGUS_MODEL_<TIER>_POOL=key|model, ...``.
+KEY_PLATFORMS: tuple[tuple[str, str, str], ...] = (
+    ("gsk_", "groq", "https://api.groq.com/openai/v1"),
+    ("sk-or-", "openrouter", "https://openrouter.ai/api/v1"),
+    ("nvapi-", "nvidia_nim", "https://integrate.api.nvidia.com/v1"),
+)
+
+
+def platform_for_key(api_key: str) -> tuple[str, str]:
+    """The (platform, base URL) an API key belongs to, from its prefix."""
+    for prefix, platform, base_url in KEY_PLATFORMS:
+        if api_key.startswith(prefix):
+            return platform, base_url
+    known = ", ".join(f"{prefix}… ({platform})" for prefix, platform, _ in KEY_PLATFORMS)
+    raise ModelConfigurationError(f"Unrecognised API key prefix in a model pool; expected one of: {known}.")
+
+
+def parse_pool(raw: str) -> tuple[ModelRoute, ...]:
+    """Parse ``key|model, key|model`` into routes. ``$NAME`` as the key reads env var NAME.
+
+    Model names may contain ``/`` and ``:`` (OpenRouter's ``:free``), so pairs are split on
+    ``|`` and entries on ``,``.
+    """
+    routes: list[ModelRoute] = []
+    for entry in (part.strip() for part in raw.split(",")):
+        if not entry:
+            continue
+        key, separator, model = (piece.strip() for piece in entry.partition("|"))
+        if not separator or not key or not model:
+            raise ModelConfigurationError(f"Model pool entries must look like key|model_name (got {entry[:12]!r}…).")
+        if key.startswith("$"):
+            key = os.getenv(key[1:], "").strip()
+            if not key:
+                raise ModelConfigurationError(f"Model pool refers to {entry.split('|')[0]!r}, which is not set.")
+        platform, base_url = platform_for_key(key)
+        routes.append(ModelRoute(provider=platform, model=model, base_url=base_url, api_key=key))
+    return tuple(routes)
+
+
 class StructuredModel(Protocol):
     async def generate(self, *, tier: ModelTier, run_id: str, system: str, prompt: Prompt,
                        schema: dict[str, Any], max_tokens: int | None = None) -> dict[str, Any]: ...
@@ -64,6 +112,12 @@ class ModelRoute:
         return self.provider.lower(), self.model
 
     @property
+    def label(self) -> str:
+        """Safe for logs: platform, model and the key's last 4 characters, never the key."""
+        tail = f"…{self.api_key[-4:]}" if len(self.api_key) > 8 else ""
+        return f"{self.provider}:{self.model}{tail}"
+
+    @property
     def is_groq(self) -> bool:
         return self.provider.lower() == "groq" or "api.groq.com" in self.base_url.lower()
 
@@ -80,6 +134,9 @@ class ModelRoute:
 class ModelSettings:
     routes: dict[ModelTier, ModelRoute]
     explorer_tier: ModelTier = "cheap"
+    #: Optional per-tier pools of (key, model) routes across platforms. When a tier has a
+    #: pool, its route above is the pool's first entry (used for cassette keys).
+    pools: dict[ModelTier, tuple[ModelRoute, ...]] = field(default_factory=dict)
     red_team_tier: ModelTier = "strong_alt"
     mode: Literal["live", "replay", "record"] = "live"
     cassette_dir: Path = Path("fixtures/model_cassettes")
@@ -96,6 +153,7 @@ class ModelSettings:
         global_api_key = os.getenv("ARGUS_MODEL_API_KEY", "")
         global_base_url = os.getenv("ARGUS_MODEL_BASE_URL", "")
         routes: dict[ModelTier, ModelRoute] = {}
+        pools: dict[ModelTier, tuple[ModelRoute, ...]] = {}
         for tier in TIERS:
             prefix = f"ARGUS_MODEL_{tier.upper()}_"
             raw_provider = os.getenv(prefix + "PROVIDER", os.getenv("ARGUS_MODEL_PROVIDER", "openai_compatible"))
@@ -115,8 +173,13 @@ class ModelSettings:
                 base_url=raw_base_url,
                 api_key=raw_api_key,
             )
+            raw_pool = os.getenv(prefix + "POOL", "").strip()
+            if raw_pool:
+                pools[tier] = parse_pool(raw_pool)
+                routes[tier] = pools[tier][0]
         return cls(
             routes=routes,
+            pools=pools,
             explorer_tier=os.getenv("ARGUS_EXPLORER_MODEL_TIER", "cheap"),  # type: ignore[arg-type]
             red_team_tier="strong_alt",
             mode=os.getenv("ARGUS_MODEL_MODE", "live"),  # type: ignore[arg-type]
@@ -128,7 +191,20 @@ class ModelSettings:
             request_timeout_seconds=float(os.getenv("ARGUS_MODEL_TIMEOUT_SECONDS", "60")),
         )
 
+    def pool(self, tier: ModelTier) -> tuple[ModelRoute, ...]:
+        """Every route a tier may use, in preference order."""
+        return self.pools.get(tier) or (self.routes[tier],)
+
     def validate(self) -> None:
+        explorer_models = {route.model for route in self.pool(self.explorer_tier) if route.model}
+        red_team_models = {route.model for route in self.pool(self.red_team_tier) if route.model}
+        # The same model on another platform is still the same model, so compare names only.
+        shared = explorer_models & red_team_models
+        if shared and (self.pools.get(self.explorer_tier) or self.pools.get(self.red_team_tier)):
+            raise ModelConfigurationError(
+                f"Explorer ({self.explorer_tier}) and Red Team ({self.red_team_tier}) pools must not share "
+                f"a model, so the Red Team never reviews its own findings: {sorted(shared)}."
+            )
         explorer = self.routes[self.explorer_tier]
         red_team = self.routes[self.red_team_tier]
         # Guard only when both routes name actual models, so local deterministic
@@ -271,7 +347,17 @@ class OpenAICompatibleProvider:
 
     async def generate(self, *, route: ModelRoute, system: str, prompt: Prompt,
                        schema: dict[str, Any], max_tokens: int,
-                       timeout_seconds: float = 60.0) -> tuple[Any, int]:
+                       timeout_seconds: float = 60.0, fail_fast_on_429: bool = False,
+                       rate_limiter: SharedRateLimiter | None = None) -> tuple[Any, int]:
+        """``fail_fast_on_429``: raise RateLimited at once (a pool will try another route)
+        instead of waiting and retrying this one."""
+        if rate_limiter is not None:
+            limiter = rate_limiter
+
+            async def pace() -> None:
+                await limiter.acquire()
+        else:
+            pace = self._pace
         if not route.configured:
             raise ModelConfigurationError("Model route is unconfigured; set its NAME and BASE_URL environment variables.")
         url = route.base_url.rstrip("/")
@@ -340,13 +426,20 @@ class OpenAICompatibleProvider:
                                         current_type,
                                     )
                                     del body["response_format"]
-                                await self._pace()
+                                await pace()
                                 response = await client.post(url, json=body, headers=headers)
 
                         response.raise_for_status()
                         data = response.json()
                         break
             except httpx.HTTPStatusError as exc:
+                if exc.response.status_code == 429 and fail_fast_on_429:
+                    retry_after = exc.response.headers.get("Retry-After")
+                    try:
+                        wait = float(retry_after.rstrip("s")) if retry_after else 30.0
+                    except ValueError:
+                        wait = 30.0
+                    raise RateLimited(f"{route.label} returned HTTP 429", retry_after=max(1.0, wait)) from exc
                 if exc.response.status_code == 429 and attempt_idx < max_http_attempts - 1:
                     retry_after = exc.response.headers.get("Retry-After")
                     try:
@@ -364,7 +457,7 @@ class OpenAICompatibleProvider:
                         headers_429.get("x-ratelimit-remaining-tokens", "?"),
                     )
                     await asyncio.sleep(delay)
-                    await self._pace()
+                    await pace()
                     continue
                 if exc.response.status_code == 429:
                     retry_after = exc.response.headers.get("Retry-After")
@@ -422,6 +515,56 @@ class OpenAICompatibleProvider:
         return value, tokens
 
 
+class PoolRouter:
+    """Spreads a tier's calls over its pool and fails over on rate limits.
+
+    Each route (one key + model) has its own request limiter. A call goes to the free route
+    used least recently, so parallel calls land on different routes. When a route answers 429
+    it is benched for its Retry-After and the call moves to the next route straight away;
+    when every route is benched the call waits only until the first one is free again.
+    Server errors, timeouts and network failures bench a route briefly and fail over too.
+    Shared across worker threads, so state is guarded by a threading.Lock.
+    """
+
+    #: How long a route that failed with a server/network error sits out.
+    ERROR_BENCH_SECONDS = 15.0
+
+    def __init__(self, requests_per_minute: int) -> None:
+        self.requests_per_minute = requests_per_minute
+        self._lock = threading.Lock()
+        self._benched_until: dict[str, float] = {}
+        self._last_used: dict[str, float] = {}
+        self._limiters: dict[str, SharedRateLimiter] = {}
+
+    @staticmethod
+    def _id(route: ModelRoute) -> str:
+        return f"{route.provider}|{route.model}|{route.api_key}"
+
+    def limiter(self, route: ModelRoute) -> SharedRateLimiter:
+        with self._lock:
+            return self._limiters.setdefault(self._id(route), SharedRateLimiter(self.requests_per_minute))
+
+    def pick(self, pool: tuple[ModelRoute, ...], tried: set[str]) -> tuple[ModelRoute | None, float]:
+        """The route to use now, or (None, seconds until one frees up)."""
+        now = time.monotonic()
+        with self._lock:
+            candidates = [route for route in pool if self._id(route) not in tried]
+            if not candidates:
+                return None, 0.0
+            free = [route for route in candidates if self._benched_until.get(self._id(route), 0.0) <= now]
+            if free:
+                route = min(free, key=lambda item: self._last_used.get(self._id(item), 0.0))
+                self._last_used[self._id(route)] = now
+                return route, 0.0
+            soonest = min(self._benched_until[self._id(route)] for route in candidates)
+            return None, max(0.0, soonest - now)
+
+    def bench(self, route: ModelRoute, seconds: float) -> None:
+        with self._lock:
+            key = self._id(route)
+            self._benched_until[key] = max(self._benched_until.get(key, 0.0), time.monotonic() + seconds)
+
+
 class ModelGateway:
     """The only model call path, with schema validation, budgets and cassettes."""
 
@@ -437,6 +580,55 @@ class ModelGateway:
             self.provider.rate_limiter = self.rate_limiter
         self.budget = RunBudget(max_calls=self.settings.max_calls_per_run,
                                 max_tokens=self.settings.max_tokens_per_run)
+        self.router = PoolRouter(self.settings.requests_per_minute)
+
+    async def _call_pool(self, tier: ModelTier, *, system: str, prompt: Prompt,
+                         schema: dict[str, Any], max_tokens: int) -> tuple[Any, int]:
+        """One provider call for ``tier``, routed over its pool (see PoolRouter)."""
+        pool = self.settings.pool(tier)
+        if len(pool) == 1 or not isinstance(self.provider, OpenAICompatibleProvider):
+            await self.rate_limiter.acquire()
+            return await self.provider.generate(route=pool[0], system=system, prompt=prompt, schema=schema,
+                                                max_tokens=max_tokens,
+                                                timeout_seconds=self.settings.request_timeout_seconds)
+        log = logging.getLogger(__name__)
+        tried: set[str] = set()
+        last_error: Exception | None = None
+        # Each route is tried at most once per pass; a full pass of rate limits waits for the
+        # first route to come back, then starts another pass (bounded).
+        for _ in range(3):
+            tried.clear()
+            while True:
+                route, wait = self.router.pick(pool, tried)
+                if route is None:
+                    if wait <= 0:
+                        break  # every route was tried in this pass
+                    await asyncio.sleep(min(wait, 60.0))
+                    continue
+                tried.add(PoolRouter._id(route))
+                limiter = self.router.limiter(route)
+                await limiter.acquire()
+                try:
+                    result = await self.provider.generate(
+                        route=route, system=system, prompt=prompt, schema=schema, max_tokens=max_tokens,
+                        timeout_seconds=self.settings.request_timeout_seconds,
+                        fail_fast_on_429=True, rate_limiter=limiter,
+                    )
+                except RateLimited as exc:
+                    self.router.bench(route, exc.retry_after)
+                    log.warning("%s is rate-limited for %.0fs; switching route.", route.label, exc.retry_after)
+                    last_error = exc
+                    continue
+                except (MalformedModelResponse, ModelConfigurationError):
+                    raise
+                except RuntimeError as exc:
+                    self.router.bench(route, PoolRouter.ERROR_BENCH_SECONDS)
+                    log.warning("%s failed (%s); switching route.", route.label, exc)
+                    last_error = exc
+                    continue
+                log.info("Model call for tier %s answered by %s", tier, route.label)
+                return result
+        raise last_error or RuntimeError(f"No route in the {tier} pool could answer.")
 
     async def generate(self, *, tier: ModelTier, run_id: str, system: str, prompt: Prompt,
                        schema: dict[str, Any], max_tokens: int | None = None) -> dict[str, Any]:
@@ -455,10 +647,8 @@ class ModelGateway:
         for attempt in range(2):
             await self.budget.reserve(run_id, token_cap)
             try:
-                await self.rate_limiter.acquire()
-                raw, tokens = await self.provider.generate(route=route, system=system, prompt=prompt,
-                                                           schema=schema, max_tokens=token_cap,
-                                                           timeout_seconds=self.settings.request_timeout_seconds)
+                raw, tokens = await self._call_pool(tier, system=system, prompt=prompt,
+                                                    schema=schema, max_tokens=token_cap)
             except MalformedModelResponse:
                 await self.budget.reconcile(run_id, token_cap, 0)
                 if attempt == 0:

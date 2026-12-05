@@ -1,5 +1,27 @@
 {
   "$defs": {
+    "ReplayRef": {
+      "additionalProperties": false,
+      "description": "Where in a case's replay a finding happened.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "offset_ms": {
+          "minimum": 0,
+          "title": "Offset Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "offset_ms"
+      ],
+      "title": "ReplayRef",
+      "type": "object"
+    },
     "Step": {
       "additionalProperties": false,
       "properties": {
@@ -129,6 +151,17 @@
       },
       "title": "Affected Paths",
       "type": "array"
+    },
+    "replay_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReplayRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "required": [
