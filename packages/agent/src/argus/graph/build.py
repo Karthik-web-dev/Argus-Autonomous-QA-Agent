@@ -1,13 +1,18 @@
-"""Sequential LangGraph orchestration for the contract-defined QA roles."""
+"""LangGraph orchestration for the contract-defined QA roles.
+
+Phases run in order; the test phase fans out to parallel workers with LangGraph ``Send``
+(D-06), and their results merge through append-only reducers.
+"""
 
 from __future__ import annotations
 
 import json
 import logging
+import time
 from collections.abc import Mapping
 from itertools import pairwise
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Annotated, Any, TypedDict
 from uuid import uuid4
 
 from argus_contracts.artifacts import RunArtifactLayout
@@ -51,6 +56,7 @@ STATE_WRITERS = {
     "test_cases": "bind",
     "binding_results": "bind",
     "test_results": "test",
+    "test_worker_timings": "test",
     "findings": "oracles",
     "evidence_by_finding": "oracles",
     "gates": "gate",
@@ -63,6 +69,45 @@ STATE_WRITERS = {
     "bugs_found": "report",
     "exports": "export",
 }
+
+
+def _merge_unique(key: str):
+    """Append-only reducer: parallel workers each add their own items, never overwrite.
+
+    Items whose ``key`` is already present are dropped, so a worker re-run on resume
+    cannot duplicate results.
+    """
+    def merge(left: list[dict[str, Any]] | None, right: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+        merged = list(left or [])
+        seen = {item[key] for item in merged}
+        for item in right or []:
+            if item[key] not in seen:
+                seen.add(item[key])
+                merged.append(item)
+        return merged
+
+    merge.__name__ = f"merge_unique_by_{key}"
+    return merge
+
+
+def _case_cost(case: dict[str, Any]) -> int:
+    """Rough execution cost of a case, for balancing shards: one navigation plus its steps."""
+    return 1 + len(case.get("steps") or [])
+
+
+def plan_shards(cases: list[dict[str, Any]], workers: int) -> list[list[dict[str, Any]]]:
+    """Split cases across at most ``workers`` shards, longest first onto the lightest shard.
+
+    Deterministic for a given case list, so a resumed run re-creates the same shards.
+    """
+    count = max(1, min(workers, len(cases)))
+    shards: list[list[dict[str, Any]]] = [[] for _ in range(count)]
+    loads = [0] * count
+    for case in sorted(cases, key=_case_cost, reverse=True):  # stable: ties keep plan order
+        lightest = loads.index(min(loads))
+        shards[lightest].append(case)
+        loads[lightest] += _case_cost(case)
+    return shards
 
 
 class SupervisorState(TypedDict, total=False):
@@ -79,7 +124,9 @@ class SupervisorState(TypedDict, total=False):
     generated_test_cases: list[dict[str, Any]]
     test_cases: list[dict[str, Any]]
     binding_results: list[dict[str, Any]]
-    test_results: list[dict[str, Any]]
+    # Written by every parallel test worker, merged by test id.
+    test_results: Annotated[list[dict[str, Any]], _merge_unique("test_id")]
+    test_worker_timings: Annotated[list[dict[str, Any]], _merge_unique("worker_id")]
     findings: list[dict[str, Any]]
     deduplicated_findings: list[dict[str, Any]]
     evidence_by_finding: dict[str, dict[str, Any]]
@@ -91,16 +138,31 @@ class SupervisorState(TypedDict, total=False):
     verified_finding_ids: list[str]
     bugs_found: list[dict[str, Any]]
     exports: list[str]
+    # Inputs of one parallel test worker (its Send payload); never written to the state.
+    worker_id: int
+    worker_count: int
+    shard: list[dict[str, Any]]
 
 
-def build_supervisor_graph(components: Mapping[str, Any], layout: RunArtifactLayout, *, checkpointer=None):
-    """Build a sequential, single-writer graph around role Protocol instances.
+def build_supervisor_graph(components: Mapping[str, Any], layout: RunArtifactLayout, *, checkpointer=None,
+                           test_workers: int | None = None):
+    """Build the single-writer graph around role Protocol instances.
 
     The registry is resolved before graph construction. A graph therefore has a
     stable component set for its lifetime, while each state field is written by
-    exactly one phase as specified by the QAState ownership table.
+    exactly one phase as specified by the QAState ownership table. The test phase
+    runs as ``test_workers`` parallel workers (default ``ARGUS_TEST_CONCURRENCY``);
+    1 runs every case in one worker, in order.
     """
     from langgraph.graph import END, START, StateGraph
+    from langgraph.types import Send
+
+    if test_workers is None:
+        from argus.config import settings
+
+        test_workers = settings.test_concurrency
+    if test_workers < 1:
+        raise ValueError("test_workers must be at least 1")
 
     required = {role for _, role in PHASES if role != "deduplicator"} | {"event_bus"}
     missing = required - components.keys()
@@ -123,8 +185,9 @@ def build_supervisor_graph(components: Mapping[str, Any], layout: RunArtifactLay
             from argus.cancellation import raise_if_cancelled
 
             raise_if_cancelled(layout.run_dir.name)
-            emit(state, "phase_changed", agent="supervisor", payload={"phase": phase})
-            emit(state, "agent_active", agent=role, payload={"agent": role, "phase": phase})
+            worker = {"worker": state["worker_id"], "workers": state["worker_count"]} if "worker_id" in state else {}
+            emit(state, "phase_changed", agent="supervisor", payload={"phase": phase, **worker})
+            emit(state, "agent_active", agent=role, payload={"agent": role, "phase": phase, **worker})
             updates = operation(state)
             unexpected = {
                 key for key in updates
@@ -135,7 +198,8 @@ def build_supervisor_graph(components: Mapping[str, Any], layout: RunArtifactLay
                     f"Phase {phase!r} attempted to write state outside its ownership: "
                     f"{', '.join(sorted(unexpected))}"
                 )
-            emit(state, "phase_changed", agent="supervisor", payload={"phase": phase, "status": "completed"})
+            emit(state, "phase_changed", agent="supervisor",
+                 payload={"phase": phase, "status": "completed", **worker})
             return updates
 
         return invoke
@@ -177,25 +241,51 @@ def build_supervisor_graph(components: Mapping[str, Any], layout: RunArtifactLay
             updates["binding_results"] = [item.model_dump(mode="json") for item in binding_results]
         return updates
 
+    def dispatch_tests(state: SupervisorState):  # -> list[Send]; LangGraph resolves hints at module scope
+        """Fan the bound cases out to parallel workers, one Send per shard."""
+        shared = {key: state[key] for key in ("run_id", "target_url") if key in state}
+        shared["binding_results"] = state.get("binding_results", [])
+        shards = plan_shards(state.get("test_cases", []), test_workers)
+        return [Send("test", {**shared, "worker_id": index, "worker_count": len(shards), "shard": shard})
+                for index, shard in enumerate(shards)]
+
     def test(state: SupervisorState) -> dict[str, Any]:
-        cases = [TestCase.model_validate(item) for item in state["test_cases"]]
-        set_binding_results = getattr(components["tester"], "set_binding_results", None)
+        """One parallel worker: run its shard of cases and append the results."""
+        cases = [TestCase.model_validate(item) for item in state.get("shard", [])]
+        tester = components["tester"]
+        set_binding_results = getattr(tester, "set_binding_results", None)
         if callable(set_binding_results):
             set_binding_results(state.get("binding_results", []))
-        results = components["tester"].run(cases, state["target_url"])
+        started = time.time()
+        run_shard = getattr(tester, "run_shard", None)
+        if callable(run_shard):
+            results = run_shard(cases, state["target_url"], worker_id=state.get("worker_id", 0))
+        else:
+            results = tester.run(cases, state["target_url"])
+        return {
+            "test_results": [item.model_dump(mode="json") for item in results],
+            "test_worker_timings": [{
+                "worker_id": state.get("worker_id", 0), "cases": len(cases),
+                "started": started, "finished": time.time(),
+            }],
+        }
+
+    def oracles(state: SupervisorState) -> dict[str, Any]:
+        cases_in_order = [TestCase.model_validate(row) for row in state["test_cases"]]
+        by_case = {item.id: item for item in cases_in_order}
+        # Workers finish in any order; evaluate (and emit) in plan order so parallel and
+        # sequential runs produce the same sequence of findings.
+        position = {case.id: index for index, case in enumerate(cases_in_order)}
+        results = sorted((TestResult.model_validate(item) for item in state.get("test_results", [])),
+                         key=lambda item: position.get(item.test_id, len(position)))
         covered = sum(item.verdict != "INCONCLUSIVE" for item in results)
         emit(state, "coverage_update", agent="tester", payload={
             "covered": covered,
-            "total": len(cases),
-            "ratio": covered / len(cases) if cases else 0.0,
+            "total": len(cases_in_order),
+            "ratio": covered / len(cases_in_order) if cases_in_order else 0.0,
             "executed": len(results),
-            "planned": len(cases),
+            "planned": len(cases_in_order),
         })
-        return {"test_results": [item.model_dump(mode="json") for item in results]}
-
-    def oracles(state: SupervisorState) -> dict[str, Any]:
-        results = [TestResult.model_validate(item) for item in state["test_results"]]
-        by_case = {item.id: item for item in (TestCase.model_validate(row) for row in state["test_cases"])}
         set_context = getattr(components["oracle"], "set_context", None)
         if callable(set_context):
             set_context(list(by_case.values()))
@@ -305,9 +395,39 @@ def build_supervisor_graph(components: Mapping[str, Any], layout: RunArtifactLay
         builder.add_node(phase, phase_node(phase, role, operations[phase]))
     builder.add_edge(START, PHASES[0][0])
     for (phase, _), (next_phase, _) in pairwise(PHASES):
-        builder.add_edge(phase, next_phase)
+        if next_phase == "test":
+            builder.add_conditional_edges(phase, dispatch_tests, ["test"])
+        else:
+            builder.add_edge(phase, next_phase)
     builder.add_edge(PHASES[-1][0], END)
     return builder.compile(checkpointer=checkpointer)
+
+
+def _in_plan_order(result: dict[str, Any]) -> list[TestResult]:
+    """Test results in the order cases were planned, however the parallel workers finished."""
+    position = {item["id"]: index for index, item in enumerate(result.get("test_cases", []))}
+    return sorted((TestResult.model_validate(item) for item in result.get("test_results", [])),
+                  key=lambda item: position.get(item.test_id, len(position)))
+
+
+def _default_test_workers() -> int:
+    from argus.config import settings
+
+    return settings.test_concurrency
+
+
+def _test_phase_metrics(timings: list[dict[str, Any]]) -> dict[str, Any]:
+    """Wall-clock time of the test phase: first worker start to last worker finish."""
+    if not timings:
+        return {}
+    started = min(item["started"] for item in timings)
+    finished = max(item["finished"] for item in timings)
+    return {
+        "test_workers": len(timings),
+        "test_phase_seconds": round(finished - started, 3),
+        "test_worker_seconds": {str(item["worker_id"]): round(item["finished"] - item["started"], 3)
+                                for item in sorted(timings, key=lambda item: item["worker_id"])},
+    }
 
 
 def run_supervisor(
@@ -319,8 +439,14 @@ def run_supervisor(
     run_id: str,
     resume: bool = False,
     journeys: list[TestCase] | None = None,
+    test_workers: int | None = None,
 ) -> dict[str, Any]:
-    """Invoke or resume one graph run using its per-run SQLite checkpoint DB."""
+    """Invoke or resume one graph run using its per-run SQLite checkpoint DB.
+
+    ``test_workers`` sets how many parallel workers run the test phase (default
+    ``ARGUS_TEST_CONCURRENCY``). With LangSmith tracing enabled (``LANGSMITH_TRACING=true``
+    and an API key), each run is traced with its run id and worker count as metadata.
+    """
     from langgraph.checkpoint.sqlite import SqliteSaver
 
     root = Path(output_dir)
@@ -358,9 +484,16 @@ def run_supervisor(
 
     checkpointer_path = layout.run_dir / "checkpoints.sqlite3"
     with SqliteSaver.from_conn_string(str(checkpointer_path)) as checkpointer:
-        graph = build_supervisor_graph(components, layout, checkpointer=checkpointer)
+        graph = build_supervisor_graph(components, layout, checkpointer=checkpointer, test_workers=test_workers)
+        workers = test_workers if test_workers is not None else _default_test_workers()
+        config = {
+            "configurable": {"thread_id": run_id},
+            "run_name": f"argus-run-{run_id}",
+            "tags": ["argus", f"workers:{workers}"],
+            "metadata": {"argus_run_id": run_id, "target_url": target_url, "test_workers": workers},
+        }
         try:
-            result = graph.invoke(initial_state, {"configurable": {"thread_id": run_id}})
+            result = graph.invoke(initial_state, config)
         except Exception as exc:
             components["event_bus"].emit(RunEvent(
                 id=uuid4().hex, run_id=run_id, agent="supervisor", correlation_id=run_id,
@@ -379,7 +512,7 @@ def run_supervisor(
         app_graph=AppGraph.model_validate(result.get("app_graph", {})),
         discovered_elements=[ElementCatalogEntry.model_validate(item) for item in result.get("discovered_elements", [])],
         test_cases=[TestCase.model_validate(item) for item in result.get("test_cases", [])],
-        test_results=[TestResult.model_validate(item) for item in result.get("test_results", [])],
+        test_results=_in_plan_order(result),
         findings=findings,
         accepted_findings=[item for item in findings if item.id in accepted_ids],
         verified_findings=[item for item in findings if item.id in verified_ids],
@@ -402,6 +535,7 @@ def run_supervisor(
                 for item in (TestResult.model_validate(row) for row in result.get("test_results", []))
             ),
             "raw_findings": len(findings),
+            **_test_phase_metrics(result.get("test_worker_timings", [])),
             "exported_tests": len(result.get("exports", [])),
         },
         iteration=1,

@@ -29,6 +29,15 @@ _NOISE = re.compile(
 _DOCUMENT_4XX = re.compile(r"^Failed to load resource: the server responded with a status of 4\d\d\b", re.IGNORECASE)
 
 
+# How each engine reports a request the browser itself cancelled (navigating away mid-load,
+# an AbortController): not a failed load. Injected faults use ERR_FAILED and still count.
+_CANCELLED = re.compile(r"ERR_ABORTED|NS_BINDING_ABORTED|cancelled", re.IGNORECASE)
+
+
+def _was_cancelled(failure: str | None) -> bool:
+    return bool(failure) and bool(_CANCELLED.search(failure))
+
+
 def _is_typed_url_miss(evidence, step_index: int | None, message: str) -> bool:
     """A 4xx logged while a ``goto`` step opens a URL is that page's own status, not an app error.
 
@@ -75,6 +84,8 @@ class ConsoleOracle:
 
         for event in evidence.network:
             if not event.failed or event.status is not None or is_ignored_resource(event.url):
+                continue
+            if _was_cancelled(event.failure):
                 continue
             endpoint = normalize_endpoint(event.url)
             normalized = f"failed resource load {event.method.upper()} {endpoint}"

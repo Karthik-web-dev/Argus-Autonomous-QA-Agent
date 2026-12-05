@@ -101,6 +101,7 @@ export interface NetworkEvent {
   "response_seq"?: number | null;
   "request_body"?: string | null;
   "response_body"?: string | null;
+  "failure"?: string | null;
 }
 
 export interface ConsoleEvent {
