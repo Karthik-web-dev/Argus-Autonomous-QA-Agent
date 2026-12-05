@@ -154,6 +154,18 @@
           ],
           "default": null,
           "title": "Response Body"
+        },
+        "failure": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Failure"
         }
       },
       "required": [

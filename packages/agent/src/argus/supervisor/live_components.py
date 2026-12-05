@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import threading
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import ClassVar
@@ -221,18 +222,44 @@ class LiveTester:
         self.binding_results: dict[str, dict] = {}
         # finding id -> the test case that produced it, so the gate can replay it.
         self.finding_cases: dict[str, TestCase] = finding_cases if finding_cases is not None else {}
+        # Shared by the parallel test workers (D-06), each running in its own thread:
+        self.emitted_finding_ids: set[str] = set()
+        self._lock = threading.Lock()
+        # Only one case at a time, across all workers, owns the live view.
+        self._viewer_busy = False
 
     def set_binding_results(self, results: list[dict]) -> None:
         self.binding_results = {item["test_case"]["id"]: item for item in results}
 
+    def _claim_viewer(self) -> bool:
+        with self._lock:
+            if self._viewer_busy or self.on_screencast_frame is None:
+                return False
+            self._viewer_busy = True
+            return True
+
+    def _release_viewer(self) -> None:
+        with self._lock:
+            self._viewer_busy = False
+
     def run(self, test_cases: Sequence[TestCase], target_url: str) -> list[TestResult]:
+        """Run cases in this thread, up to ``ARGUS_TEST_CONCURRENCY`` at a time."""
+        from argus.config import settings
+
+        return self._run(test_cases, target_url, concurrency=settings.test_concurrency, worker_id=None)
+
+    def run_shard(self, test_cases: Sequence[TestCase], target_url: str, *, worker_id: int) -> list[TestResult]:
+        """One parallel graph worker's share: its cases one after another, in one browser."""
+        return self._run(test_cases, target_url, concurrency=1, worker_id=worker_id)
+
+    def _run(self, test_cases: Sequence[TestCase], target_url: str, *, concurrency: int,
+             worker_id: int | None) -> list[TestResult]:
         from argus.agents.tester import execute_case
         from argus.browser.session import BrowserSessionFactory
         from argus.config import settings
         from argus.oracles import Execution, evaluate
 
-        self.emitted_finding_ids: set[str] = set()
-        viewer = {"busy": False}
+        worker = {} if worker_id is None else {"worker": worker_id}
 
         def emit(event_type: str, correlation_id: str, payload: dict) -> None:
             self.layout.append_event(RunEvent(
@@ -257,9 +284,7 @@ class LiveTester:
                         steps=case.steps, expected=case.expected, actual="Run stopped by user."))
                 # Only one case at a time owns the live view (screencast + cursor),
                 # paced so a viewer can follow it; the rest run headless in parallel.
-                foreground = not viewer["busy"] and self.on_screencast_frame is not None
-                if foreground:
-                    viewer["busy"] = True
+                foreground = self._claim_viewer()
                 session, cdp_session = await factory.new_context(
                     settings.browser,
                     record={"trace": True},
@@ -285,25 +310,27 @@ class LiveTester:
                         await screencast.stop()
                     await session.close()
                     if foreground:
-                        viewer["busy"] = False
+                        self._release_viewer()
             return TestResult(test_id=case.id, verdict=verdict, evidence=evidence, duration_ms=duration)
 
         async def execute() -> list[TestResult]:
-            semaphore = asyncio.Semaphore(settings.test_concurrency)
+            semaphore = asyncio.Semaphore(concurrency)
             async with BrowserSessionFactory(artifact_dir=self.layout.artifacts_dir) as factory:
 
                 async def run_and_report(case: TestCase) -> TestResult:
                     result = await run_case(case, factory, semaphore)
-                    emit("test_result", case.id,
-                         {"test_id": case.id, "verdict": result.verdict, "duration_ms": result.duration_ms})
+                    emit("test_result", case.id, {"test_id": case.id, "verdict": result.verdict,
+                                                  "duration_ms": result.duration_ms, **worker})
                     # Stream findings as soon as a case finishes instead of after the
                     # whole test phase; IDs are deterministic, so the oracle phase
                     # later skips re-emitting them.
                     for finding in evaluate(Execution(test_case=case, result=result, target_url=target_url)):
                         finding = finding.model_copy(update={"steps": case.steps})
-                        self.finding_cases.setdefault(finding.id, case)
-                        if finding.id not in self.emitted_finding_ids:
+                        with self._lock:
+                            self.finding_cases.setdefault(finding.id, case)
+                            first = finding.id not in self.emitted_finding_ids
                             self.emitted_finding_ids.add(finding.id)
+                        if first:
                             emit("finding_created", case.id, finding.model_dump(mode="json"))
                     return result
 

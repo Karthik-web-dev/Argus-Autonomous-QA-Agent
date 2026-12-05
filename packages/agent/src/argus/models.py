@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 import os
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -150,16 +151,21 @@ class _RunUsage:
 
 
 class RunBudget:
-    """Thread-safe per-run usage accounting shared by all gateway callers."""
+    """Thread-safe per-run usage accounting shared by all gateway callers.
+
+    Parallel test workers (D-06) each run their own event loop in their own thread, so
+    the lock is a threading.Lock: an asyncio.Lock cannot be shared across loops. No
+    critical section awaits, so holding it never blocks a loop for long.
+    """
 
     def __init__(self, *, max_calls: int, max_tokens: int) -> None:
         self.max_calls = max_calls
         self.max_tokens = max_tokens
         self._usage: dict[str, _RunUsage] = {}
-        self._lock = asyncio.Lock()
+        self._lock = threading.Lock()
 
     async def reserve(self, run_id: str, max_tokens: int) -> None:
-        async with self._lock:
+        with self._lock:
             usage = self._usage.setdefault(run_id, _RunUsage())
             if usage.calls + 1 > self.max_calls:
                 raise BudgetExceeded(f"Run {run_id!r} exceeded the {self.max_calls}-call model budget.")
@@ -169,7 +175,7 @@ class RunBudget:
             usage.tokens += max_tokens
 
     async def reconcile(self, run_id: str, reserved_tokens: int, actual_tokens: int) -> None:
-        async with self._lock:
+        with self._lock:
             usage = self._usage.setdefault(run_id, _RunUsage())
             updated = max(0, usage.tokens - reserved_tokens) + max(0, actual_tokens)
             if updated > self.max_tokens:
@@ -178,24 +184,27 @@ class RunBudget:
             usage.tokens = updated
 
     async def snapshot(self, run_id: str) -> dict[str, int]:
-        async with self._lock:
+        with self._lock:
             usage = self._usage.get(run_id, _RunUsage())
             return {"calls": usage.calls, "tokens": usage.tokens}
 
 
 class SharedRateLimiter:
-    """A shared sliding-window limiter for all tiers of one gateway."""
+    """A shared sliding-window limiter for all tiers of one gateway.
+
+    Shared by every parallel worker of a run, across threads and event loops (see RunBudget).
+    """
 
     def __init__(self, requests_per_minute: int) -> None:
         if requests_per_minute < 1:
             raise ValueError("requests_per_minute must be positive")
         self.limit = requests_per_minute
         self._timestamps: list[float] = []
-        self._lock = asyncio.Lock()
+        self._lock = threading.Lock()
 
     async def acquire(self) -> None:
         while True:
-            async with self._lock:
+            with self._lock:
                 now = time.monotonic()
                 self._timestamps = [t for t in self._timestamps if now - t < 60]
                 # Pacing: ensure minimum spacing between requests to avoid burst rate-limits
@@ -218,7 +227,7 @@ class CassetteStore:
 
     directory: Path
     mode: Literal["live", "replay", "record"]
-    _lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
+    _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
     @staticmethod
     def key(*, tier: ModelTier, route: ModelRoute, system: str, prompt: Prompt,
@@ -235,10 +244,13 @@ class CassetteStore:
         return await asyncio.to_thread(lambda: json.loads(path.read_text(encoding="utf-8")))
 
     async def write(self, key: str, response: dict[str, Any]) -> None:
-        async with self._lock:
-            await asyncio.to_thread(self._write_sync, key, response)
+        await asyncio.to_thread(self._write_sync, key, response)
 
     def _write_sync(self, key: str, response: dict[str, Any]) -> None:
+        with self._lock:
+            self._write_locked(key, response)
+
+    def _write_locked(self, key: str, response: dict[str, Any]) -> None:
         self.directory.mkdir(parents=True, exist_ok=True)
         path = self.directory / f"{key}.json"
         temporary = path.with_suffix(".tmp")

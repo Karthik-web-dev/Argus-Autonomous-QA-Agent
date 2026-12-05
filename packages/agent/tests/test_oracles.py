@@ -95,6 +95,19 @@ def test_console_oracle_catches_exceptions_and_failed_resources_but_filters_nois
     assert {item.oracle_id for item in findings} == {"console-error"}
 
 
+def test_console_oracle_ignores_loads_the_browser_cancelled_but_keeps_real_failures():
+    """Navigating away mid-load cancels in-flight images: that is not a failed resource."""
+    cancelled = [
+        NetworkEvent(url="https://app.test/img/a.svg", failed=True, failure="net::ERR_ABORTED", step_index=0),
+        NetworkEvent(url="https://app.test/img/b.svg", failed=True, failure="NS_BINDING_ABORTED", step_index=0),
+        NetworkEvent(url="https://app.test/img/c.svg", failed=True, failure="Load request cancelled", step_index=0),
+    ]
+    real = NetworkEvent(url="https://app.test/img/d.svg", failed=True, failure="net::ERR_FAILED", step_index=0)
+    execution = _execution(evidence=Evidence(steps=[Step(action="click")], network=[*cancelled, real]))
+    [finding] = ConsoleOracle().evaluate(execution)
+    assert "/img/d.svg" in finding.actual
+
+
 def test_spec_oracle_only_reports_code_evaluated_assertion_failures():
     failed_assertion = _execution(
         verdict="FAIL",

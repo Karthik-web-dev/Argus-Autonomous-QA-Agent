@@ -2,12 +2,16 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from pathlib import Path
 from typing import Any
 
 from .models import RunEvent
 
-_SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+# Parallel test workers append events from several threads; one writer at a time keeps
+# every line whole (the SSE stream numbers events by line).
+_EVENTS_LOCK = threading.Lock()
+_SAFE_ID =re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
 
 class RunArtifactLayout:
@@ -47,8 +51,9 @@ class RunArtifactLayout:
 
     def append_event(self, event: RunEvent) -> None:
         self.initialize()
-        with self.events_path.open("a", encoding="utf-8", newline="\n") as stream:
-            stream.write(event.model_dump_json() + "\n")
+        line = event.model_dump_json() + "\n"
+        with _EVENTS_LOCK, self.events_path.open("a", encoding="utf-8", newline="\n") as stream:
+            stream.write(line)
 
     def write_state(self, state: dict[str, Any]) -> None:
         self.initialize()

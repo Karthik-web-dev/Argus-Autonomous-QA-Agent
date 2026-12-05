@@ -27,6 +27,8 @@ if TYPE_CHECKING:
 # Network capture limits: bodies are kept only for JSON API calls and are truncated,
 # so evidence stays small. Correlation and invariant oracles read them.
 _API_RESOURCE_TYPES = frozenset({"xhr", "fetch"})
+# Loads a render kicks off whose failures surface as console errors.
+_SUBRESOURCE_TYPES = frozenset({"image", "stylesheet", "script", "font"})
 _MAX_REQUEST_BODY = 2000
 _MAX_RESPONSE_BODY = 8000
 _MAX_CAPTURED_BODIES = 80
@@ -225,9 +227,16 @@ class EvidenceRecorder:
         if entry is not None:
             entry["failed"] = True
             entry["response_seq"] = self._next_seq()
+            failure = request.failure
+            if failure:
+                entry["failure"] = failure
 
     def _api_requests_in_flight(self) -> bool:
         return any(entry["resource_type"] in _API_RESOURCE_TYPES
+                   for queue in self._pending_requests.values() for entry in queue)
+
+    def _subresources_in_flight(self) -> bool:
+        return any(entry["resource_type"] in _SUBRESOURCE_TYPES
                    for queue in self._pending_requests.values() for entry in queue)
 
     async def settle(self) -> None:
@@ -246,6 +255,14 @@ class EvidenceRecorder:
         while self._api_requests_in_flight() and loop.time() < deadline:
             await asyncio.sleep(0.03)
         await asyncio.sleep(_SETTLE_RENDER_SECONDS)
+        # Rendering a response often starts more loads (product images, say). Let those
+        # finish inside the same budget, so their errors are attributed to this step rather
+        # than to whichever step happens to be running when they land (timing-dependent,
+        # and worse under parallel load).
+        if self._subresources_in_flight():
+            while self._subresources_in_flight() and loop.time() < deadline:
+                await asyncio.sleep(0.03)
+            await asyncio.sleep(_SETTLE_RENDER_SECONDS)
         await self._drain_body_tasks()
 
     async def _drain_body_tasks(self) -> None:
