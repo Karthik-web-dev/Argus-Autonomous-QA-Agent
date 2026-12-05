@@ -430,7 +430,7 @@ def _run_case(tmp_path: Path, url: str, steps: list[Step], guard: ActionGuard | 
             finally:
                 await session.close()
 
-    verdict, evidence, _ = asyncio.run(scenario())
+    verdict, evidence, _ = asyncio.run(asyncio.wait_for(scenario(), timeout=120))
     return verdict, evidence, layout
 
 

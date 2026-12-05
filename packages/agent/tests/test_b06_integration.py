@@ -66,7 +66,7 @@ def run_case(url: str, steps: list[Step], tmp_path: Path, name: str, *,
             finally:
                 await session.close()
 
-    verdict, evidence, duration = asyncio.run(scenario())
+    verdict, evidence, duration = asyncio.run(asyncio.wait_for(scenario(), timeout=120))
     result = TestResult(test_id=case.id, verdict=verdict, evidence=evidence, duration_ms=duration)
     return evaluate(Execution(test_case=case, result=result, target_url=url))
 
@@ -226,7 +226,7 @@ def _sweep(url: str, tmp_path: Path, tag: str) -> list[tuple[str, list[Finding]]
 
             return list(await asyncio.gather(*(one(case) for case in cases)))
 
-    return asyncio.run(scenario())
+    return asyncio.run(asyncio.wait_for(scenario(), timeout=240))
 
 
 def _assert_clean(app: str, tmp_path: Path) -> int:

@@ -32,6 +32,7 @@ _MAX_RESPONSE_BODY = 8000
 _MAX_CAPTURED_BODIES = 80
 _SETTLE_MAX_SECONDS = 1.5
 _SETTLE_RENDER_SECONDS = 0.06
+_BODY_READ_SECONDS = 3.0
 
 _SECRET_LOCATOR = re.compile(r"password|passcode|secret|token|api[-_ ]?key|authorization|credential", re.IGNORECASE)
 _SECRET_ASSIGNMENT = re.compile(
@@ -210,7 +211,11 @@ class EvidenceRecorder:
 
     async def _capture_body(self, response: Any, entry: dict[str, Any]) -> None:
         try:
-            text = await response.text()
+            # Bounded: Chromium can leave a body read pending forever when the request is
+            # aborted mid-body (e.g. a reload during a fetch). The event is kept either way.
+            text = await asyncio.wait_for(response.text(), timeout=_BODY_READ_SECONDS)
+        except TimeoutError:
+            return
         except PlaywrightError:
             return  # the body is gone (redirect, closed page); the event is still recorded
         entry["response_body"] = self.redactor.redact_text(text[:_MAX_RESPONSE_BODY])
@@ -241,8 +246,15 @@ class EvidenceRecorder:
         while self._api_requests_in_flight() and loop.time() < deadline:
             await asyncio.sleep(0.03)
         await asyncio.sleep(_SETTLE_RENDER_SECONDS)
-        if self._body_tasks:
-            await asyncio.gather(*list(self._body_tasks), return_exceptions=True)
+        await self._drain_body_tasks()
+
+    async def _drain_body_tasks(self) -> None:
+        """Wait (bounded) for pending body reads; cancel any that are still stuck."""
+        if not self._body_tasks:
+            return
+        _done, pending = await asyncio.wait(list(self._body_tasks), timeout=_BODY_READ_SECONDS)
+        for task in pending:
+            task.cancel()
 
     def _on_console(self, message: Any) -> None:
         level = message.type if message.type in {"debug", "info", "warning", "error"} else "info"
@@ -335,8 +347,7 @@ class EvidenceRecorder:
         if self._finished:
             raise RuntimeError("EvidenceRecorder.finish() can only be called once")
         self._finished = True
-        if self._body_tasks:
-            await asyncio.gather(*list(self._body_tasks), return_exceptions=True)
+        await self._drain_body_tasks()
         # Retain requests that never received a response/failure callback.
         for queue in self._pending_requests.values():
             for entry in queue:
