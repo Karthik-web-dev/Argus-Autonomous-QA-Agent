@@ -69,6 +69,11 @@ def test_fixture_graph_runs_each_role_and_writes_full_event_trace(tmp_path):
     assert result["state"].test_results
     assert result["exports"]
     assert json.loads(layout.state_path.read_text(encoding="utf-8"))["complete"] is True
+    # The dashboard's report cards read each bug's gate and Red Team results from these.
+    gates = json.loads((layout.reports_dir / "gate_results.json").read_text(encoding="utf-8"))
+    verifications = json.loads((layout.reports_dir / "verification_results.json").read_text(encoding="utf-8"))
+    assert gates and verifications
+    assert {item["finding_id"] for item in gates} == {item["finding_id"] for item in verifications}
 
 
 def test_resume_continues_from_last_sqlite_checkpoint_without_repeating_phases(tmp_path):

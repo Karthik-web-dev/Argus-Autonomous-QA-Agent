@@ -154,3 +154,28 @@ def test_real_run_start_and_api_token_protection(tmp_path, monkeypatch):
         target_server.shutdown()
         target_server.server_close()
         target_thread.join(timeout=2)
+
+
+def test_reports_endpoint_serves_reports_with_their_gate_and_red_team_results(tmp_path, monkeypatch):
+    monkeypatch.delenv("ARGUS_API_TOKEN", raising=False)
+    _configure_api(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        assert client.get("/runs/does-not-exist/reports").status_code == 404
+        run_id = client.post("/runs?mode=fixture", json={"url": "http://localhost:3100", "spec": "Fixture run"}).json()["run_id"]
+        client.get(f"/runs/{run_id}/events")  # drain the stream: the run has finished
+
+        body = client.get(f"/runs/{run_id}/reports").json()
+        assert set(body) == {"reports", "gates", "verifications"}
+        assert body["reports"] and body["gates"] and body["verifications"]
+        gated = {gate["finding_id"] for gate in body["gates"]}
+        reviewed = {result["finding_id"] for result in body["verifications"]}
+        for report in body["reports"]:  # every card can show its gate and Red Team chips
+            assert report["evidence"]["finding_id"] in gated & reviewed
+
+
+def test_reports_endpoint_says_when_a_run_has_not_filed_reports(tmp_path, monkeypatch):
+    monkeypatch.delenv("ARGUS_API_TOKEN", raising=False)
+    _configure_api(monkeypatch, tmp_path)
+    api.run_service.store.create("run-unfinished", "http://localhost:3100", "spec")
+    with TestClient(api.app) as client:
+        assert client.get("/runs/run-unfinished/reports").status_code == 409

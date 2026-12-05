@@ -321,6 +321,24 @@ async def get_report_pdf(run_id: str) -> FileResponse:
                         filename=f"argus-bug-report-{run_id[:8]}.pdf")
 
 
+@app.get("/runs/{run_id}/reports", dependencies=[Depends(require_api_token)])
+async def get_reports(run_id: str) -> dict[str, Any]:
+    """The run's bug reports with their gate and Red Team results, for the report cards."""
+    if run_service.store.get(run_id) is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    reports_dir = run_service.store.runs_root / run_id / "reports"
+    if not (reports_dir / "bug_reports.json").is_file():
+        raise HTTPException(status_code=409, detail="This run has not filed its reports yet")
+
+    def load(name: str) -> list[Any]:
+        path = reports_dir / name
+        # Runs from before gates/verifications were persisted have only bug_reports.json.
+        return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
+
+    return {"reports": load("bug_reports.json"), "gates": load("gate_results.json"),
+            "verifications": load("verification_results.json")}
+
+
 @app.post("/runs/{run_id}/cancel", status_code=202, dependencies=[Depends(require_api_token)])
 async def cancel_run(run_id: str) -> dict[str, str]:
     row = run_service.store.get(run_id)
