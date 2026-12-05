@@ -2,6 +2,8 @@ import type { ComponentType } from "react";
 
 export interface PanelProps {
   runId: string;
+  /** Read the run's data from the API; otherwise panels show the bundled fixture run. */
+  live?: boolean;
 }
 
 export interface PanelRegistration {

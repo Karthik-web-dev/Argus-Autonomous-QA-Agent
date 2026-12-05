@@ -230,6 +230,9 @@ def run_stub_demo(
         json.dumps([report.model_dump(mode="json", by_alias=True) for report in reports], indent=2) + "\n",
         encoding="utf-8",
     )
+    for name, results in (("gate_results.json", gates), ("verification_results.json", verifications)):
+        (layout.reports_dir / name).write_text(
+            json.dumps([item.model_dump(mode="json") for item in results], indent=2) + "\n", encoding="utf-8")
     return {"run_id": run_id, "artifact_dir": str(layout.run_dir), "state": state,
             "gates": gates, "verifications": verifications, "exports": exports,
             "event_count": len(fixtures.run_events), "real_roles": tuple(sorted(real_roles)),
