@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { RunEvent } from "@/lib/generated/contracts";
 import "@/lib/panels";
-import { getPanel, getPanels } from "@/lib/panels/registry";
+import { getPanels } from "@/lib/panels/registry";
 import { runStore, useRunStore } from "@/lib/run-store";
 import { LiveView } from "@/components/live-view";
 import { Scoreboard } from "@/components/scoreboard";
@@ -23,8 +23,6 @@ export default function ReplayPage() {
   const currentIndex = useRunStore((state) => state.currentIndex);
   const eventCount = useRunStore((state) => state.events.length);
   const panels = useMemo(() => getPanels(), []);
-  const activePanel = getPanel("activity");
-  const reportsPanel = getPanel("reports");
 
   useEffect(() => {
     try {
@@ -79,8 +77,13 @@ export default function ReplayPage() {
             <label>Playback speed<select value={speed} onChange={(event) => runStore.setSpeed(Number(event.target.value))}><option value={0.5}>0.5×</option><option value={1}>1×</option><option value={2}>2×</option><option value={4}>4×</option></select></label>
             <span className="replay-control-hint">{loadState.error ?? (loadState.loaded ? "Events are replayed locally; no browser or API run is started." : "Loading golden fixture…")}</span>
           </section>
-          {activePanel && <div id="activity"><activePanel.component runId={runId}/></div>}
-          {reportsPanel && <div id="reports"><reportsPanel.component runId={runId}/></div>}
+          <div className="replay-panels">
+            {panels.map((panel) => (
+              <div key={panel.id} id={panel.id}>
+                <panel.component runId={runId} />
+              </div>
+            ))}
+          </div>
         </section>
       </div>
     </main>
