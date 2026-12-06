@@ -140,6 +140,8 @@ def define_check(
                 # Stored means it survives a reload and is rendered again from the server.
                 steps += [Step(action="reload"), Step(action="wait", timeout_ms=400),
                           Step(action="assert_no_unsafe_markup")]
+        elif flow == "empty_action":
+            steps = [Step(action="assert_empty_action_rejected", locator=target.semantic_locator)]
         elif flow == "sort_stability":
             steps = [Step(action="assert_sort_stability", locator=target.semantic_locator)]
         elif flow == "filter_zero":

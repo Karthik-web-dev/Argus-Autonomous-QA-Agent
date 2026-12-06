@@ -171,10 +171,13 @@
       const button = $('#save-basket');
       if (!bug('SH-06')) { if (button.disabled) return; button.disabled = true; }
       try {
-        const data = await fetch('/api/saved-baskets', {method: 'POST'}).then(r => r.json());
+        const res = await fetch('/api/saved-baskets', {method: 'POST'});
+        const data = await res.json();
         const note = $('#saved-note');
         note.hidden = false;
-        note.textContent = 'Saved baskets: ' + data.saved;
+        const refused = !res.ok || data.error;
+        note.textContent = refused ? data.error : 'Saved baskets: ' + data.saved;
+        note.setAttribute('role', refused ? 'alert' : 'status');
       } finally {
         button.disabled = false;
       }

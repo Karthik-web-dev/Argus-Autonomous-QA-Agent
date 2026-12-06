@@ -46,9 +46,11 @@ PROFILES = {"strict": STRICT_ACTIONS, "tester": STRICT_ACTIONS | TESTER_EXTRA_AC
 
 # Actions that load or act on the target (counted against the rate limit).
 _RATE_COUNTED = frozenset({"click", "fill", "hover", "goto", "press", "type_text", "double_click",
-                           "back", "reload", "assert_double_submit", "assert_sort_stability"})
+                           "back", "reload", "assert_double_submit", "assert_empty_action_rejected",
+                           "assert_sort_stability"})
 # Actions that click something, so the destructive-action policy reads their target.
-_CLICKING = frozenset({"click", "double_click", "press", "assert_double_submit", "assert_sort_stability"})
+_CLICKING = frozenset({"click", "double_click", "press", "assert_double_submit", "assert_empty_action_rejected",
+                       "assert_sort_stability"})
 
 _DESTRUCTIVE: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("delete", re.compile(

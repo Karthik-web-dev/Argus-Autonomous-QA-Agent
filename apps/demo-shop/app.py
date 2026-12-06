@@ -29,7 +29,7 @@ class BugRegistry:
         return [bug_id for bug_id in ALL_BUGS if self.bug(bug_id)]
 
 
-ALL_BUGS = ["SH-01", "SH-02", "SH-03", "SH-04", "SH-05", "SH-06", "SH-07", "SH-08"]
+ALL_BUGS = ["SH-01", "SH-02", "SH-03", "SH-04", "SH-05", "SH-06", "SH-07", "SH-08", "SH-09"]
 BUGS = BugRegistry(os.getenv("BUGS"))
 LOCK = threading.RLock()
 PRODUCTS = [
@@ -167,6 +167,12 @@ class Handler(BaseHTTPRequestHandler):
                 cart[slug] = cart.get(slug, 0) + 1
             self._send(200, cart_view(sid))
         elif path == "/api/saved-baskets":
+            with LOCK:
+                empty = not any(carts.get(sid, {}).values())
+            if empty and not BUGS.bug("SH-09"):
+                # Refused with a message on the page (a 4xx would also log a console error).
+                self._send(200, {"saved": None, "error": "Your basket is empty. Add something before saving it."})
+                return
             with LOCK:
                 saved_baskets[sid] = saved_baskets.get(sid, 0) + 1
                 saved = saved_baskets[sid]

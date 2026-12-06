@@ -34,6 +34,7 @@ _CHECK_PHRASES = {
     "assert_protected_route": "Confirm the page asks you to sign in",
     "assert_keyboard_submit": "Submit the form using only the keyboard",
     "assert_double_submit": "Click it twice quickly and confirm it is only submitted once",
+    "assert_empty_action_rejected": "With nothing added yet, click it and confirm it is refused or disabled",
     "assert_mobile_layout": "Confirm nothing is cut off on a phone-sized screen",
 }
 
@@ -100,7 +101,8 @@ def describe_step(step: Step, base_url: str = "") -> str:
         return f"Check that {target} is visible"
     if step.action in _CHECK_PHRASES:
         phrase = _CHECK_PHRASES[step.action]
-        return f"{phrase} ({target})" if step.locator and step.action == "assert_double_submit" else phrase
+        return f"{phrase} ({target})" if step.locator and step.action in {
+            "assert_double_submit", "assert_empty_action_rejected"} else phrase
     if step.action == "set_viewport":
         return f"Resize the window to {value or 'a phone screen'}"
     return f"{step.action.replace('_', ' ').capitalize()} {target}".strip()

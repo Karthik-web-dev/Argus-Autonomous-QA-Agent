@@ -287,6 +287,12 @@ async def _action_payload(page: Page, step: Step, step_index: int, case: TestCas
     return payload
 
 
+# Text an app shows when a basket, list or form has nothing in it.
+_EMPTY_STATE = re.compile(
+    r"\b(is empty|are empty|empty (?:basket|cart|bag|list)|0 items?|no items|nothing (?:here|yet|added|in))\b",
+    re.IGNORECASE)
+
+
 _MOUSE_POSITIONS: weakref.WeakKeyDictionary[Page, tuple[float, float]] = weakref.WeakKeyDictionary()
 
 
@@ -354,7 +360,7 @@ async def _point_at_link(page: Page, url: str) -> None:
 
 
 def _step_element(page: Page, step: Step):
-    if step.action in {"click", "double_click", "assert_double_submit", "assert_mobile_layout", "assert_back_mid_flow", "assert_refresh_mid_flow", "fill", "type_text", "hover", "press", "assert_invalid", "assert_password_masked", "assert_value_length", "assert_numeric_value", "assert_input_value", "assert_sort_stability", "assert_numeric_boundary"} and step.locator:
+    if step.action in {"click", "double_click", "assert_double_submit", "assert_empty_action_rejected", "assert_mobile_layout", "assert_back_mid_flow", "assert_refresh_mid_flow", "fill", "type_text", "hover", "press", "assert_invalid", "assert_password_masked", "assert_value_length", "assert_numeric_value", "assert_input_value", "assert_sort_stability", "assert_numeric_boundary"} and step.locator:
         return _semantic_locator(page, step.locator)
     if step.action == "assert":
         return _assert_target(page, step)
@@ -676,6 +682,43 @@ async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = 
         duplicate = next((key for key, count in counts.items() if count > 1), None)
         if duplicate:
             raise AssertionError(f"Double activation sent duplicate {duplicate[0]} requests to {duplicate[1]}")
+    elif step.action == "assert_empty_action_rejected":
+        if session is None:
+            raise TestStepInconclusive("Request telemetry is unavailable for an empty-state check.")
+        if not _EMPTY_STATE.search(await page.locator("body").inner_text()):
+            raise TestStepInconclusive("The page shows no empty basket, list or form to act on.")
+        target = _semantic_locator(page, step.locator)
+        if await target.is_disabled():
+            return  # Disabled while empty: the app refuses the action.
+        requests_before, responses_before = len(session.requests), len(session.responses)
+        await target.click(timeout=step.timeout_ms)
+        # "networkidle" resolves at once on a page that was already idle, so it does not
+        # wait for the request this click started. Wait for the writes' own responses.
+        await page.wait_for_timeout(150)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + min(step.timeout_ms, 3000) / 1000
+        while True:
+            writes = {str(event.get("url")): str(event.get("method", "")).upper()
+                      for event in session.requests[requests_before:]
+                      if str(event.get("method", "")).upper() in {"POST", "PUT", "PATCH"}}
+            answered = {str(event.get("url")) for event in session.responses[responses_before:]}
+            if set(writes) <= answered or loop.time() >= deadline:
+                break
+            await page.wait_for_timeout(50)
+        await page.wait_for_timeout(150)  # let the page render its reaction (an error note)
+        accepted = [(writes[str(event.get("url"))], str(event.get("url")), event.get("status"))
+                    for event in session.responses[responses_before:]
+                    if str(event.get("url")) in writes and isinstance(event.get("status"), int)
+                    and 200 <= event["status"] < 300]
+        if not accepted:
+            return  # Nothing was saved (blocked by validation, or refused by the server).
+        if await page.locator("[role=alert], [aria-invalid=true], .error, .note.error").count():
+            return  # Saved, but the page reported a problem to the user.
+        method, url, status = accepted[0]
+        name = step.locator.split('name="', 1)[-1].split('"', 1)[0] if 'name="' in step.locator else step.locator
+        raise AssertionError(
+            f"With an empty state, \"{name}\" was accepted: {method} {url} returned HTTP {status} "
+            "and no error was shown")
     elif step.action == "assert_mobile_layout":
         layout = await _semantic_locator(page, step.locator).evaluate("""element => {
           const rect = element.getBoundingClientRect();

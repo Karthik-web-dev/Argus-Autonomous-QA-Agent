@@ -81,6 +81,7 @@ _BROWSER_DEVICES: dict[str, tuple[str, str]] = {
 
 _MUTATION_STEPS = frozenset({
     "assert_keyboard_submit",
+    "assert_empty_action_rejected",
     "assert_double_submit",
     "assert_refresh_mid_flow",
 })
@@ -744,6 +745,15 @@ def _emit_step(step: Step) -> list[str]:
         ]
     if action == "assert_idor_isolation":
         return ["  test.skip(true, 'IDOR check requires two authenticated accounts and an owned resource ID.');"]
+    if action == "assert_empty_action_rejected" and target:
+        return [
+            "  const beforeEmptyAction = argusMutations.length;",
+            f"  if (await {target}.isEnabled()) {{",
+            f"    await {target}.click({{ timeout: {timeout} }});",
+            f"    await page.waitForLoadState('networkidle', {{ timeout: {min(timeout, 2000)} }}).catch(() => page.waitForTimeout(250));",
+            "    expect(argusMutations.slice(beforeEmptyAction), 'Expected an empty state not to be saved').toEqual([]);",
+            "  }",
+        ]
     if action == "assert_keyboard_submit":
         return ["  expect(argusMutations.slice(argusRequestBaseline).length).toBeGreaterThan(0);"]
     if action == "assert_sort_stability" and target:
