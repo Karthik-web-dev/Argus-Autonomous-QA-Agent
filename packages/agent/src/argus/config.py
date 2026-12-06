@@ -33,6 +33,9 @@ class Settings:
     replay_enabled: bool = os.getenv("ARGUS_REPLAY_ENABLED", "1").strip().lower() not in {"0", "false", "no", "off"}
     # Ease a real mouse along a curved path to each pointer target, so the live mirror and
     # replays show the cursor travelling. 0 keeps the old timing (for CI and benchmarks).
+    #: Longest wait for a page to settle (no animations, nothing busy, DOM quiet) after
+    #: each agent action. A page that never settles costs at most this per step.
+    settle_timeout_ms: int = int(os.getenv("ARGUS_SETTLE_TIMEOUT_MS", "2000"))
     cursor_glide: bool = os.getenv("ARGUS_CURSOR_GLIDE", "1").strip().lower() not in {"0", "false", "no", "off"}
     replay_max_mb: float = max(0.1, float(os.getenv("ARGUS_REPLAY_MAX_MB", "5")))
     # B-09 flake filter (opt-in): re-run each journey this many times with fresh data

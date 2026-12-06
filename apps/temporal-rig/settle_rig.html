@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Settle rig</title>
+  <style>
+    /* Decorative and endless: must not keep the page "running". */
+    @keyframes pulse { from { opacity: 1; } to { opacity: 0.6; } }
+    .badge { animation: pulse 1s infinite alternate; }
+    .bar { width: 0; height: 6px; background: #4f46e5; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Settle rig <span class="badge">beta</span></h1>
+    <label>Note <input id="note" aria-label="Note"></label>
+    <button id="save" type="button">Save</button>
+    <section id="panel" aria-live="polite">
+      <div class="bar" id="bar"></div>
+      <p id="status" role="status">Idle</p>
+    </section>
+  </main>
+  <script>
+    // Save: busy for 400 ms with a finite animation and live-region updates, then done.
+    document.getElementById('save').addEventListener('click', () => {
+      const panel = document.getElementById('panel');
+      const status = document.getElementById('status');
+      panel.setAttribute('aria-busy', 'true');
+      status.textContent = 'Saving…';
+      document.getElementById('bar').animate([{ width: '0px' }, { width: '200px' }], { duration: 400, fill: 'none' });
+      setTimeout(() => {
+        panel.setAttribute('aria-busy', 'false');
+        status.textContent = 'Saved';
+        window.__finishedAt = performance.now();
+      }, 400);
+    });
+  </script>
+</body>
+</html>
