@@ -34,6 +34,30 @@ from argus_contracts.models import (
 
 from argus.spec.grounding import split_grounded
 
+
+def _attach_other_screencasts(reports: list[BugReport], findings: list[Finding],
+                              evidence: dict[str, Evidence]) -> list[BugReport]:
+    """When other tests hit the same bug, attach one screencast from each of them."""
+    from argus.reporter.deduplicator import deduplicate_findings
+
+    by_member: dict[str, list[Finding]] = {}
+    for group in deduplicate_findings(findings, evidence):
+        for item in group:
+            by_member.setdefault(item.id, group)
+    out = []
+    for report in reports:
+        group = by_member.get(report.evidence.finding_id or "", [])
+        seen = {report.replay_ref.path} if report.replay_ref else set()
+        extra = []
+        for item in group:
+            ref = item.replay_ref
+            if ref is not None and ref.path not in seen:
+                seen.add(ref.path)
+                extra.append(ref)
+        out.append(report.model_copy(update={"also_seen": extra}) if extra else report)
+    return out
+
+
 PHASES = (
     ("parse_spec", "spec_parser"),
     ("explore", "explorer"),
@@ -393,6 +417,8 @@ def build_supervisor_graph(components: Mapping[str, Any], layout: RunArtifactLay
         verifications = [VerificationResult.model_validate(item) for item in state["verifications"]]
         evidence = {key: Evidence.model_validate(item) for key, item in state["gated_evidence_by_finding"].items()}
         reports = components["reporter"].build(findings, gates, verifications, evidence)
+        reports = _attach_other_screencasts(
+            reports, [Finding.model_validate(item) for item in state.get("findings", [])], evidence)
         for item in reports:
             emit(state, "bug_reported", agent="reporter", payload=item.model_dump(mode="json"))
         return {"bugs_found": [item.model_dump(mode="json") for item in reports]}

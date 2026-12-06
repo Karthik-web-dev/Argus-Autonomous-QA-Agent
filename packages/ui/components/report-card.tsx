@@ -118,6 +118,13 @@ export function ReportCard({ report, gate, verification, reproHref, runId }: Rep
   );
 }
 
+/** "replays/playbook-security-sql-injection-element-e079644dce.json.gz" -> "Security sql injection". */
+function replayLabel(path: string): string {
+  const name = (path.split("/").pop() ?? path).replace(/\.json(\.gz)?$/, "")
+    .replace(/^playbook-/, "").replace(/-element-[0-9a-f]+$/, "").replace(/-/g, " ");
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
 function EvidenceTabs({ report, runId }: { report: BugReport; runId?: string }) {
   const evidence = report.evidence;
   const screenshots = evidence.screenshots ?? [];
@@ -125,6 +132,9 @@ function EvidenceTabs({ report, runId }: { report: BugReport; runId?: string }) 
   const consoleEvents = evidence.console ?? [];
   const traceFiles = [evidence.trace_path, evidence.video_path].filter((path): path is string => Boolean(path));
   const replayRef = runId ? report.replay_ref ?? null : null;
+  const replays = replayRef ? [replayRef, ...(report.also_seen ?? [])] : [];
+  const [replayIndex, setReplayIndex] = useState(0);
+  const shownReplay = replays[replayIndex] ?? replayRef;
   const tabs: Array<{ id: TabId; label: string; count: number }> = [
     ...(replayRef ? [{ id: "replay" as const, label: "Watch it happen", count: 1 }] : []),
     { id: "screenshots", label: "Screenshots", count: screenshots.length },
@@ -167,8 +177,20 @@ function EvidenceTabs({ report, runId }: { report: BugReport; runId?: string }) 
         ))}
       </div>
       <div role="tabpanel" id={`${uid}-panel-${active}`} aria-labelledby={`${uid}-tab-${active}`} className="report-tab-panel" tabIndex={0}>
-        {active === "replay" && replayRef && runId && (
-          <ReplayPlayer runId={runId} path={replayRef.path} startAtMs={replayRef.offset_ms} />
+        {active === "replay" && shownReplay && runId && (
+          <>
+            {replays.length > 1 ? (
+              <div className="report-replay-picker" role="group" aria-label="Tests that hit this bug">
+                {replays.map((ref, index) => (
+                  <button key={ref.path} type="button" aria-pressed={index === replayIndex}
+                    onClick={() => setReplayIndex(index)}>
+                    {replayLabel(ref.path)}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <ReplayPlayer key={shownReplay.path} runId={runId} path={shownReplay.path} startAtMs={shownReplay.offset_ms} />
+          </>
         )}
         {active === "screenshots" && (screenshots.length
           ? <ul className="report-files">{screenshots.map((path) => <li key={path}><code>{path}</code></li>)}</ul>

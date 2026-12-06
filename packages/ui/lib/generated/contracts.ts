@@ -198,6 +198,7 @@ export interface BugReport {
   "affected_paths"?: Array<string>;
   "verified_by"?: "red_team" | "none";
   "replay_ref"?: ReplayRef | null;
+  "also_seen"?: Array<ReplayRef>;
 }
 
 export interface ManifestBug {
