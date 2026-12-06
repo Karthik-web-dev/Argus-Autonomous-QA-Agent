@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from itertools import pairwise
 from pathlib import Path
@@ -248,6 +248,15 @@ def build_supervisor_graph(components: Mapping[str, Any], layout: RunArtifactLay
         emit(state, "page_discovered", agent="explorer", payload={
             "url": state["target_url"], "page_count": len(graph.nodes), "element_count": len(elements),
         })
+        explore_report = _state_coverage_report(
+            app_graph=graph,
+            discovered_elements=elements,
+            spec=state.get("spec"),
+            target_url=state["target_url"],
+            events=_read_layout_events(layout),
+            action_events=getattr(explorer, "action_events", ()),
+        )
+        emit(state, "coverage_update", agent="explorer", payload=explore_report.to_event_payload(phase="explore"))
         return {
             "app_graph": graph.model_dump(mode="json"),
             "discovered_elements": [item.model_dump(mode="json") for item in elements],
@@ -317,14 +326,19 @@ def build_supervisor_graph(components: Mapping[str, Any], layout: RunArtifactLay
         position = {case.id: index for index, case in enumerate(cases_in_order)}
         results = sorted((TestResult.model_validate(item) for item in state.get("test_results", [])),
                          key=lambda item: position.get(item.test_id, len(position)))
-        covered = sum(item.verdict != "INCONCLUSIVE" for item in results)
-        emit(state, "coverage_update", agent="tester", payload={
-            "covered": covered,
-            "total": len(cases_in_order),
-            "ratio": covered / len(cases_in_order) if cases_in_order else 0.0,
-            "executed": len(results),
-            "planned": len(cases_in_order),
-        })
+        coverage_report = _state_coverage_report(
+            app_graph=state.get("app_graph"),
+            discovered_elements=state.get("discovered_elements", ()),
+            spec=state.get("spec"),
+            test_cases=cases_in_order,
+            test_results=results,
+            target_url=state["target_url"],
+            events=_read_layout_events(layout),
+        )
+        emit(state, "coverage_update", agent="tester", payload=coverage_report.to_event_payload(
+            phase="test",
+            extra={"executed": len(results), "planned": len(cases_in_order)},
+        ))
         set_context = getattr(components["oracle"], "set_context", None)
         if callable(set_context):
             set_context(list(by_case.values()))
@@ -475,6 +489,42 @@ def _in_plan_order(result: dict[str, Any]) -> list[TestResult]:
                   key=lambda item: position.get(item.test_id, len(position)))
 
 
+def _read_layout_events(layout: RunArtifactLayout) -> list[RunEvent]:
+    if not layout.events_path.is_file():
+        return []
+    events: list[RunEvent] = []
+    for line in layout.events_path.read_text(encoding="utf-8").splitlines():
+        raw = line.strip()
+        if raw:
+            events.append(RunEvent.model_validate_json(raw))
+    return events
+
+
+def _state_coverage_report(
+    *,
+    app_graph: Any = None,
+    discovered_elements: Sequence[Any] = (),
+    spec: Any = None,
+    test_cases: Sequence[Any] = (),
+    test_results: Sequence[Any] = (),
+    target_url: str | None = None,
+    events: Sequence[RunEvent] = (),
+    action_events: Sequence[Mapping[str, Any]] = (),
+):
+    from argus.coverage import compute_coverage
+
+    return compute_coverage(
+        app_graph=app_graph,
+        discovered_elements=discovered_elements,
+        spec=spec,
+        test_cases=test_cases,
+        test_results=test_results,
+        events=events,
+        action_events=action_events,
+        target_url=target_url,
+    )
+
+
 def _default_test_workers() -> int:
     from argus.config import settings
 
@@ -573,24 +623,32 @@ def run_supervisor(
     accepted_ids = set(result.get("accepted_finding_ids", []))
     rejected_ids = set(result.get("rejected_finding_ids", []))
     verified_ids = set(result.get("verified_finding_ids", []))
+    ordered_results = _in_plan_order(result)
+    discovered_elements = [ElementCatalogEntry.model_validate(item) for item in result.get("discovered_elements", [])]
+    planned_cases = [TestCase.model_validate(item) for item in result.get("test_cases", [])]
+    parsed_app_graph = AppGraph.model_validate(result.get("app_graph", {}))
+    final_coverage = _state_coverage_report(
+        app_graph=parsed_app_graph,
+        discovered_elements=discovered_elements,
+        spec=parsed_spec,
+        test_cases=planned_cases,
+        test_results=ordered_results,
+        target_url=target_url,
+        events=_read_layout_events(layout),
+    )
     state = QAState(
         target_url=target_url,
         spec=parsed_spec,
-        app_graph=AppGraph.model_validate(result.get("app_graph", {})),
-        discovered_elements=[ElementCatalogEntry.model_validate(item) for item in result.get("discovered_elements", [])],
-        test_cases=[TestCase.model_validate(item) for item in result.get("test_cases", [])],
-        test_results=_in_plan_order(result),
+        app_graph=parsed_app_graph,
+        discovered_elements=discovered_elements,
+        test_cases=planned_cases,
+        test_results=ordered_results,
         findings=findings,
         accepted_findings=[item for item in findings if item.id in accepted_ids],
         verified_findings=[item for item in findings if item.id in verified_ids],
         rejected_findings=[item for item in findings if item.id in rejected_ids],
         bugs_found=[BugReport.model_validate(item) for item in result.get("bugs_found", [])],
-        coverage={
-            "journeys": sum(
-                item.verdict != "INCONCLUSIVE"
-                for item in (TestResult.model_validate(row) for row in result.get("test_results", []))
-            ) / max(1, len(result.get("test_cases", [])))
-        },
+        coverage=final_coverage.as_state_dict(),
         metrics={
             "journeys": len(result.get("test_results", [])),
             "passed": sum(

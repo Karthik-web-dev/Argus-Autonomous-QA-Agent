@@ -363,3 +363,44 @@ def hover_probe(
     output.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"[green]Hover probe complete[/green]: {result.targets_probed} target(s), {len(result.findings)} finding(s)")
     print(f"Report: {output}")
+
+
+@app.command()
+def coverage(
+    run_dir: Path = typer.Argument(..., help="Run directory (e.g. artifacts/runs/<run_id>)"),  # noqa: B008
+    benchmark: str | None = typer.Option(
+        None, "--benchmark", help="Named benchmark denominators from docs/benchmark.md (e.g. conduit, sample-realworld)"
+    ),
+    output: Path | None = typer.Option(  # noqa: B008
+        None, "--output", help="Optional JSON output path for computed CoverageReport"
+    ),
+    emit: bool = typer.Option(
+        False, "--emit", help="Append a validated coverage_update event to run_dir/events.ndjson"
+    ),
+) -> None:
+    """Compute route, form, spec-journey, and element-interaction coverage for a run."""
+    from argus.coverage import (
+        compute_coverage_for_run,
+        emit_coverage_update,
+        load_benchmark_denominators,
+    )
+
+    if not run_dir.is_dir():
+        raise typer.BadParameter(f"Run directory does not exist: {run_dir}", param_hint="run_dir")
+    try:
+        denominators = load_benchmark_denominators(benchmark) if benchmark else None
+    except KeyError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--benchmark") from exc
+
+    report = compute_coverage_for_run(run_dir, denominators=denominators)
+    if emit:
+        layout = RunArtifactLayout(run_dir.parent, run_dir.name)
+        emit_coverage_update(report, run_id=run_dir.name, layout=layout, agent="supervisor", phase="summary")
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    for metric in report.metrics():
+        print(
+            f"[bold]{metric.name}[/bold]: {metric.covered}/{metric.total} "
+            f"({metric.ratio:.1%}, {metric.denominator_source})"
+        )
