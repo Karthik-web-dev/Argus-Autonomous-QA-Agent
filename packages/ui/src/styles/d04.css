@@ -5,6 +5,7 @@
 .d04-scoreboard .d04-score-primary{border-color:#68704e66;background:linear-gradient(115deg,#222719,#141a15)}
 .d04-scoreboard .d04-score-primary strong{color:#e7e1a8;font-size:27px}
 .d04-panels{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(260px,.8fr);gap:12px;margin:14px 0}
+.replay-panels{display:grid;gap:16px;margin-top:16px}
 .d04-panel{min-width:0;border:1px solid #ffffff14;border-radius:7px;background:#111613;overflow:hidden}
 .d04-panel-heading{min-height:64px;padding:11px 15px;border-bottom:1px solid #ffffff12;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .d04-panel-heading h2{margin:5px 0 0;color:#edf0e9;font-size:14px;font-weight:550}
