@@ -84,9 +84,30 @@ def _image_tag(path: Path | None) -> str:
     return f'<img src="data:image/png;base64,{data}" alt="Screenshot at the failing step">'
 
 
+def _where_to_look(report: BugReport, target_url: str) -> str:
+    """Point a developer at the failing place, using only what was observed."""
+    esc = html.escape
+    evidence = report.evidence
+    hints = [f"<code>{esc(event.method)} {esc(urlparse(event.url).path or event.url)}</code> returned HTTP {event.status}"
+             for event in evidence.network if event.status is not None and event.status >= 400][:2]
+    if not hints:
+        hints = [f"browser error <code>{esc(event.message[:160])}</code>"
+                 for event in evidence.console if event.level == "error"
+                 and not event.message.startswith("Failed to load resource")][:1]
+    if not hints and evidence.failed_step_index is not None and evidence.failed_step_index < len(evidence.steps):
+        step = evidence.steps[evidence.failed_step_index]
+        hints = [f"the step “{esc(describe_step(step, target_url))}”"]
+    if not hints and report.affected_paths:
+        hints = [f"<code>{esc(path)}</code>" for path in report.affected_paths[:2]]
+    if not hints:
+        return "The steps above; no failing request or browser error was recorded."
+    lead = "; ".join(hints)
+    if report.evidence.actual and "success message" in (report.actual or ""):
+        lead += ", while the page showed a success message"
+    return lead[0].upper() + lead[1:] + "."
+
+
 _SEVERITY_NAMES = {level: name for level, name, _ in _SEVERITY_LEGEND}
-_ACTIONS = {"P0": "Fix immediately", "P1": "Fix before the next release",
-            "P2": "Schedule a fix soon", "P3": "Fix when convenient"}
 
 
 def _merge(reports: list[BugReport]) -> tuple[list[BugReport], dict[str, int]]:
@@ -179,8 +200,8 @@ def build_report_html(reports: list[BugReport], *, target_url: str, run_id: str)
     <tr><td><b>Evidence Gate</b><br><span>Independent re-run</span></td><td>{esc(gate)}</td></tr>
     <tr><td><b>Red Team</b><br><span>Judgment review</span></td><td>{esc(review)}</td></tr>
     <tr><td><b>Repro test</b><br><span>Playwright</span></td><td>{repro}</td></tr>
+    <tr><td><b>Where to look</b><br><span>From the evidence</span></td><td>{_where_to_look(report, target_url)}</td></tr>
   </table>
-  <p class="aside"><b>Recommended action.</b> {_ACTIONS[_severity(report)]}.</p>
 </section>""")
 
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">

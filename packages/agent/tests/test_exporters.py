@@ -127,3 +127,37 @@ def test_html_summary_follows_the_document_layout(tmp_path):
     for text in ("Bugs in this report", "Bugs at a glance", "BUG-01", "BUG-02", "How it was verified",
                  "Severity levels", "Steps to reproduce"):
         assert text in page
+
+
+def test_bundle_zips_reports_and_the_playwright_project(tmp_path):
+    import io
+    import zipfile
+
+    from argus.reporter.bundle import build_bundle
+
+    run_dir = tmp_path / "run"
+    _run(run_dir / "reports", [_report()])
+    (run_dir / "reports" / "bug_report.pdf").write_bytes(b"%PDF-1.4")
+    (run_dir / "package.json").write_text("{}", "utf-8")
+    (run_dir / "playwright.config.ts").write_text("export default {}", "utf-8")
+    for rel in ("tests/repro/checkout.spec.ts", "tests/generated/browse.spec.ts",
+                ".github/workflows/argus-tests.yml", "tests/node_modules/x/index.js"):
+        (run_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+        (run_dir / rel).write_text("x", "utf-8")
+    (run_dir / "artifacts").mkdir()
+    (run_dir / "artifacts" / "trace.zip").write_bytes(b"big")
+
+    names = set(zipfile.ZipFile(io.BytesIO(build_bundle(run_dir, run_id="r1", target_url=TARGET))).namelist())
+    assert {"README.md", "bug_report.pdf", "bug_report.html", "bug_reports.md", "bug_reports.json",
+            "junit.xml", "tests/package.json", "tests/playwright.config.ts",
+            "tests/tests/repro/checkout.spec.ts", "tests/tests/generated/browse.spec.ts",
+            "tests/.github/workflows/argus-tests.yml"} <= names
+    assert any(name.startswith("github_issues/01-") for name in names)
+    assert not any("node_modules" in name or name.startswith("artifacts") for name in names)
+
+
+def test_pdf_points_at_the_failing_request_instead_of_generic_advice(tmp_path):
+    _run(tmp_path, [_report()])
+    page = (tmp_path / "bug_report.html").read_text("utf-8")
+    assert "Where to look" in page and "Recommended action" not in page
+    assert "<code>POST /api/orders</code> returned HTTP 500" in page

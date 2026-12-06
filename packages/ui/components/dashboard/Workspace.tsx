@@ -314,24 +314,26 @@ export function Workspace() {
     else setTopSplit((value) => Math.max(42, Math.min(82, value + delta)));
   }
 
-  const [downloading, setDownloading] = useState(false);
+  const [downloading, setDownloading] = useState<"pdf" | "zip" | null>(null);
 
-  async function downloadReport() {
+  async function downloadFile(kind: "pdf" | "zip") {
     if (!activeRunId) { void copyReport(); return; }
-    setDownloading(true);
+    setDownloading(kind);
+    const path = kind === "pdf" ? "report.pdf" : "bundle.zip";
+    const name = kind === "pdf" ? `argus-bug-report-${activeRunId.slice(0, 8)}.pdf` : `argus-run-${activeRunId.slice(0, 8)}.zip`;
     try {
-      const response = await fetch(`${argusApiUrl}/runs/${encodeURIComponent(activeRunId)}/report.pdf`, { headers: apiHeaders() });
-      if (!response.ok) throw new Error(response.status === 409 ? "The bug report is not ready yet." : `Could not download the report (${response.status}).`);
+      const response = await fetch(`${argusApiUrl}/runs/${encodeURIComponent(activeRunId)}/${path}`, { headers: apiHeaders() });
+      if (!response.ok) throw new Error(response.status === 409 ? "The bug report is not ready yet." : `Could not download the ${kind === "pdf" ? "report" : "run files"} (${response.status}).`);
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");
       link.href = url;
-      link.download = `argus-bug-report-${activeRunId.slice(0, 8)}.pdf`;
+      link.download = name;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
-      setApiError(error instanceof Error ? error.message : "Unable to download the report.");
+      setApiError(error instanceof Error ? error.message : "Unable to download.");
     } finally {
-      setDownloading(false);
+      setDownloading(null);
     }
   }
 
@@ -352,7 +354,7 @@ export function Workspace() {
     </div><div className="topbar-actions">
       {isLive && activeRunId && stream.status !== "completed" && stream.status !== "failed" && <button className="button button-stop button-small" onClick={() => void stopRun()} disabled={stopping} title="Stop the run at its next checkpoint">{stopping ? "Stopping…" : "■ Stop run"}</button>}
       {isLive && <button className="button button-outline button-small" onClick={() => { setFullScreen(false); setScreen("results"); }}>View report</button>}
-      {isResults && <><button className="button button-outline button-small" onClick={() => setScreen("entry")}>↻ Re-run</button><button className="button button-cream button-small" onClick={() => void downloadReport()} disabled={downloading}>{activeRunId ? (downloading ? "Preparing PDF…" : "↓ Bug report (PDF)") : `↓ ${copied ? "Copied" : "Export"}`}</button></>}
+      {isResults && <><button className="button button-outline button-small" onClick={() => setScreen("entry")}>↻ Re-run</button><button className="button button-cream button-small" onClick={() => void downloadFile("pdf")} disabled={downloading !== null}>{activeRunId ? (downloading === "pdf" ? "Preparing PDF…" : "↓ Bug report (PDF)") : `↓ ${copied ? "Copied" : "Export"}`}</button>{activeRunId ? <button className="button button-outline button-small" onClick={() => void downloadFile("zip")} disabled={downloading !== null} title="Reports in every format plus runnable Playwright tests">{downloading === "zip" ? "Preparing zip…" : "↓ Everything (.zip)"}</button> : null}</>}
       <a className="topbar-home" href="/">Landing page <span>↗</span></a>
     </div></header>
 
