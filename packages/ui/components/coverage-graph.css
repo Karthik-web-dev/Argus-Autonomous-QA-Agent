@@ -549,4 +549,8 @@
 }
 
 /* The coverage graph inside the dashboard's run output, above the percentages. */
-.run-coverage-graph { min-height: 240px; max-height: 420px; overflow: auto; margin-bottom: 10px; }
+.run-coverage-graph { min-height: 420px; margin-bottom: 10px; }
+/* The report screen stacks its panels; its fixed split rows collapsed the coverage strip
+   to zero height, so let rows size to their content there. */
+.workspace-layout.results-layout { grid-template-rows: none !important; grid-auto-rows: auto; height: auto; }
+.coverage-panel:has(.run-coverage-graph) { height: auto; }
