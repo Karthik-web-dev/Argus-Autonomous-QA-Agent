@@ -12,8 +12,10 @@ from .correlation import CorrelationOracle
 from .http import HttpOracle
 from .invariant import InvariantOracle
 from .spec import SpecOracle
+from .temporal import TemporalOracle
 
-_DEFAULT_ORACLES = (SpecOracle(), HttpOracle(), ConsoleOracle(), CorrelationOracle(), InvariantOracle())
+_DEFAULT_ORACLES = (SpecOracle(), HttpOracle(), ConsoleOracle(), CorrelationOracle(), InvariantOracle(),
+                    TemporalOracle())
 
 
 def evaluate(execution: Execution, *, oracles: Sequence[object] = _DEFAULT_ORACLES) -> list[Finding]:
@@ -32,5 +34,6 @@ def evaluate(execution: Execution, *, oracles: Sequence[object] = _DEFAULT_ORACL
 
 
 __all__ = [
-    "ConsoleOracle", "CorrelationOracle", "Execution", "HttpOracle", "InvariantOracle", "SpecOracle", "evaluate",
+    "ConsoleOracle", "CorrelationOracle", "Execution", "HttpOracle", "InvariantOracle", "SpecOracle", "TemporalOracle",
+    "evaluate",
 ]

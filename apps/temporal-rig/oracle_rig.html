@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Temporal oracle rig</title>
+  <style>
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid #999;
+               border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+    [role="dialog"] { border: 1px solid #888; padding: 12px; margin: 8px 0; }
+    [role="menu"] { list-style: none; padding: 4px; border: 1px solid #888; }
+  </style>
+</head>
+<body>
+  <!--
+    Each widget has a planted bug (TR-01..TR-06) and a correct version. "?clean" turns all
+    bugs off; "?bugs=TR-01,TR-04" turns on only those. With no query, every bug is on.
+  -->
+  <main>
+    <h1>Temporal oracle rig</h1>
+
+    <section id="report" aria-label="Report">
+      <button id="load" type="button">Load report</button>
+      <span id="report-out"></span>
+    </section>
+
+    <section aria-label="Draft">
+      <button id="save" type="button">Save draft</button>
+      <div id="save-status" role="status"></div>
+      <p id="save-note"></p>
+    </section>
+
+    <section aria-label="Details">
+      <button id="details-btn" type="button" aria-expanded="false" aria-controls="details">Show details</button>
+      <div id="details" hidden><p>Shipping takes three to five working days.</p></div>
+    </section>
+
+    <section aria-label="Settings">
+      <button id="settings-btn" type="button">Open settings</button>
+      <div id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+        <h2 id="settings-title">Settings</h2>
+        <label>Display name <input id="display-name"></label>
+        <button id="settings-close" type="button">Close</button>
+      </div>
+    </section>
+
+    <section aria-label="Actions">
+      <button id="actions-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="actions">Actions</button>
+      <ul id="actions" role="menu" hidden>
+        <li role="menuitem" tabindex="-1">Rename</li>
+        <li role="menuitem" tabindex="-1">Archive</li>
+      </ul>
+    </section>
+
+    <section aria-label="FAQ" id="faq">
+      <button id="faq-btn" type="button" aria-expanded="false" aria-controls="faq-answer">How do refunds work?</button>
+      <div id="faq-answer" hidden><p>Refunds reach your card within a week.</p></div>
+    </section>
+  </main>
+  <script>
+    const query = new URLSearchParams(location.search);
+    const listed = (query.get('bugs') || '').split(',').filter(Boolean);
+    const bug = (id) => !query.has('clean') && (listed.length === 0 || listed.includes(id));
+
+    // TR-01: the report's spinner never stops (clean: done after 300 ms).
+    document.getElementById('load').addEventListener('click', () => {
+      const region = document.getElementById('report');
+      const out = document.getElementById('report-out');
+      region.setAttribute('aria-busy', 'true');
+      out.innerHTML = '<span class="spinner" aria-label="Loading"></span>';
+      if (!bug('TR-01')) setTimeout(() => { region.setAttribute('aria-busy', 'false'); out.textContent = 'Report ready'; }, 300);
+    });
+
+    // TR-02: "Draft saved" appears outside any live region (clean: in the status region).
+    document.getElementById('save').addEventListener('click', () => {
+      setTimeout(() => {
+        document.getElementById(bug('TR-02') ? 'save-note' : 'save-status').textContent = 'Draft saved';
+      }, 100);
+    });
+
+    // TR-03: the details panel opens but aria-expanded stays "false".
+    document.getElementById('details-btn').addEventListener('click', (event) => {
+      const panel = document.getElementById('details');
+      panel.hidden = !panel.hidden;
+      if (!bug('TR-03')) event.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
+    });
+
+    // TR-04: the settings dialog opens but focus stays on the button.
+    document.getElementById('settings-btn').addEventListener('click', () => {
+      document.getElementById('settings').hidden = false;
+      if (!bug('TR-04')) document.getElementById('display-name').focus();
+    });
+    document.getElementById('settings-close').addEventListener('click', () => {
+      document.getElementById('settings').hidden = true;
+      document.getElementById('settings-btn').focus();
+    });
+
+    // TR-05: the actions menu opens but focus stays on the menu button.
+    document.getElementById('actions-btn').addEventListener('click', (event) => {
+      const menu = document.getElementById('actions');
+      menu.hidden = !menu.hidden;
+      event.currentTarget.setAttribute('aria-expanded', String(!menu.hidden));
+      if (!menu.hidden && !bug('TR-05')) menu.querySelector('[role="menuitem"]').focus();
+    });
+
+    // TR-06: toggling the FAQ re-renders its button, so focus is lost to the page.
+    const wireFaq = (button) => button.addEventListener('click', () => {
+      const answer = document.getElementById('faq-answer');
+      answer.hidden = !answer.hidden;
+      if (bug('TR-06')) {
+        const fresh = button.cloneNode(true);
+        fresh.setAttribute('aria-expanded', String(!answer.hidden));
+        button.replaceWith(fresh);
+        wireFaq(fresh);
+      } else {
+        button.setAttribute('aria-expanded', String(!answer.hidden));
+      }
+    });
+    wireFaq(document.getElementById('faq-btn'));
+  </script>
+</body>
+</html>
