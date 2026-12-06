@@ -283,6 +283,10 @@ def build_supervisor_graph(components: Mapping[str, Any], layout: RunArtifactLay
         cases = [TestCase.model_validate(item) for item in state["generated_test_cases"]]
         elements = [ElementCatalogEntry.model_validate(item) for item in state["discovered_elements"]]
         bound = components["binder"].bind(cases, elements)
+        # Open the dialog or menu a control lives in before the step that uses it.
+        from argus.agents.reveal import add_reveal_steps
+
+        bound = add_reveal_steps(bound, elements, str(state.get("target_url") or "") or None)
         updates = {"test_cases": [item.model_dump(mode="json") for item in bound]}
         binding_results = getattr(components["binder"], "last_results", None)
         if binding_results is not None:
