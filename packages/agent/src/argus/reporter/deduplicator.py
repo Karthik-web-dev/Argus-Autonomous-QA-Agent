@@ -87,7 +87,8 @@ def deduplicate_findings(
         surface = _surface_from_paths(finding.affected_paths)
         groups.setdefault((finding.symptom_signature.casefold().strip(), surface), []).append(finding)
     if not evidence:
-        return list(groups.values())
+        return [sorted(group, key=lambda item: _ORACLE_RANK.get(item.oracle_id, 5))
+                for group in _fold_console_symptoms(list(groups.values()))]
 
     merged: list[list[Finding]] = []
     by_cause: dict[tuple[str, int], int] = {}
@@ -105,6 +106,7 @@ def deduplicate_findings(
             merged[target].extend(group)
         for cause in causes:
             by_cause.setdefault(cause, target)
+    merged = _fold_console_symptoms(merged)
     # Most descriptive first; Python's sort is stable, so ties keep discovery order.
     return [sorted(group, key=lambda item: _ORACLE_RANK.get(item.oracle_id, 5)) for group in merged]
 
@@ -114,6 +116,36 @@ def deduplicate_findings(
 _ORACLE_RANK = {"correlation": 0, "http-status": 1, "spec-assertion": 2, "invariant": 3, "console-error": 4}
 _URL = re.compile(r"(?:https?://)?(?:localhost|127\.0\.0\.1|[\w.-]+\.\w{2,})(?::\d+)?(/[^\s'\"),;]*)")
 _STATUS = re.compile(r"(?:status of|HTTP)\s*(\d{3})")
+
+
+_CASE_DIR = re.compile(r"[\\/]artifacts[\\/]+([^\\/]+)[\\/]+[^\\/]+$")
+
+
+def _case_of(finding: Finding) -> str | None:
+    match = _CASE_DIR.search(str(finding.evidence_ref or ""))
+    return match.group(1) if match else None
+
+
+def _fold_console_symptoms(groups: list[list[Finding]]) -> list[list[Finding]]:
+    """A console-only group ("Failed to load resource: 400") raised by the same test as a
+    stronger finding is a side effect of that finding, not a bug of its own: fold it in."""
+    lead_by_case: dict[str, int] = {}
+    for index, group in enumerate(groups):
+        if any(item.oracle_id != "console-error" for item in group):
+            for item in group:
+                case = _case_of(item)
+                if case:
+                    lead_by_case.setdefault(case, index)
+    folded: dict[int, list[Finding]] = {index: list(group) for index, group in enumerate(groups)}
+    for index, group in enumerate(groups):
+        if all(item.oracle_id == "console-error" and item.actual.startswith("Failed to load resource")
+               for item in group):
+            cases = {_case_of(item) for item in group}
+            # Only when one test raised it; a resource failing across many tests is its own bug.
+            target = lead_by_case.get(next(iter(cases))) if len(cases) == 1 and None not in cases else None
+            if target is not None and target != index:
+                folded[target].extend(folded.pop(index))
+    return [group for _, group in sorted(folded.items())]
 
 
 def root_causes(finding: Finding, evidence: Evidence) -> set[tuple[str, int]]:

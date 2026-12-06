@@ -108,6 +108,7 @@ async def build_report(
     if evidence.finding_id not in (None, finding.id):
         raise ValueError("evidence belongs to a different finding")
 
+    finding = _align_with_evidence(finding, evidence)
     from argus.reporter.plain_language import infer_severity
 
     severity = manual_severity or infer_severity(finding.oracle_id, finding.actual or evidence.actual) or severity_for(
@@ -167,6 +168,24 @@ async def build_report(
         markdown=format_markdown(report, summary=summary),
         confidence=confidence,
     )
+
+
+def _align_with_evidence(finding: Finding, evidence: Evidence) -> Finding:
+    """Make steps and replay come from the same test run as the evidence.
+
+    Two tests can hit the same symptom and so share a finding id; the kept evidence may
+    then belong to a different test than the finding object. The report must show one
+    run's steps, screenshots and screencast, never a mix."""
+    from argus.oracles.common import replay_ref_for
+
+    replay = evidence.replay
+    if replay is None or replay.fallback or (
+            finding.replay_ref is not None and finding.replay_ref.path == replay.path):
+        return finding
+    update: dict[str, Any] = {"replay_ref": replay_ref_for(replay, None)}
+    if evidence.steps:
+        update["steps"] = list(evidence.steps)
+    return finding.model_copy(update=update)
 
 
 def validate_receipts(

@@ -337,6 +337,22 @@ async def _glide_mouse(page: Page, x: float, y: float, *, watched: bool) -> None
     _MOUSE_POSITIONS[page] = (x, y)
 
 
+async def _point_at_link(page: Page, url: str) -> None:
+    with suppress(PlaywrightError, asyncio.TimeoutError):
+        handles = await page.locator("a[href]").evaluate_all(
+            "(links, url) => links.map((link, i) => [i, link.href === url]).filter(p => p[1]).map(p => p[0])",
+            url)
+        if not handles:
+            return
+        target = page.locator("a[href]").nth(handles[0])
+        await target.scroll_into_view_if_needed(timeout=1500)
+        box = await target.bounding_box(timeout=1500)
+        if box:
+            await _glide_mouse(page, box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, watched=True)
+            await page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            await asyncio.sleep(0.6)
+
+
 def _step_element(page: Page, step: Step):
     if step.action in {"click", "double_click", "assert_double_submit", "assert_mobile_layout", "assert_back_mid_flow", "assert_refresh_mid_flow", "fill", "type_text", "hover", "press", "assert_invalid", "assert_password_masked", "assert_value_length", "assert_numeric_value", "assert_input_value", "assert_sort_stability", "assert_numeric_boundary"} and step.locator:
         return _semantic_locator(page, step.locator)
@@ -421,6 +437,11 @@ async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = 
                     f"{url}: request failed ({type(error).__name__})"
                     for url, status, error in results
                     if error is not None or (status is not None and status >= 400)]
+        broken = [url for url, status, error in results
+                  if error is not None or (status is not None and status >= 400)]
+        if broken and page in _MOUSE_POSITIONS:
+            # Point at the broken link on screen, so the replay shows which one failed.
+            await _point_at_link(page, broken[0])
         if failures:
             raise AssertionError(f"Internal links failed ({len(failures)}): {'; '.join(failures[:5])}")
     elif step.action == "assert_no_console_errors":

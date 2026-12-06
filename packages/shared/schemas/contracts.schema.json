@@ -1341,6 +1341,13 @@
             }
           ],
           "default": null
+        },
+        "also_seen": {
+          "items": {
+            "$ref": "#/$defs/ReplayRef"
+          },
+          "title": "Also Seen",
+          "type": "array"
         }
       },
       "required": [

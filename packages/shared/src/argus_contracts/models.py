@@ -236,6 +236,8 @@ class BugReport(ContractModel):
     affected_paths: list[str] = Field(default_factory=list)
     verified_by: Literal["red_team", "none"] = "none"
     replay_ref: ReplayRef | None = None
+    # Other tests that hit the same bug, one screencast each (empty when only one did).
+    also_seen: list[ReplayRef] = Field(default_factory=list)
 
 
 class ManifestBug(ContractModel):

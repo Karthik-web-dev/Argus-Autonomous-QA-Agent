@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from argus.reporter.deduplicator import deduplicate, deduplicate_findings
-from argus.reporter.severity import apply_severity, confidence_score, severity_for
 from argus_contracts.models import (
     BugReport,
     Evidence,
@@ -9,6 +7,9 @@ from argus_contracts.models import (
     GateResult,
     VerificationResult,
 )
+
+from argus.reporter.deduplicator import deduplicate, deduplicate_findings
+from argus.reporter.severity import apply_severity, confidence_score, severity_for
 
 
 def _finding(finding_id: str, signature: str, paths: list[str], confidence: float = 0.8) -> Finding:
@@ -126,3 +127,18 @@ def test_findings_about_the_same_failing_request_merge_into_one_bug():
 def test_without_evidence_grouping_is_by_exact_symptom_only():
     findings, _ = _root_cause_case()
     assert len(deduplicate_findings(findings)) == 6
+
+
+def test_resource_error_raised_by_a_failing_test_folds_into_that_test_finding():
+    def made(fid, oracle, actual, case):
+        return Finding(id=fid, oracle_id=oracle, symptom_signature=fid, confidence=0.95,
+                       evidence_ref=f"C:/runs/r1/artifacts/{case}/trace.zip", actual=actual)
+
+    findings = [
+        made("a", "spec-assertion", "Expected Full name to be invalid", "empty-name"),
+        made("b", "console-error", "Failed to load resource: the server responded with a status of 400", "empty-name"),
+        made("c", "console-error", "Failed to load resource: the server responded with a status of 404", "other"),
+        made("d", "console-error", "Cannot read properties of undefined", "empty-name"),
+    ]
+    groups = [[item.id for item in group] for group in deduplicate_findings(findings)]
+    assert groups == [["a", "b"], ["c"], ["d"]]
