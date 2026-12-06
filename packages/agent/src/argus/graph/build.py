@@ -32,6 +32,8 @@ from argus_contracts.models import (
     VerificationResult,
 )
 
+from argus.spec.grounding import split_grounded
+
 PHASES = (
     ("parse_spec", "spec_parser"),
     ("explore", "explorer"),
@@ -229,7 +231,15 @@ def build_supervisor_graph(components: Mapping[str, Any], layout: RunArtifactLay
         set_elements = getattr(generator, "set_elements", None)
         if callable(set_elements):
             set_elements([ElementCatalogEntry.model_validate(item) for item in state["discovered_elements"]])
-        cases = list(spec.journeys) + list(generator.generate(spec))
+        journeys = list(spec.journeys)
+        if not state.get("explicit_journeys"):
+            # Journeys the user wrote are kept as-is; model-planned ones must match the app.
+            journeys, dropped = split_grounded(journeys, state.get("app_graph") or {},
+                                               str(state["target_url"]), state.get("spec_description") or "")
+            for case, reason in dropped:
+                emit(state, "action", agent="supervisor",
+                     payload={"kind": "journey_skipped", "test_id": case.id, "journey": case.journey, "reason": reason})
+        cases = journeys + list(generator.generate(spec))
         return {"generated_test_cases": [item.model_dump(mode="json") for item in cases]}
 
     def bind(state: SupervisorState) -> dict[str, Any]:
