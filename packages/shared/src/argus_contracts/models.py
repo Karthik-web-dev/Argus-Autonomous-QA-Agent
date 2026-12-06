@@ -21,7 +21,7 @@ class Step(ContractModel):
         "assert_named_control", "assert_pagination_boundaries", "assert_protected_route",
         "assert_idor_isolation", "assert_sort_stability", "assert_numeric_boundary",
         "assert_double_submit", "assert_mobile_layout", "assert_back_mid_flow",
-        "assert_refresh_mid_flow", "assert_keyboard_submit",
+        "assert_refresh_mid_flow", "assert_keyboard_submit", "assert_empty_action_rejected",
     ]
     locator: str = ""
     value: str | None = None

@@ -59,6 +59,9 @@ BATCH_SIZE = 4
 DETERMINISTIC_ORACLES = frozenset({"http-status", "console-error", "correlation", "invariant"})
 #: Test cases from the fixed security/UX playbook assert a concrete rule, not a model's guess.
 PLAYBOOK_CASE_PREFIX = "playbook-"
+# Built-in checks whose verdict depends on the app's own rules (is an empty basket allowed
+# to be saved?). Their findings are reviewed against the app description like journeys.
+JUDGMENT_PLAYBOOK_CHECKS = ("form-empty-action",)
 
 Verdict = Literal["CONFIRMED", "REFUTED", "INCONCLUSIVE", "SKIPPED"]
 
@@ -88,6 +91,9 @@ def needs_judgment(finding: Finding, case_id: str | None = None) -> bool:
         # A confident 404/500/console error is the bug itself; a low-confidence one may be
         # incidental traffic (an analytics beacon), which is what the model is good at spotting.
         return finding.confidence < LOW_CONFIDENCE
+    if case_id is not None and any(case_id.startswith(f"{PLAYBOOK_CASE_PREFIX}{check}-")
+                                   for check in JUDGMENT_PLAYBOOK_CHECKS):
+        return True
     return not (case_id is not None and case_id.startswith(PLAYBOOK_CASE_PREFIX))
 
 

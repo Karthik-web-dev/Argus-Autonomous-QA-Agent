@@ -31,6 +31,7 @@ locators from that catalog and validate as shared `TestCase` contracts.
 | `form-xss-payload` | XSS-shaped input | Text input exists; markup is treated as data. |
 | `form-sql-payload` | SQL-shaped input | Text input exists; SQL-shaped text is treated as ordinary input. |
 | `form-double-submit` | Double submission | A submit control exists; it receives one rapid double-click to check for duplicate mutations. |
+| `form-empty-action` | Action on an empty state | A save or submit control exists and the page shows an empty basket or list; the action should be disabled or refused. Whether it must be is the app's own rule, so findings go to the Red Team. |
 | `form-back-mid-flow` | Back during a form flow | A text input is filled before browser back navigation. |
 | `form-refresh-mid-flow` | Refresh during a form flow | A text input is filled, the associated submit control is clicked when available, then the page is reloaded. |
 | `form-keyboard-submit` | Keyboard-only form submission | A text input is filled, Tab is pressed through catalogued controls, then Enter is pressed. |

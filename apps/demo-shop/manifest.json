@@ -34,6 +34,10 @@
     {"id": "SH-08", "class": "functional", "severity": "P2", "title": "Checkout accepts an empty Full name",
      "trigger": "Leave Full name empty and click Submit order",
      "expected": "Full name is flagged as required/invalid", "actual": "Field is marked aria-required but never validated",
-     "detected_by": "playbook form-empty-required (assert_invalid)"}
+     "detected_by": "playbook form-empty-required (assert_invalid)"},
+    {"id": "SH-09", "class": "judgment", "severity": "P3", "title": "An empty basket can be saved",
+     "trigger": "With nothing in the basket, click Save basket for later",
+     "expected": "The button is disabled or the save is refused", "actual": "POST /api/saved-baskets returns 201 and 'Saved baskets: 1' is shown",
+     "detected_by": "playbook form-empty-action (assert_empty_action_rejected), confirmed or dismissed by the Red Team against the description"}
   ]
 }
