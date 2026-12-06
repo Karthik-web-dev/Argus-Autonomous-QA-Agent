@@ -1022,6 +1022,46 @@ async def run_hover_probe(
         return await _run_with_factory(owned_factory)
 
 
+async def probe_pages_hover(
+    urls: list[str],
+    *,
+    target_url: str,
+    layout: RunArtifactLayout | None = None,
+    run_id: str = "hover-probe",
+    max_targets: int = 12,
+    max_tabs: int = 30,
+    settle_ms: int = 120,
+) -> list[HoverProbeResult]:
+    """Probe several already-explored pages in one guarded browser context.
+
+    A page that fails to load or probe is skipped; the rest still run."""
+    guard = get_run_guard(layout.run_dir.name if layout is not None else run_id, target_url=target_url)
+    if not guard.is_domain_allowed(target_url):
+        from argus.safety.guard import ActionGuard
+
+        guard = ActionGuard.for_target(target_url)
+    artifact_dir = layout.artifacts_dir if layout is not None else Path("artifacts") / "hover_probe"
+    evidence_ref = str(layout.artifacts_dir) if layout is not None else "hover-probe"
+    results: list[HoverProbeResult] = []
+    async with BrowserSessionFactory(artifact_dir=artifact_dir) as factory:
+        session, _ = await factory.new_context(settings.browser, artifact_id=f"{run_id}-hover")
+        try:
+            await install_navigation_guard(session.context, guard)
+            for url in urls:
+                if not guard.is_domain_allowed(url):
+                    continue
+                try:
+                    await session.page.goto(url, wait_until="domcontentloaded", timeout=15000)
+                    results.append(await probe_page_hover(
+                        session.page, url=url, max_targets=max_targets, max_tabs=max_tabs,
+                        settle_ms=settle_ms, evidence_ref=evidence_ref))
+                except (TimeoutError, PlaywrightError):
+                    continue
+        finally:
+            await session.close()
+    return results
+
+
 def run_hover_probe_sync(target_url: str, **kwargs: Any) -> HoverProbeResult:
     """Synchronous wrapper around :func:`run_hover_probe`."""
     return asyncio.run(run_hover_probe(target_url, **kwargs))
@@ -1038,6 +1078,7 @@ __all__ = [
     "RevealedElement",
     "hover_symptom_matcher",
     "probe_page_hover",
+    "probe_pages_hover",
     "run_hover_probe",
     "run_hover_probe_sync",
 ]

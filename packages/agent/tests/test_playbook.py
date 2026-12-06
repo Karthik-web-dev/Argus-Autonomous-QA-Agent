@@ -34,3 +34,18 @@ def test_every_check_is_a_documented_plugin_with_a_unique_id():
     assert len(checks) >= 40
     assert len(ids) == len(set(ids))
     assert all(f"`{check_id}`" in documentation for check_id in ids)
+
+
+def test_check_targets_take_one_field_per_form_before_a_second():
+    """With a per-check cap of two, a separate search box must not lose both slots to one big form."""
+    from argus_contracts.models import ElementCatalogEntry
+
+    from argus.spec.checks.security_reflected_xss import CHECK
+
+    def field(name: str, role: str, form: str) -> ElementCatalogEntry:
+        return ElementCatalogEntry(id=name, role=role, name=name, visible=True, enabled=True, in_viewport=True,
+                                   form_group=form, semantic_locator=f'role={role}[name="{name}"]')
+
+    elements = [field("Subject", "textbox", "New ticket"), field("Description", "textbox", "New ticket"),
+                field("Your email", "textbox", "New ticket"), field("Search tickets", "searchbox", "Search")]
+    assert [item.name for item in CHECK.targets(elements)][:2] == ["Description", "Search tickets"]

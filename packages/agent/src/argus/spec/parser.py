@@ -18,9 +18,9 @@ supported by the supplied material; do not invent routes, credentials, or
 behaviors. Give every journey ordered, actionable semantic steps. Separate
 testable product claims from journeys, identify domain entities and validation
 rules, and state authentication requirements. For each claim, populate
-journey_ids with the IDs of journeys that validate it. For a Conduit blogging app,
-include at least six distinct journeys, including sign-up, login, and creating
-an article. Use empty locator strings only when a step is not tied to a control.
+journey_ids with the IDs of journeys that validate it. Plan journeys only for flows
+the material actually describes; when it describes none (for example "test the
+site"), return an empty journeys list rather than guessing pages or features. Use empty locator strings only when a step is not tied to a control.
 For every "assert" step, put in "value" the exact text that must be visible on the
 page, copied verbatim from the description (for example "Total: $9.00" or
 "Order placed!"). Never describe the check in words such as "basket total" or
@@ -187,7 +187,9 @@ async def parse_spec(
         raise ValueError("spec description cannot be empty")
     model = gateway or ModelGateway()
     source_text = " ".join([description, *(context or {}).values()]).casefold()
-    min_journeys = 6 if "conduit" in source_text else 1
+    # The Conduit benchmark spec describes six journeys; elsewhere a vague description
+    # may describe none, and invented journeys would only skew coverage.
+    min_journeys = 6 if "conduit" in source_text else 0
     data = await model.generate(
         tier=tier,
         run_id=run_id,

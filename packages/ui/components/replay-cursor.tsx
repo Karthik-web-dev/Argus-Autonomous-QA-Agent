@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { AgentCursor, workerCursor } from "@/components/agent-cursor";
 import { cursorAt, cursorTrack, recentClick, type CursorTrack } from "@/lib/cursor";
 import { viewportOf, type ReplayEvent } from "@/lib/replay";
 
@@ -11,6 +12,8 @@ export interface ReplayCursorProps {
   clock: () => number | null;
   /** Stage scale: recorded-page px to screen px. */
   scale: number;
+  /** The test worker that ran the case; picks the cursor colour. */
+  workerId?: number | null;
 }
 
 /**
@@ -18,7 +21,7 @@ export interface ReplayCursorProps {
  * between sampled positions; this one is redrawn every animation frame from a smooth
  * curve through the recorded positions, with a press animation on clicks.
  */
-export function ReplayCursor({ events, clock, scale }: ReplayCursorProps) {
+export function ReplayCursor({ events, clock, scale, workerId }: ReplayCursorProps) {
   const cursorRef = useRef<HTMLSpanElement>(null);
   const trackRef = useRef<{ length: number; track: CursorTrack }>({ length: -1, track: { samples: [], clicks: [] } });
   const propsRef = useRef({ events, clock, scale });
@@ -75,9 +78,7 @@ export function ReplayCursor({ events, clock, scale }: ReplayCursorProps) {
   return (
     <span ref={cursorRef} className="replay-cursor" aria-hidden="true" data-pressed="false">
       <i className="replay-cursor-ripple" />
-      <svg viewBox="0 0 24 24" width="22" height="22">
-        <path d="M4 2.5 L4 19 L8.6 14.8 L11.6 21.4 L14.6 20 L11.7 13.6 L18 13.6 Z" />
-      </svg>
+      <AgentCursor {...workerCursor(workerId)} />
     </span>
   );
 }

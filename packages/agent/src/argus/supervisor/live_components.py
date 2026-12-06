@@ -157,7 +157,29 @@ class LiveExplorer:
         # opening a dialog) that reach that state, so tests can open it first.
         from argus.agents.reveal import catalog_with_reveals
 
-        return graph, catalog_with_reveals(graph)
+        return graph, self._with_hover_reveals(graph, catalog_with_reveals(graph), target_url)
+
+    #: Pages the hover probe visits per run, so it adds seconds rather than minutes.
+    HOVER_PROBE_MAX_PAGES: ClassVar[int] = 8
+
+    def _with_hover_reveals(self, graph: AppGraph, elements: list[ElementCatalogEntry],
+                            target_url: str) -> list[ElementCatalogEntry]:
+        """Hover each page's controls to find menus that open only on hover (A-04)."""
+        from argus.agents.reveal import catalog_with_hover_reveals
+        from argus.perception.hover_probe import probe_pages_hover
+
+        urls = list(dict.fromkeys(node.url for node in graph.nodes if node.captured and node.url))
+        if not urls:
+            return elements
+        try:
+            results = asyncio.run(probe_pages_hover(
+                urls[: self.HOVER_PROBE_MAX_PAGES], target_url=target_url, layout=self.layout,
+                run_id=self.run_id or self.layout.run_dir.name))
+        except Exception:
+            logger.warning("Hover probe failed; continuing without hover-revealed controls",
+                           exc_info=True)
+            return elements
+        return catalog_with_hover_reveals(elements, results)
 
 
 class LivePlaybook:
