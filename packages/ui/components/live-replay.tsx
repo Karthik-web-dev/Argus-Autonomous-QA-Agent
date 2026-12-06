@@ -73,7 +73,7 @@ export function LiveReplayStage({ liveCase }: { liveCase: LiveCase }) {
     <div ref={stageRef} className="replay-stage live" style={stageStyle(viewport, scale, liveCase.workerId)}>
       <div ref={hostRef} className="replay-host" />
       {/* Live mode plays LIVE_DELAY_MS behind the browser (startLive above). */}
-      <ReplayCursor events={liveCase.events} clock={liveClock} scale={scale} />
+      <ReplayCursor events={liveCase.events} clock={liveClock} scale={scale} workerId={liveCase.workerId} />
     </div>
   );
 }

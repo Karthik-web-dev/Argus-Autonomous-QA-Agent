@@ -143,7 +143,7 @@ export function ReplayPlayer({ runId, path, startAtMs = 0, document: preloaded }
     <section className="replay-player" aria-label="Case replay">
       <div ref={stageRef} className="replay-stage" style={stageStyle(viewport, scale, doc.worker_id)}>
         <div ref={hostRef} className="replay-host" />
-        <ReplayCursor events={doc.events} clock={replayClock} scale={scale} />
+        <ReplayCursor events={doc.events} clock={replayClock} scale={scale} workerId={doc.worker_id} />
       </div>
       <div className="replay-controls">
         <button type="button" onClick={toggle} aria-label={playing ? "Pause replay" : "Play replay"}>
