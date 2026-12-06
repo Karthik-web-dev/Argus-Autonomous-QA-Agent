@@ -606,20 +606,22 @@ def run_supervisor(
         complete=True,
     )
     layout.write_state(state.model_dump(mode="json"))
-    (layout.reports_dir / "bug_reports.json").write_text(json.dumps(
-        [item.model_dump(mode="json") for item in state.bugs_found], indent=2,
-    ) + "\n", encoding="utf-8")
     # The dashboard's report cards show each bug's gate and Red Team outcome next to it.
     for name, key in (("gate_results.json", "gates"), ("verification_results.json", "verifications")):
         (layout.reports_dir / name).write_text(
             json.dumps(result.get(key, []), indent=2) + "\n", encoding="utf-8")
-    try:
-        from argus.reporter.document import write_report_documents
+    from argus.reporter.exporters import write_exports
 
-        write_report_documents(list(state.bugs_found), layout.reports_dir,
-                               target_url=target_url, run_id=run_id)
+    written = write_exports(
+        list(state.bugs_found), layout.reports_dir, target_url=target_url, run_id=run_id,
+        results=[TestResult.model_validate(row) for row in result.get("test_results", [])],
+        cases=[TestCase.model_validate(row) for row in result.get("test_cases", [])])
+    try:
+        from argus.reporter.document import render_pdf_file
+
+        render_pdf_file(written["html"], layout.reports_dir / "bug_report.pdf")
     except Exception:
-        logging.getLogger(__name__).exception("Could not render the bug report document")
+        logging.getLogger(__name__).exception("Could not render the bug report PDF")
     components["event_bus"].emit(RunEvent(
         id=uuid4().hex, run_id=run_id, agent="supervisor", correlation_id=run_id,
         type="run_completed", payload={"status": "completed", "finding_count": len(findings),
