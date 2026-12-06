@@ -24,6 +24,7 @@ from argus_contracts.models import (
 )
 
 from argus.components import ComponentRegistry, DemoExplorer, DemoTester
+from argus.coverage import compute_coverage
 from argus.reporter.playwright_export import PlaywrightExporter
 
 FIXTURE_DIR = Path(__file__).resolve().parents[4] / "fixtures"
@@ -215,13 +216,21 @@ def run_stub_demo(
         roles["event_bus"].emit(event.model_copy(update={"run_id": run_id}))
     verified_ids = {item.finding_id for item in verifications if item.verdict == "CONFIRMED"}
     accepted_ids = {item.finding_id for item in gates if item.verdict == "ACCEPTED"}
+    coverage_report = compute_coverage(
+        app_graph=app_graph,
+        discovered_elements=elements,
+        spec=spec,
+        test_cases=test_cases,
+        test_results=test_results,
+        target_url="https://demo.realworld.io",
+    )
     state = QAState(
         target_url="https://demo.realworld.io", spec=spec, app_graph=app_graph,
         discovered_elements=elements, test_cases=test_cases, test_results=test_results,
         findings=findings, accepted_findings=[f for f in findings if f.id in accepted_ids],
         verified_findings=[f for f in findings if f.id in verified_ids],
         rejected_findings=[f for f in findings if any(v.finding_id == f.id and v.verdict == "REFUTED" for v in verifications)],
-        bugs_found=reports, coverage={"functional": 0.04},
+        bugs_found=reports, coverage=coverage_report.as_state_dict(),
         metrics={"fixture_events": len(fixtures.run_events), "exported_tests": len(exports)},
         iteration=1, complete=True,
     )

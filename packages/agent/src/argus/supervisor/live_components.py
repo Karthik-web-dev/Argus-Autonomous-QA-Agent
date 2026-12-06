@@ -149,6 +149,7 @@ class LiveExplorer:
                 layout=self.layout,
                 on_screencast_frame=self.on_screencast_frame,
                 on_action=self.on_action,
+                emit_coverage=False,
             )
         )
         # The graph can contain multiple captures of a control in different

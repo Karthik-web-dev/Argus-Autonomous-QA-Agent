@@ -263,6 +263,7 @@ class GuidedExplorer:
         tier: ModelTier | None = None,
         auth_bootstrap: Callable[[Page, BrowserContext], Awaitable[bool]] | None = None,
         allow_unsafe_controls: bool = False,
+        emit_coverage: bool = True,
     ) -> None:
         if max_pages < 1:
             raise ValueError("max_pages must be positive")
@@ -290,11 +291,13 @@ class GuidedExplorer:
         self.tier: ModelTier | None = tier
         self.auth_bootstrap = auth_bootstrap
         self.allow_unsafe_controls = allow_unsafe_controls
+        self.emit_coverage = emit_coverage
 
         self.action_events: list[dict[str, Any]] = []
         self.steps_taken = 0
         self.fallback_triggered = False
         self.fallback_reason: str | None = None
+        self.last_coverage: Any = None
 
     async def explore(
         self,
@@ -581,6 +584,28 @@ class GuidedExplorer:
             nodes=list(nodes_by_key.values()),
             edges=edges,
         )
+        from argus.coverage import compute_coverage, emit_coverage_update
+
+        captured_elements = [
+            element for node in graph.nodes if node.captured for element in node.elements
+        ]
+        coverage_report = compute_coverage(
+            app_graph=graph,
+            discovered_elements=captured_elements,
+            spec=self.spec if isinstance(self.spec, Spec) else None,
+            action_events=self.action_events,
+            target_url=origin_url,
+        )
+        self.last_coverage = coverage_report
+        if self.emit_coverage and (self.layout is not None or self.event_bus is not None):
+            emit_coverage_update(
+                coverage_report,
+                run_id=self.run_id,
+                event_bus=self.event_bus,
+                layout=self.layout,
+                agent="explorer",
+                phase="explore",
+            )
         if output_path is not None:
             dest = Path(output_path)
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -971,6 +996,7 @@ async def explore_app(
     max_pages: int = 50,
     max_steps: int = DEFAULT_MAX_STEPS,
     tier: ModelTier | None = None,
+    emit_coverage: bool = True,
 ) -> AppGraph:
     """Convenience entry point to run LLM-guided exploration against a URL."""
     explorer = GuidedExplorer(
@@ -984,6 +1010,7 @@ async def explore_app(
         max_pages=max_pages,
         max_steps=max_steps,
         tier=tier,
+        emit_coverage=emit_coverage,
     )
     return await explorer.explore(start_url, output_path=output_path)
 
