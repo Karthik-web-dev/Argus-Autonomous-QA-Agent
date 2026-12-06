@@ -554,3 +554,6 @@
    to zero height, so let rows size to their content there. */
 .workspace-layout.results-layout { grid-template-rows: none !important; grid-auto-rows: auto; height: auto; }
 .coverage-panel:has(.run-coverage-graph) { height: auto; }
+/* On the report screen, coverage and tests come first, above the findings. */
+.workspace-layout.results-layout > .workspace-bottom { order: -1; }
+.workspace-layout.results-layout > .split-handle.horizontal { display: none; }

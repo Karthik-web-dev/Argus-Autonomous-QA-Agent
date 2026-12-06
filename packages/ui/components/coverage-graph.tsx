@@ -269,6 +269,12 @@ export function reduceCoverageGraphState({
     }
   }
 
+  // Pages the explorer actually visited. A finding's affected path is often an API
+  // endpoint ("/api/tickets") called from one of these pages; it is not a page itself.
+  const pageRoutes = new Set(nodeMap.keys());
+  const onPages = (paths: string[]): string[] =>
+    pageRoutes.size ? paths.filter((path) => pageRoutes.has(normalizeRoutePath(path))) : paths;
+
   const routesByTestId = new Map<string, string[]>();
   for (const testCase of testCases) {
     routesByTestId.set(testCase.id, routesFromSteps(testCase.steps));
@@ -350,11 +356,10 @@ export function reduceCoverageGraphState({
         : undefined;
       const storedFinding = findingsById.get(findingId);
 
-      const affectedRaw = payloadPaths.length
-        ? payloadPaths
-        : (storedFinding?.affected_paths?.length
-          ? storedFinding.affected_paths
-          : routesFromSteps(payloadSteps ?? storedFinding?.steps));
+      const namedPages = onPages(payloadPaths.length ? payloadPaths : (storedFinding?.affected_paths ?? []));
+      const affectedRaw = namedPages.length
+        ? namedPages
+        : onPages(routesFromSteps(payloadSteps ?? storedFinding?.steps));
       const targets = affectedRaw.length ? affectedRaw : (lastDiscoveredRoute ? [lastDiscoveredRoute] : ["/"]);
 
       for (const target of targets) {
