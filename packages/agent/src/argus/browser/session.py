@@ -187,7 +187,11 @@ class BrowserSessionFactory:
                 context_options["record_har_path"] = str(session_dir / "network.har")
                 context_options["record_har_mode"] = "full"
             context = await browser.new_context(**context_options)
-            for script in scripts:
+            # Every Argus page carries the temporal observer, so agents can wait for the
+            # page to settle instead of sleeping a fixed time. It adds no DOM or styles.
+            from argus.perception.temporal import TEMPORAL_OBSERVER_SCRIPT
+
+            for script in [TEMPORAL_OBSERVER_SCRIPT, *scripts]:
                 await context.add_init_script(script=script)
             if options.trace:
                 session_dir.mkdir(parents=True, exist_ok=True)

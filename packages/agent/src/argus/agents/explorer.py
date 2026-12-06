@@ -123,10 +123,15 @@ def _is_unsafe_control(
 
 
 async def _wait_for_settle(page: Page) -> None:
+    """Wait for the DOM, then until the page stops reacting (temporal observer)."""
+    from argus.config import settings
+    from argus.perception.temporal import settle_page
+
     try:
         await page.wait_for_load_state("domcontentloaded", timeout=2000)
     except PlaywrightError:
         pass
+    await settle_page(page, timeout=settings.settle_timeout_ms / 1000)
 
 
 async def _settle_after_trigger(page: Page, previous_url: str) -> None:

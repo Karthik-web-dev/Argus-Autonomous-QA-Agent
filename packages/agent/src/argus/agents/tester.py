@@ -20,6 +20,7 @@ from argus.browser.session import BrowserSession
 from argus.cancellation import is_cancelled
 from argus.evidence.recorder import EvidenceRecorder
 from argus.perception.a11y import resolve_semantic_locator
+from argus.perception.temporal import settle_page
 from argus.safety.guard import (
     ActionGuard,
     GuardDecision,
@@ -199,6 +200,10 @@ async def execute_case(session: BrowserSession, case: TestCase, layout: RunArtif
             verdict, actual = "FAIL", f"{type(exc).__name__}: {exc}"
             failure_kind = "assertion" if step.action == "assert" or step.action.startswith("assert_") else "interaction"
             failed_step_index = step_index
+        if verdict == "PASS" and step.action in _SETTLE_AFTER:
+            # Let the page finish reacting (requests, animations, status messages) before
+            # the next step, instead of acting on a half-updated page.
+            await settle_page(page, timeout=_settle_timeout())
         await recorder.finish_step(step_index, navigated=step.action == "goto")
         layout.append_event(RunEvent(
             id=uuid4().hex, run_id=layout.run_dir.name, agent="tester",
@@ -231,6 +236,11 @@ async def execute_case(session: BrowserSession, case: TestCase, layout: RunArtif
     )
     elapsed = int((asyncio.get_running_loop().time() - started) * 1000)
     return verdict, evidence, elapsed
+
+
+#: Actions after which the page may still be reacting; asserts and waits do their own waiting.
+_SETTLE_AFTER = frozenset({"goto", "click", "double_click", "fill", "type_text", "press", "hover",
+                           "back", "reload", "set_viewport"})
 
 
 async def _guard_step(guard: ActionGuard, step: Step, current_url: str) -> GuardDecision:
@@ -296,6 +306,12 @@ _LONG_TEXT = 500
 
 
 _MOUSE_POSITIONS: weakref.WeakKeyDictionary[Page, tuple[float, float]] = weakref.WeakKeyDictionary()
+
+
+def _settle_timeout() -> float:
+    from argus import config
+
+    return config.settings.settle_timeout_ms / 1000
 
 
 def _cursor_glide_enabled() -> bool:
