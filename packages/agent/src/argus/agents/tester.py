@@ -378,8 +378,10 @@ def _assert_target(page: Page, step: Step):
     target = step.locator.strip()
     if target.startswith("text="):
         return page.get_by_text(target.removeprefix("text=").strip("'\""), exact=False)
+    if target.startswith("role="):
+        return _semantic_locator(page, target)
     if " " not in target and _SELECTOR_SHAPE.match(target):
-        return _semantic_locator(page, target) if target.startswith("role=") else page.locator(target)
+        return page.locator(target)
     return page.get_by_text(target, exact=False)
 
 

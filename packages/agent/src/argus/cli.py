@@ -331,3 +331,35 @@ def explore(
     )
     print(f"[green]Explore complete[/green]: {len(graph.nodes)} states, {len(graph.edges)} transitions")
     print(f"App graph: {output}")
+
+
+@app.command(name="hover-probe")
+def hover_probe(
+    url: str = typer.Argument(..., help="HTTP(S) URL to inspect for hover-only and keyboard issues"),
+    output: Path = typer.Option(  # noqa: B008
+        Path("artifacts/hover_probe.json"), "--output", help="JSON report output path"
+    ),
+    max_targets: int = typer.Option(25, "--max-targets", min=1, help="Maximum hover targets to probe"),
+    max_tabs: int = typer.Option(60, "--max-tabs", min=1, help="Maximum keyboard Tab stops before hover"),
+) -> None:
+    """Detect hover-revealed controls, focusable opacity:0 items, and sticky menus."""
+    from argus.perception.hover_probe import run_hover_probe
+
+    result = asyncio.run(
+        run_hover_probe(
+            url,
+            artifact_dir=output.parent / "browser",
+            max_targets=max_targets,
+            max_tabs=max_tabs,
+        )
+    )
+    payload = {
+        "url": result.url,
+        "targets_probed": result.targets_probed,
+        "keyboard_stops": len(result.keyboard_stops),
+        "findings": [item.model_dump(mode="json") for item in result.findings],
+    }
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"[green]Hover probe complete[/green]: {result.targets_probed} target(s), {len(result.findings)} finding(s)")
+    print(f"Report: {output}")
