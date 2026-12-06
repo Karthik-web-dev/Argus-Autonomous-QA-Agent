@@ -547,3 +547,6 @@
     height: 300px;
   }
 }
+
+/* The coverage graph inside the dashboard's run output, above the percentages. */
+.run-coverage-graph { min-height: 240px; max-height: 420px; overflow: auto; margin-bottom: 10px; }
