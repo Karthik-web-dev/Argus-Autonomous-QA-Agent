@@ -302,29 +302,54 @@ async def get_run(run_id: str) -> dict[str, Any]:
     return {**_public_run(row), "summary": summary, "artifacts": _artifact_urls(run_id)}
 
 
-@app.get("/runs/{run_id}/report.pdf", dependencies=[Depends(require_api_token)])
-async def get_report_pdf(run_id: str) -> FileResponse:
-    """Serve the run's bug report PDF, rendering it from bug_reports.json if needed."""
-    from argus_contracts.models import BugReport
+async def _refresh_reports(run_id: str) -> tuple[Path, dict[str, Any]]:
+    """Re-write a finished run's exports and PDF from its saved state.
 
-    from argus.reporter.document import build_report_html, render_pdf
+    Done on every download (about a second) so report wording and format improvements
+    also apply to runs that finished earlier."""
+    from argus_contracts.models import BugReport, TestCase, TestResult
+
+    from argus.reporter.document import render_pdf
+    from argus.reporter.exporters import write_exports
 
     row = run_service.store.get(run_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Run not found")
-    reports_dir = run_service.store.runs_root / run_id / "reports"
-    pdf_path = reports_dir / "bug_report.pdf"
+    run_dir = run_service.store.runs_root / run_id
+    reports_dir = run_dir / "reports"
     source = reports_dir / "bug_reports.json"
     if not source.is_file():
         raise HTTPException(status_code=409, detail="This run has not filed its reports yet")
-    # Re-render on every download (about a second) so report wording improvements
-    # also apply to runs that finished earlier.
     reports = [BugReport.model_validate(item) for item in json.loads(source.read_text(encoding="utf-8"))]
-    html_source = build_report_html(reports, target_url=row["target_url"], run_id=run_id)
-    (reports_dir / "bug_report.html").write_text(html_source, encoding="utf-8")
-    await render_pdf(html_source, pdf_path)
-    return FileResponse(pdf_path, media_type="application/pdf",
+    try:
+        state = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        state = {}
+    written = write_exports(
+        reports, reports_dir, target_url=row["target_url"], run_id=run_id,
+        results=[TestResult.model_validate(item) for item in state.get("test_results", [])],
+        cases=[TestCase.model_validate(item) for item in state.get("test_cases", [])])
+    await render_pdf(written["html"].read_text(encoding="utf-8"), reports_dir / "bug_report.pdf")
+    return run_dir, row
+
+
+@app.get("/runs/{run_id}/report.pdf", dependencies=[Depends(require_api_token)])
+async def get_report_pdf(run_id: str) -> FileResponse:
+    """Serve the run's bug report PDF, re-rendered so it uses the current layout."""
+    run_dir, _ = await _refresh_reports(run_id)
+    return FileResponse(run_dir / "reports" / "bug_report.pdf", media_type="application/pdf",
                         filename=f"argus-bug-report-{run_id[:8]}.pdf")
+
+
+@app.get("/runs/{run_id}/bundle.zip", dependencies=[Depends(require_api_token)])
+async def get_run_bundle(run_id: str) -> Response:
+    """Everything from a run in one zip: the reports in every format and runnable tests."""
+    from argus.reporter.bundle import build_bundle
+
+    run_dir, row = await _refresh_reports(run_id)
+    data = build_bundle(run_dir, run_id=run_id, target_url=row["target_url"])
+    return Response(data, media_type="application/zip", headers={
+        "Content-Disposition": f'attachment; filename="argus-run-{run_id[:8]}.zip"'})
 
 
 @app.get("/runs/{run_id}/reports", dependencies=[Depends(require_api_token)])
