@@ -84,6 +84,7 @@ def define_check(
                                          or "field_type" not in element.state)
               and not element.state.get("readonly")) and
              (flow != "stored_payload" or _submit_for(elements, element) is not None) and
+             (flow != "filter_zero" or _is_search_field(element)) and
              (family != "submit" or any(word in element.name.casefold()
                                         for word in ("submit", "save", "create", "publish", "register", "comment", "post"))) and
              (flow not in {"throttled", "offline"} or any(
@@ -150,7 +151,9 @@ def define_check(
                      Step(action="press", locator=target.semantic_locator, value="Enter"),
                      Step(action="wait", timeout_ms=250), Step(action="assert_no_new_console_errors")]
         elif flow == "invalid":
-            steps = [Step(action="fill", locator=target.semantic_locator, value=value or "")]
+            # Fill the other fields validly, so only the target can block the submission.
+            steps = [*_sibling_fills(elements, target),
+                     Step(action="fill", locator=target.semantic_locator, value=value or "")]
             submit = next((element for element in elements
                            if element.visible and element.enabled and element.role.casefold() == "button"
                            and element.form_group == target.form_group
@@ -278,6 +281,17 @@ def _sibling_fills(elements: Sequence[ElementCatalogEntry], target: ElementCatal
             value = value[:max_length]
         steps.append(Step(action="fill", locator=element.semantic_locator, value=value))
     return steps
+
+
+_SEARCH_WORDS = re.compile(r"\b(search|filter|find|query|lookup)\b", re.IGNORECASE)
+
+
+def _is_search_field(element: ElementCatalogEntry) -> bool:
+    """A search/filter box, not an ordinary form field such as Email or Full name."""
+    if element.role.casefold() == "searchbox" or element.state.get("field_type") == "search":
+        return True
+    text = " ".join(str(part) for part in (element.name, element.state.get("placeholder") or ""))
+    return bool(_SEARCH_WORDS.search(text))
 
 
 def _number(value: object) -> float | None:
