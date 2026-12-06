@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from argus.reporter.deduplicator import deduplicate, deduplicate_findings
+from argus.reporter.severity import apply_severity, confidence_score, severity_for
 from argus_contracts.models import (
     BugReport,
     Evidence,
@@ -7,9 +9,6 @@ from argus_contracts.models import (
     GateResult,
     VerificationResult,
 )
-
-from argus.reporter.deduplicator import deduplicate, deduplicate_findings
-from argus.reporter.severity import apply_severity, confidence_score, severity_for
 
 
 def _finding(finding_id: str, signature: str, paths: list[str], confidence: float = 0.8) -> Finding:
@@ -142,3 +141,28 @@ def test_resource_error_raised_by_a_failing_test_folds_into_that_test_finding():
     ]
     groups = [[item.id for item in group] for group in deduplicate_findings(findings)]
     assert groups == [["a", "b"], ["c"], ["d"]]
+
+
+def test_finding_naming_a_bare_path_is_tied_to_that_request_only():
+    """"POST /api/tickets returned 500" must not also claim another 500 on the page, which
+    would merge two unrelated bugs and split this one from its own HTTP 500 finding."""
+    from argus_contracts.models import NetworkEvent
+
+    tickets = NetworkEvent(url="http://localhost:3102/api/tickets", method="POST", status=500)
+    popular = NetworkEvent(url="http://localhost:3102/api/kb/popular", status=500)
+    findings = [
+        Finding(id="popular-console", oracle_id="console-error", symptom_signature="p", confidence=0.95,
+                evidence_ref="e", actual="Failed to load resource: http://localhost:3102/api/kb/popular"),
+        Finding(id="no-feedback", oracle_id="correlation", symptom_signature="c", confidence=0.9,
+                evidence_ref="e", actual="POST /api/tickets returned HTTP 500 but the page gave no feedback"),
+        Finding(id="http-500", oracle_id="http-status", symptom_signature="h", confidence=0.95,
+                evidence_ref="e", actual="POST localhost:3102/api/tickets returned HTTP 500."),
+    ]
+    evidence = {
+        "popular-console": Evidence(network=[popular]),
+        "no-feedback": Evidence(network=[popular, tickets]),
+        "http-500": Evidence(network=[popular, tickets]),
+    }
+    groups = deduplicate_findings(findings, evidence)
+    assert [[item.id for item in group] for group in groups] == [
+        ["popular-console"], ["no-feedback", "http-500"]]

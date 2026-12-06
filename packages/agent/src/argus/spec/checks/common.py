@@ -109,7 +109,7 @@ def define_check(
         # Page-level checks run once, whatever element anchors them.
         if action in _PAGE_CHECKS or action == "assert_named_control" or flow in {"protected_route", "query_payload"}:
             return found[:1]
-        return found
+        return _spread_across_forms(found)
 
     def build(elements: Sequence[ElementCatalogEntry], target: ElementCatalogEntry) -> TestCase:
         if target not in candidates(elements):
@@ -307,6 +307,20 @@ def _sibling_fills(elements: Sequence[ElementCatalogEntry], target: ElementCatal
 
 
 _SEARCH_WORDS = re.compile(r"\b(search|filter|find|query|lookup)\b", re.IGNORECASE)
+
+
+def _spread_across_forms(found: list[ElementCatalogEntry]) -> list[ElementCatalogEntry]:
+    """Order targets one per form in turn, so a per-check cap reaches every form.
+
+    Without this, two fields of one large form take both slots and a separate search
+    box (often the field that echoes its input back) is never tried."""
+    groups: dict[str, list[ElementCatalogEntry]] = {}
+    for element in found:
+        groups.setdefault(element.form_group or "", []).append(element)
+    ordered: list[ElementCatalogEntry] = []
+    for rank in range(max((len(group) for group in groups.values()), default=0)):
+        ordered.extend(group[rank] for group in groups.values() if rank < len(group))
+    return ordered
 
 
 def _is_search_field(element: ElementCatalogEntry) -> bool:

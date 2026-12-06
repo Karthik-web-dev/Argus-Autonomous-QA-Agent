@@ -152,7 +152,7 @@ def summarize_spec_priorities(spec: Spec | str | None, *, max_chars: int = 1600)
         for claim in spec.claims[:8]:
             lines.append(f"- {claim.statement[:140]}")
     if spec.entities:
-        lines.append(f"Domain entities: {', '.join(spec.entities[:10])}")
+        lines.append(f"Domain entities: {', '.join(entity.name for entity in spec.entities[:10])}")
     if spec.auth_requirements:
         lines.append(f"Auth requirements: {', '.join(spec.auth_requirements[:6])}")
 

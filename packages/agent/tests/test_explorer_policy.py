@@ -699,3 +699,11 @@ def test_prompt_quoting_and_live_wiring_and_backwards_compat(tmp_path: Path) -> 
     assert len(seen_specs) == 1 and seen_specs[0] is not None
     assert state["discovered_elements"]
     assert json.loads(json.dumps(state["app_graph"]))["adjacency"]
+
+
+def test_spec_summary_names_entities() -> None:
+    from argus.agents.explorer_prompts import summarize_spec_priorities
+    from argus_contracts.models import Spec, SpecEntity
+
+    spec = Spec(description="Shop", entities=[SpecEntity(name="Basket"), SpecEntity(name="Order")])
+    assert "Domain entities: Basket, Order" in summarize_spec_priorities(spec)

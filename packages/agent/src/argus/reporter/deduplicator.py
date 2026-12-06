@@ -115,6 +115,8 @@ def deduplicate_findings(
 #: order failed" beats "HTTP 500", which beats a named check, which beats a console line.
 _ORACLE_RANK = {"correlation": 0, "http-status": 1, "spec-assertion": 2, "invariant": 3, "console-error": 4}
 _URL = re.compile(r"(?:https?://)?(?:localhost|127\.0\.0\.1|[\w.-]+\.\w{2,})(?::\d+)?(/[^\s'\"),;]*)")
+#: A path named right after an HTTP method, with no host ("POST /api/tickets returned 500").
+_METHOD_PATH = re.compile(r"\b(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(/[^\s'\"),;?#]*)")
 _STATUS = re.compile(r"(?:status of|HTTP)\s*(\d{3})")
 
 
@@ -155,7 +157,7 @@ def root_causes(finding: Finding, evidence: Evidence) -> set[tuple[str, int]]:
     if not failing:
         return set()
     text = f"{finding.actual} {evidence.actual or ''}"
-    named_paths = {match.rstrip(".") for match in _URL.findall(text)}
+    named_paths = {match.rstrip(".") for match in _URL.findall(text) + _METHOD_PATH.findall(text)}
     if named_paths:
         chosen = [event for event in failing if urlparse(event.url).path in named_paths]
     else:
