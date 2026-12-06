@@ -690,13 +690,20 @@ async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = 
             return  # Disabled while empty: the app refuses the action.
         requests_before, responses_before = len(session.requests), len(session.responses)
         await target.click(timeout=step.timeout_ms)
-        try:
-            await page.wait_for_load_state("networkidle", timeout=min(step.timeout_ms, 2000))
-        except PlaywrightTimeoutError:
-            await page.wait_for_timeout(250)
-        writes = {str(event.get("url")): str(event.get("method", "")).upper()
-                  for event in session.requests[requests_before:]
-                  if str(event.get("method", "")).upper() in {"POST", "PUT", "PATCH"}}
+        # "networkidle" resolves at once on a page that was already idle, so it does not
+        # wait for the request this click started. Wait for the writes' own responses.
+        await page.wait_for_timeout(150)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + min(step.timeout_ms, 3000) / 1000
+        while True:
+            writes = {str(event.get("url")): str(event.get("method", "")).upper()
+                      for event in session.requests[requests_before:]
+                      if str(event.get("method", "")).upper() in {"POST", "PUT", "PATCH"}}
+            answered = {str(event.get("url")) for event in session.responses[responses_before:]}
+            if set(writes) <= answered or loop.time() >= deadline:
+                break
+            await page.wait_for_timeout(50)
+        await page.wait_for_timeout(150)  # let the page render its reaction (an error note)
         accepted = [(writes[str(event.get("url"))], str(event.get("url")), event.get("status"))
                     for event in session.responses[responses_before:]
                     if str(event.get("url")) in writes and isinstance(event.get("status"), int)

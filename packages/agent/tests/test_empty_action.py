@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+import pytest
 from argus_contracts.artifacts import RunArtifactLayout
 from argus_contracts.models import ElementCatalogEntry, Finding, Step, TestCase
 
@@ -42,7 +43,7 @@ def demo_shop(flags: str) -> Iterator[str]:
         thread.join(timeout=2)
 
 
-def _run(url: str, steps: list[Step], tmp_path: Path, name: str):
+def _run(url: str, steps: list[Step], tmp_path: Path, name: str, *, step_delay_ms: int = 0):
     case = TestCase(id=f"playbook-form-empty-action-{name}", journey=name, description=name, steps=steps)
     layout = RunArtifactLayout(tmp_path / "runs", f"run-{name}").initialize()
 
@@ -50,7 +51,7 @@ def _run(url: str, steps: list[Step], tmp_path: Path, name: str):
         async with BrowserSessionFactory(artifact_dir=layout.artifacts_dir) as factory:
             session, _ = await factory.new_context("chromium", artifact_id=name)
             try:
-                return await execute_case(session, case, layout, initial_url=url)
+                return await execute_case(session, case, layout, initial_url=url, step_delay_ms=step_delay_ms)
             finally:
                 await session.close()
 
@@ -58,17 +59,23 @@ def _run(url: str, steps: list[Step], tmp_path: Path, name: str):
     return verdict, evidence
 
 
-def test_sh09_saving_an_empty_basket_is_reported(tmp_path):
+@pytest.mark.parametrize("step_delay_ms", [0, 350])
+def test_sh09_saving_an_empty_basket_is_reported(tmp_path, step_delay_ms):
+    # 350 ms is the watched case's pacing: the page is already idle before the click, so
+    # the check must wait for the save's own response (it once read the result too early).
     with demo_shop("SH-09") as url:
-        verdict, evidence = _run(url, [Step(action="assert_empty_action_rejected", locator=SAVE)], tmp_path, "sh09")
+        verdict, evidence = _run(url, [Step(action="assert_empty_action_rejected", locator=SAVE)], tmp_path,
+                                 f"sh09-{step_delay_ms}", step_delay_ms=step_delay_ms)
     assert verdict == "FAIL"
     assert '"Save basket for later" was accepted: POST' in evidence.actual
     assert "/api/saved-baskets returned HTTP 201" in evidence.actual
 
 
-def test_clean_shop_refuses_an_empty_save(tmp_path):
+@pytest.mark.parametrize("step_delay_ms", [0, 350])
+def test_clean_shop_refuses_an_empty_save(tmp_path, step_delay_ms):
     with demo_shop("none") as url:
-        verdict, evidence = _run(url, [Step(action="assert_empty_action_rejected", locator=SAVE)], tmp_path, "clean")
+        verdict, evidence = _run(url, [Step(action="assert_empty_action_rejected", locator=SAVE)], tmp_path,
+                                 f"clean-{step_delay_ms}", step_delay_ms=step_delay_ms)
     assert verdict == "PASS", evidence.actual
 
 
