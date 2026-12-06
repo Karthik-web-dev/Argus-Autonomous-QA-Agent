@@ -20,7 +20,7 @@ from argus.browser.session import BrowserSession
 from argus.cancellation import is_cancelled
 from argus.evidence.recorder import EvidenceRecorder
 from argus.perception.a11y import resolve_semantic_locator
-from argus.perception.temporal import settle_page
+from argus.perception.temporal import collect_temporal, confirm_stuck, settle_page
 from argus.safety.guard import (
     ActionGuard,
     GuardDecision,
@@ -123,6 +123,8 @@ async def execute_case(session: BrowserSession, case: TestCase, layout: RunArtif
             _MOUSE_POSITIONS[page] = rest
     console_baseline = len(session.console)
     request_baseline = len(session.requests)
+    # Per-step temporal data for the temporal oracles (loaders, feedback text, reveals).
+    timeline: list[dict] = []
     for step_index, step in enumerate(case.steps):
         if verdict != "PASS":
             break
@@ -204,6 +206,9 @@ async def execute_case(session: BrowserSession, case: TestCase, layout: RunArtif
             # Let the page finish reacting (requests, animations, status messages) before
             # the next step, instead of acting on a half-updated page.
             await settle_page(page, timeout=_settle_timeout())
+        chunk = await collect_temporal(page)
+        if chunk:
+            timeline.append({"step_index": step_index, **chunk})
         await recorder.finish_step(step_index, navigated=step.action == "goto")
         layout.append_event(RunEvent(
             id=uuid4().hex, run_id=layout.run_dir.name, agent="tester",
@@ -231,10 +236,16 @@ async def execute_case(session: BrowserSession, case: TestCase, layout: RunArtif
                 "uploadThroughput": -1,
                 "connectionType": "none",
             })
+    # A loader still spinning at the end gets until the stuck threshold to finish.
+    confirmed = await confirm_stuck(page, timeline[-1] if timeline else None)
+    if confirmed:
+        timeline.append({"step_index": timeline[-1]["step_index"], **confirmed})
     evidence = await recorder.finish(
         actual=actual, failure_kind=failure_kind, failed_step_index=failed_step_index,
     )
     elapsed = int((asyncio.get_running_loop().time() - started) * 1000)
+    if timeline:
+        evidence = evidence.model_copy(update={"animation_timeline": timeline})
     return verdict, evidence, elapsed
 
 

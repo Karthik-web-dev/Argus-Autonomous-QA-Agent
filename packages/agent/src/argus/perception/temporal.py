@@ -54,6 +54,24 @@ TEMPORAL_OBSERVER_SCRIPT = """
     installedAt: now(), mutationCount: 0, lastMutationAt: now(),
     mutations: [], animations: [], live: [], focus: [], phases: [],
     phase: 'running', settledAt: null,
+    // For the temporal oracles (drained per step): loaders/animations with lifetimes,
+    // short feedback text shown after an action, and what each click revealed.
+    tracked: [], textUpdates: [], reveals: [], pendingChecks: 0, lastActionAt: null,
+  };
+  const visible = (el) => !!el && el.nodeType === 1 && el.isConnected && (
+    typeof el.checkVisibility === 'function' ? el.checkVisibility({ checkVisibilityCSS: true })
+      : el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden');
+  // Lifetimes of running animations and busy indicators, keyed by the live object.
+  const trackedByKey = new WeakMap();
+  const track = (key, t, make) => {
+    let rec = trackedByKey.get(key);
+    if (!rec || rec.ended_at !== null) {
+      rec = Object.assign({ started_at: t, last_seen: t, ended_at: null }, make());
+      trackedByKey.set(key, rec);
+      push(state.tracked, rec);
+    }
+    rec.last_seen = t;
+    rec.seen = true;
   };
 
   const runningAnimations = () => {
@@ -69,15 +87,35 @@ TEMPORAL_OBSERVER_SCRIPT = """
   };
   const busyCount = () => document.querySelectorAll('[aria-busy="true"]').length;
 
+  const trackLifetimes = (t) => {
+    for (const rec of state.tracked) rec.seen = false;
+    for (const animation of document.getAnimations()) {
+      if (animation.playState !== 'running') continue;
+      const target = animation.effect && animation.effect.target;
+      const timing = animation.effect && animation.effect.getComputedTiming ? animation.effect.getComputedTiming() : {};
+      const declared = Number.isFinite(timing.activeDuration) ? timing.activeDuration : null;
+      track(animation, t, () => ({ kind: 'animation', element: describe(target), loader: isLoader(target),
+                                    declared_ms: declared, name: animation.animationName || animation.id || null }));
+    }
+    for (const el of document.querySelectorAll('[aria-busy="true"],[role="progressbar"]')) {
+      if (!visible(el)) continue;
+      track(el, t, () => ({ kind: el.getAttribute('role') === 'progressbar' ? 'progressbar' : 'busy',
+                             element: describe(el), loader: true, declared_ms: null, name: null }));
+    }
+    for (const rec of state.tracked) if (!rec.seen && rec.ended_at === null) rec.ended_at = rec.last_seen;
+  };
+
   const evaluate = () => {
     const t = now();
+    trackLifetimes(t);
     const anim = runningAnimations();
     const busy = busyCount();
     const last = state.animations[state.animations.length - 1];
     if (!last || last.running !== anim.running || last.total !== anim.total || last.busy !== busy)
       push(state.animations, { t, running: anim.running, total: anim.total, busy });
     const quiet = t - state.lastMutationAt >= QUIET_MS;
-    const phase = anim.running === 0 && busy === 0 && quiet && document.readyState !== 'loading' ? 'settled' : 'running';
+    const phase = anim.running === 0 && busy === 0 && quiet && state.pendingChecks === 0
+      && document.readyState !== 'loading' ? 'settled' : 'running';
     if (phase !== state.phase) {
       state.phase = phase;
       state.settledAt = phase === 'settled' ? t : null;
@@ -96,6 +134,24 @@ TEMPORAL_OBSERVER_SCRIPT = """
     return true;
   };
 
+  // Short messages that report the outcome of an action ("Saved", "Could not send").
+  const FEEDBACK = /\\b(saved|success(?:fully)?|added to|updated|deleted|removed|sent|submitted|copied|created|error|failed|invalid|try again|could not|couldn't|unable to|thank you)\\b/i;
+  const ANNOUNCED = '[aria-live],[role="status"],[role="alert"],[role="log"],[role="dialog"],[role="alertdialog"],dialog';
+  const isDescription = (el) => !!el.id && !!document.querySelector(
+    `[aria-describedby~="${CSS.escape(el.id)}"],[aria-errormessage="${CSS.escape(el.id)}"]`);
+  const noteFeedback = (node, t) => {
+    const el = node.nodeType === 1 ? node : node.parentElement;
+    if (!el || state.lastActionAt === null || t - state.lastActionAt > 3000) return;
+    const text = (el.textContent || '').trim();
+    if (!text || text.length > 160 || !FEEDBACK.test(text) || !visible(el)) return;
+    const active = document.activeElement;
+    push(state.textUpdates, {
+      t, text: text.slice(0, 120), element: describe(el),
+      announced: !!el.closest(ANNOUNCED) || isDescription(el) || !!el.closest('[id]') && isDescription(el.closest('[id]')),
+      focused: !!active && active !== document.body && (el === active || el.contains(active)),
+    });
+  };
+
   const observer = new MutationObserver((records) => {
     const t = now();
     state.mutationCount += records.length;
@@ -104,6 +160,11 @@ TEMPORAL_OBSERVER_SCRIPT = """
     for (const record of records) {
       push(state.mutations, { t, type: record.type, target: record.target.nodeName, attribute: record.attributeName || null });
       if (!liveSeen) liveSeen = recordLive(record.target, t);
+      if (state.lastActionAt === null) continue;
+      if (record.type === 'childList') for (const node of record.addedNodes) noteFeedback(node, t);
+      else if (record.type === 'characterData') noteFeedback(record.target, t);
+      else if (record.attributeName === 'hidden' || record.attributeName === 'class' || record.attributeName === 'style')
+        noteFeedback(record.target, t);
     }
   });
   const start = () => observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
@@ -112,6 +173,52 @@ TEMPORAL_OBSERVER_SCRIPT = """
   document.addEventListener('focusin', (event) => push(state.focus, { t: now(), type: 'focus', element: describe(event.target) }), true);
   document.addEventListener('focusout', (event) => push(state.focus, { t: now(), type: 'blur', element: describe(event.target) }), true);
   setInterval(evaluate, SAMPLE_MS);
+
+  // What a click revealed, checked once the page has had time to react: the trigger's
+  // aria-expanded, a dialog or menu opening, and where focus went.
+  const OPENED = { dialog: '[role="dialog"],[role="alertdialog"],dialog[open]', menu: '[role="menu"]' };
+  const visibleSet = (selector) => new Set([...document.querySelectorAll(selector)].filter(visible));
+  const controlledOf = (trigger) => {
+    const ids = (trigger.getAttribute('aria-controls') || '').split(/\\s+/).filter(Boolean);
+    if (ids.length) return document.getElementById(ids[0]);
+    return trigger.hasAttribute('aria-expanded') ? trigger.nextElementSibling : null;
+  };
+  const REVEAL_CHECK_MS = 400;
+  const noteAction = () => { state.lastActionAt = now(); };
+  document.addEventListener('keydown', noteAction, true);
+  document.addEventListener('input', noteAction, true);
+  document.addEventListener('click', (event) => {
+    noteAction();
+    const trigger = event.target && event.target.closest
+      ? event.target.closest('button,[role="button"],a[href],[aria-expanded],[aria-haspopup]') : null;
+    if (!trigger || trigger.closest('summary')) return;
+    const controlled = controlledOf(trigger);
+    const before = {
+      expanded: trigger.getAttribute('aria-expanded'), controlledVisible: controlled ? visible(controlled) : null,
+      dialogs: visibleSet(OPENED.dialog), menus: visibleSet(OPENED.menu), url: location.href,
+    };
+    const t = now();
+    state.pendingChecks += 1;
+    setTimeout(() => {
+      state.pendingChecks -= 1;
+      if (location.href !== before.url && !location.hash) return;  // navigated away
+      const opened = [...visibleSet(OPENED.dialog)].find((el) => !before.dialogs.has(el)) ? 'dialog'
+        : [...visibleSet(OPENED.menu)].find((el) => !before.menus.has(el)) ? 'menu' : null;
+      const container = opened ? [...visibleSet(OPENED[opened])].find((el) => !before[opened === 'dialog' ? 'dialogs' : 'menus'].has(el)) : null;
+      const active = document.activeElement;
+      push(state.reveals, {
+        t, trigger: describe(trigger), connected: trigger.isConnected,
+        haspopup: trigger.getAttribute('aria-haspopup'),
+        expanded_before: before.expanded, expanded_after: trigger.isConnected ? trigger.getAttribute('aria-expanded') : null,
+        controlled_visible_before: before.controlledVisible,
+        controlled_visible_after: controlled ? visible(controlled) : null,
+        controlled_role: controlled ? controlled.getAttribute('role') : null,
+        opened, focus: describe(active),
+        focus_in_opened: !!container && !!active && container.contains(active),
+        focus_on_trigger: active === trigger, focus_on_body: !active || active === document.body,
+      });
+    }, REVEAL_CHECK_MS);
+  }, true);
 
   const waitForSettle = (timeoutMs) => new Promise((resolve) => {
     const started = now();
@@ -127,6 +234,21 @@ TEMPORAL_OBSERVER_SCRIPT = """
   Object.defineProperty(window, '__argusTemporal', {
     value: Object.freeze({
       waitForSettle,
+      // Rule data since the last drain; lifetimes still running stay tracked.
+      drain: () => {
+        const t = now();
+        evaluate();
+        const out = {
+          now: t, installed_at: state.installedAt,
+          tracked: state.tracked.map((rec) => ({
+            kind: rec.kind, element: rec.element, loader: rec.loader, declared_ms: rec.declared_ms, name: rec.name,
+            running_ms: (rec.ended_at === null ? t : rec.ended_at) - rec.started_at, active: rec.ended_at === null,
+          })),
+          text_updates: state.textUpdates.splice(0), reveals: state.reveals.splice(0),
+        };
+        state.tracked = state.tracked.filter((rec) => rec.ended_at === null);
+        return out;
+      },
       snapshot: () => ({
         phase: evaluate(), now: now(), installed_at: state.installedAt, settled_at: state.settledAt,
         mutation_count: state.mutationCount, last_mutation_at: state.lastMutationAt,
@@ -207,6 +329,37 @@ async def settle_page(page: Page, timeout: float = 2.0) -> SettleResult | None:
     return None
 
 
+#: A loader or busy indicator running this long counts as stuck (temporal oracle rule 1).
+STUCK_LOADER_MS = 5000
+
+
+async def collect_temporal(page: Page) -> dict[str, Any] | None:
+    """Rule data recorded since the last collect (see ``argus.oracles.temporal``); None if
+    the page cannot be observed."""
+    try:
+        await page.evaluate(TEMPORAL_OBSERVER_SCRIPT)
+        return await page.evaluate("() => window.__argusTemporal.drain()")
+    except PlaywrightError:
+        return None
+
+
+async def confirm_stuck(page: Page, chunk: dict[str, Any] | None,
+                        threshold_ms: int = STUCK_LOADER_MS) -> dict[str, Any] | None:
+    """When a loader is still running at the end of a case, wait (at most until it passes
+    ``threshold_ms``) and collect again, so a stuck spinner is seen as stuck."""
+    if not chunk:
+        return None
+    active = [item["running_ms"] for item in chunk.get("tracked", [])
+              if item["active"] and item["loader"] and item["running_ms"] < threshold_ms]
+    if not active:
+        return None
+    try:
+        await page.wait_for_timeout(threshold_ms - min(active) + 250)
+    except PlaywrightError:
+        return None
+    return await collect_temporal(page)
+
+
 async def read_timeline(page: Page) -> TemporalTimeline:
     """Everything the observer has recorded on the current document."""
     await page.evaluate(TEMPORAL_OBSERVER_SCRIPT)
@@ -227,10 +380,13 @@ async def capture_animations(page: Page) -> list[dict]:
 
 
 __all__ = [
+    "STUCK_LOADER_MS",
     "TEMPORAL_OBSERVER_SCRIPT",
     "SettleResult",
     "TemporalTimeline",
     "capture_animations",
+    "collect_temporal",
+    "confirm_stuck",
     "install_temporal_observer",
     "read_timeline",
     "settle_page",
