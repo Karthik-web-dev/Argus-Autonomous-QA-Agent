@@ -253,6 +253,8 @@ def build_supervisor_graph(components: Mapping[str, Any], layout: RunArtifactLay
             discovered_elements=elements,
             spec=state.get("spec"),
             target_url=state["target_url"],
+            description=state.get("spec_description") or "",
+            explicit_journeys=bool(state.get("explicit_journeys")),
             events=_read_layout_events(layout),
             action_events=getattr(explorer, "action_events", ()),
         )
@@ -337,6 +339,8 @@ def build_supervisor_graph(components: Mapping[str, Any], layout: RunArtifactLay
             test_cases=cases_in_order,
             test_results=results,
             target_url=state["target_url"],
+            description=state.get("spec_description") or "",
+            explicit_journeys=bool(state.get("explicit_journeys")),
             events=_read_layout_events(layout),
         )
         emit(state, "coverage_update", agent="tester", payload=coverage_report.to_event_payload(
@@ -504,6 +508,27 @@ def _read_layout_events(layout: RunArtifactLayout) -> list[RunEvent]:
     return events
 
 
+def _grounded_spec(spec: Any, app_graph: Any, target_url: str | None, description: str,
+                   explicit_journeys: bool) -> Any:
+    """The spec with only journeys that exist in the explored app, for coverage.
+
+    A vague description ("test the site") can lead the parser to plan journeys for pages
+    the app does not have; they are never tested, so they must not count against coverage."""
+    if spec is None or explicit_journeys or not target_url:
+        return spec
+    parsed = spec if isinstance(spec, Spec) else Spec.model_validate(spec)
+    graph = app_graph.model_dump(mode="json") if isinstance(app_graph, AppGraph) else (app_graph or {})
+    kept, dropped = split_grounded(list(parsed.journeys), graph, target_url, description)
+    if not dropped:
+        return parsed
+    kept_ids = {journey.id for journey in kept}
+    return parsed.model_copy(update={
+        "journeys": kept,
+        "claims": [claim for claim in parsed.claims
+                   if not claim.journey_ids or set(claim.journey_ids) & kept_ids],
+    })
+
+
 def _state_coverage_report(
     *,
     app_graph: Any = None,
@@ -514,8 +539,12 @@ def _state_coverage_report(
     target_url: str | None = None,
     events: Sequence[RunEvent] = (),
     action_events: Sequence[Mapping[str, Any]] = (),
+    description: str = "",
+    explicit_journeys: bool = False,
 ):
     from argus.coverage import compute_coverage
+
+    spec = _grounded_spec(spec, app_graph, target_url, description, explicit_journeys)
 
     return compute_coverage(
         app_graph=app_graph,
@@ -639,6 +668,8 @@ def run_supervisor(
         test_results=ordered_results,
         target_url=target_url,
         events=_read_layout_events(layout),
+        description=str(result.get("spec_description") or ""),
+        explicit_journeys=bool(result.get("explicit_journeys")),
     )
     state = QAState(
         target_url=target_url,
