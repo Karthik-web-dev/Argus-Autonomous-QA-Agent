@@ -240,7 +240,11 @@ def build_supervisor_graph(components: Mapping[str, Any], layout: RunArtifactLay
         return {"spec": spec.model_dump(mode="json")}
 
     def explore(state: SupervisorState) -> dict[str, Any]:
-        graph, elements = components["explorer"].explore(state["target_url"])
+        explorer = components["explorer"]
+        set_spec = getattr(explorer, "set_spec", None)
+        if callable(set_spec) and state.get("spec"):
+            set_spec(Spec.model_validate(state["spec"]))
+        graph, elements = explorer.explore(state["target_url"])
         emit(state, "page_discovered", agent="explorer", payload={
             "url": state["target_url"], "page_count": len(graph.nodes), "element_count": len(elements),
         })
