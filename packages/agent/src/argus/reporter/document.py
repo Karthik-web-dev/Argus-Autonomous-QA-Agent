@@ -11,6 +11,7 @@ import asyncio
 import base64
 import html
 import re
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlparse
@@ -84,25 +85,52 @@ def _image_tag(path: Path | None) -> str:
     return f'<img src="data:image/png;base64,{data}" alt="Screenshot at the failing step">'
 
 
+_URL_IN_TEXT = re.compile(r"(?:https?://[^\s'\"),;]+|(?<![\w/])/[\w.-]+(?:/[\w.-]+)+)")
+
+
+def _named_paths(report: BugReport) -> list[str]:
+    """Paths the bug itself is about: named in what happened, or recorded as affected."""
+    paths = [urlparse(match).path or match for match in _URL_IN_TEXT.findall(_observed(report))]
+    paths += list(report.affected_paths)
+    return list(dict.fromkeys(path.rstrip(".:,;") for path in paths if path and path != "/"))
+
+
 def _where_to_look(report: BugReport, target_url: str) -> str:
-    """Point a developer at the failing place, using only what was observed."""
+    """Point a developer at the failing place, using only what was observed.
+
+    Requests the bug names come first; other failures on the page (a broken image seen
+    while testing a form) are left out, so the pointer matches the bug."""
     esc = html.escape
     evidence = report.evidence
-    hints = [f"<code>{esc(event.method)} {esc(urlparse(event.url).path or event.url)}</code> returned HTTP {event.status}"
-             for event in evidence.network if event.status is not None and event.status >= 400][:2]
+    named = _named_paths(report)
+    hints: list[str] = []
+    if named:
+        for path in named[:2]:
+            calls = [event for event in evidence.network if urlparse(event.url).path == path]
+            if not calls:
+                hints.append(f"<code>{esc(path)}</code>")
+                continue
+            first = calls[0]
+            statuses = sorted({str(event.status) for event in calls if event.status is not None})
+            count = f"{len(calls)} requests to" if len(calls) > 1 else "the request"
+            hints.append(f"{count} <code>{esc(first.method)} {esc(path)}</code>"
+                         + (f" (HTTP {', '.join(statuses)})" if statuses else ""))
+    else:
+        # Only what went wrong during the test's own steps, not while the page first loaded.
+        hints = [f"<code>{esc(event.method)} {esc(urlparse(event.url).path or event.url)}</code> returned HTTP {event.status}"
+                 for event in evidence.network if event.status is not None and event.status >= 400
+                 and event.step_index is not None][:2]
     if not hints:
         hints = [f"browser error <code>{esc(event.message[:160])}</code>"
-                 for event in evidence.console if event.level == "error"
+                 for event in evidence.console if event.level == "error" and event.step_index is not None
                  and not event.message.startswith("Failed to load resource")][:1]
     if not hints and evidence.failed_step_index is not None and evidence.failed_step_index < len(evidence.steps):
         step = evidence.steps[evidence.failed_step_index]
         hints = [f"the step “{esc(describe_step(step, target_url))}”"]
-    if not hints and report.affected_paths:
-        hints = [f"<code>{esc(path)}</code>" for path in report.affected_paths[:2]]
     if not hints:
         return "The steps above; no failing request or browser error was recorded."
     lead = "; ".join(hints)
-    if report.evidence.actual and "success message" in (report.actual or ""):
+    if "success message" in (report.actual or ""):
         lead += ", while the page showed a success message"
     return lead[0].upper() + lead[1:] + "."
 
@@ -122,12 +150,8 @@ def _merge(reports: list[BugReport]) -> tuple[list[BugReport], dict[str, int]]:
 
 
 def _where(report: BugReport, target_url: str) -> str:
-    if report.affected_paths:
-        return ", ".join(report.affected_paths[:3])
-    for event in report.evidence.network:
-        if event.status is not None and event.status >= 400:
-            return urlparse(event.url).path or target_url
-    return target_url
+    named = _named_paths(report)
+    return ", ".join(named[:3]) if named else target_url
 
 
 def build_report_html(reports: list[BugReport], *, target_url: str, run_id: str) -> str:
@@ -276,6 +300,25 @@ _HEADER = ('<div style="width:100%;font:8px Helvetica,Arial,sans-serif;color:#6b
 
 
 async def render_pdf(html_source: str, destination: Path) -> Path:
+    """Render HTML to PDF with Chromium.
+
+    Chromium runs as a subprocess, which on Windows needs a Proactor event loop. Servers
+    such as ``uvicorn --reload`` run on a Selector loop there, so render on a private
+    Proactor loop in a worker thread instead of failing with NotImplementedError."""
+    if sys.platform == "win32" and not isinstance(asyncio.get_running_loop(), asyncio.ProactorEventLoop):
+        return await asyncio.to_thread(_render_on_proactor, html_source, destination)
+    return await _render_pdf(html_source, destination)
+
+
+def _render_on_proactor(html_source: str, destination: Path) -> Path:
+    loop = asyncio.ProactorEventLoop()  # type: ignore[attr-defined]  # Windows only
+    try:
+        return loop.run_until_complete(_render_pdf(html_source, destination))
+    finally:
+        loop.close()
+
+
+async def _render_pdf(html_source: str, destination: Path) -> Path:
     from playwright.async_api import async_playwright
 
     destination.parent.mkdir(parents=True, exist_ok=True)

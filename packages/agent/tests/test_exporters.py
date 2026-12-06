@@ -160,4 +160,19 @@ def test_pdf_points_at_the_failing_request_instead_of_generic_advice(tmp_path):
     _run(tmp_path, [_report()])
     page = (tmp_path / "bug_report.html").read_text("utf-8")
     assert "Where to look" in page and "Recommended action" not in page
-    assert "<code>POST /api/orders</code> returned HTTP 500" in page
+    assert "The request <code>POST /api/orders</code> (HTTP 500)" in page
+
+
+def test_where_to_look_ignores_unrelated_page_load_failures():
+    from argus.reporter.document import _where, _where_to_look
+
+    evidence = Evidence(network=[
+        NetworkEvent(method="GET", url="http://shop.test/static/img/loaf.png", status=404),
+        NetworkEvent(method="POST", url="http://shop.test/api/saved-baskets", status=201, step_index=0),
+        NetworkEvent(method="POST", url="http://shop.test/api/saved-baskets", status=201, step_index=0)])
+    report = BugReport(id="r", severity="P2", title="Double submit", category="functional",
+                       expected="One save", evidence=evidence,
+                       actual="Double activation sent duplicate POST requests to http://shop.test/api/saved-baskets")
+    assert _where(report, TARGET) == "/api/saved-baskets"
+    hint = _where_to_look(report, TARGET)
+    assert "2 requests to <code>POST /api/saved-baskets</code>" in hint and "loaf" not in hint
