@@ -187,32 +187,35 @@ def build_report_html(reports: list[BugReport], *, target_url: str, run_id: str)
 <title>Argus bug report: {esc(target_url)}</title>
 <style>
   @page {{ size: A4; margin: 20mm 18mm 18mm; }}
-  body {{ font-family: "Times New Roman", Times, serif; color: #1a1a1a; font-size: 11pt; line-height: 1.45; margin: 0; }}
-  h1, h2, .label, th, .cover-title, .code, .aside b {{ font-family: Helvetica, Arial, sans-serif; }}
+  body {{ font-family: Helvetica, Arial, sans-serif; color: #2b2b33; font-size: 10.5pt; line-height: 1.5; margin: 0; }}
   .page {{ page-break-before: always; }}
-  .label {{ font-size: 9pt; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #6b6b6b; margin: 0 0 4px; }}
-  h1 {{ font-size: 19pt; margin: 0 0 14px; line-height: 1.2; }}
-  h2 {{ font-size: 11.5pt; margin: 16px 0 5px; }}
+  .label {{ font-size: 9pt; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #f26522; margin: 0 0 4px; }}
+  h1 {{ font-size: 20pt; color: #1e1b33; margin: 0 0 8px; line-height: 1.2; padding-bottom: 8px; border-bottom: 2px solid #f26522; }}
+  h2 {{ font-size: 13pt; color: #1e1b33; margin: 16px 0 5px; }}
   p {{ margin: 0 0 8px; }}
   ol, ul {{ margin: 0 0 8px; padding-left: 20px; }} li {{ margin: 2px 0; }}
-  table {{ width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: 10pt; }}
-  th {{ background: #2b2b2b; color: #fff; text-align: left; font-size: 9pt; padding: 6px 8px; font-weight: 700; }}
-  td {{ border: 1px solid #cfcfcf; padding: 6px 8px; vertical-align: top; }}
-  .fields td {{ background: #f4f4f4; }}
-  .grid td:first-child {{ width: 28%; }} .grid td span {{ color: #6b6b6b; font-size: 9pt; }}
-  .glance td:first-child, .legend td:first-child {{ white-space: nowrap; font-family: Helvetica, Arial, sans-serif; }}
-  code {{ font-family: Consolas, "Courier New", monospace; font-size: 9pt; word-break: break-all; }}
-  img {{ max-width: 100%; max-height: 105mm; border: 1px solid #cfcfcf; display: block; margin: 4px 0 8px; }}
-  .muted {{ color: #6b6b6b; }}
-  .aside {{ border-left: 3px solid #2b2b2b; background: #f4f4f4; padding: 8px 12px; }}
-  .cover {{ padding-top: 40mm; }}
+  li::marker {{ color: #f26522; }}
+  table {{ width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: 9.5pt; }}
+  th {{ background: #1e1b33; color: #fff; text-align: left; font-size: 9pt; padding: 6px 8px; font-weight: 700; }}
+  td {{ border: 1px solid #e6e2de; padding: 6px 8px; vertical-align: top; }}
+  tr:nth-child(odd) td {{ background: #f7f6f4; }}
+  .fields th {{ background: #f7f6f4; color: #6b6b78; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .05em; border: 1px solid #e6e2de; }}
+  .fields td {{ background: #fff; font-weight: 700; color: #1e1b33; }}
+  .grid td:first-child {{ width: 28%; }} .grid td span {{ color: #6b6b78; font-size: 9pt; font-weight: 400; }}
+  .glance td:first-child, .legend td:first-child {{ white-space: nowrap; font-weight: 700; color: #f26522; }}
+  code {{ font-family: Consolas, "Courier New", monospace; font-size: 8.5pt; word-break: break-all; }}
+  img {{ max-width: 100%; max-height: 105mm; border: 1px solid #e6e2de; display: block; margin: 4px 0 8px; }}
+  .muted {{ color: #6b6b78; }}
+  .aside {{ border-left: 3px solid #f26522; background: #fff3ec; padding: 8px 12px; }}
+  .aside b {{ color: #1e1b33; }}
+  .cover {{ padding-top: 30mm; }}
   .cover .label {{ font-size: 10pt; }}
-  .cover-title {{ font-size: 34pt; font-weight: 700; line-height: 1.1; margin: 10px 0 6px; }}
-  .cover-sub {{ font-size: 13pt; color: #3d3d3d; margin-bottom: 34px; }}
-  .contents {{ list-style: none; padding: 0; border-top: 1px solid #cfcfcf; }}
-  .contents li {{ padding: 7px 0; border-bottom: 1px solid #cfcfcf; }}
-  .code {{ display: inline-block; width: 64px; font-weight: 700; font-size: 10pt; }}
-  .prepared {{ margin-top: 40mm; color: #6b6b6b; font-size: 10pt; }}
+  .cover-title {{ font-size: 34pt; font-weight: 700; color: #1e1b33; line-height: 1.1; margin: 10px 0 6px; }}
+  .cover-sub {{ font-size: 13pt; color: #6b6b78; margin-bottom: 30px; padding-bottom: 14px; border-bottom: 3px solid #f26522; }}
+  .contents {{ list-style: none; padding: 0; border-top: 1px solid #e6e2de; }}
+  .contents li {{ padding: 7px 0; border-bottom: 1px solid #e6e2de; }}
+  .code {{ display: inline-block; width: 64px; font-weight: 700; font-size: 10pt; color: #f26522; }}
+  .prepared {{ margin-top: 30mm; color: #6b6b78; font-size: 9.5pt; padding-top: 10px; border-top: 1px solid #e6e2de; }}
 </style></head><body>
 <section class="cover">
   <p class="label">Argus · Autonomous QA</p>
@@ -246,8 +249,8 @@ def build_report_html(reports: list[BugReport], *, target_url: str, run_id: str)
 </body></html>"""
 
 
-_HEADER = ('<div style="width:100%;font:8px Helvetica,Arial,sans-serif;color:#6b6b6b;padding:0 18mm;'
-           'display:flex;justify-content:space-between"><span>ARGUS · Autonomous QA · Bug Report</span>'
+_HEADER = ('<div style="width:100%;font:8px Helvetica,Arial,sans-serif;color:#6b6b78;padding:0 18mm;'
+           'display:flex;justify-content:space-between"><span><b style="color:#f26522">ARGUS</b> · Autonomous QA · Bug Report</span>'
            '<span class="pageNumber"></span></div>')
 
 
