@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>A-04 Hover and Keyboard Probe Rig</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 24px; }
+    header { margin-bottom: 24px; }
+    .card { border: 1px solid #d0d7de; border-radius: 8px; padding: 16px; margin-bottom: 16px; max-width: 420px; }
+
+    /* Bug 1 (A-04 / PR-06): hover-only Delete hidden via display:none, no keyboard access */
+    .hover-only-card .delete-action { display: none; }
+    .hover-only-card:hover .delete-action { display: inline-block; }
+
+    /* Bug 2 (A-04): opacity:0 yet still focusable via Tab */
+    .ghost-actions { opacity: 0; pointer-events: none; }
+    .ghost-card:hover .ghost-actions { opacity: 1; pointer-events: auto; }
+
+    /* Bug 3 (A-04): keyboard focusable via :focus-within, but mouseenter opens sticky menu with no dismiss */
+    .sticky-menu-panel { display: none; margin-top: 8px; padding: 8px; border: 1px solid #888; }
+    #menu-sticky-wrap:focus-within .sticky-menu-panel { display: block; }
+
+    /* Clean counterpart: hidden via display:none until hover OR :focus-within, dismisses cleanly */
+    .clean-disclosure .clean-submenu { display: none; margin-top: 8px; }
+    .clean-disclosure:hover .clean-submenu,
+    .clean-disclosure:focus-within .clean-submenu { display: block; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 id="rig-title">Hover and Keyboard Probe Rig</h1>
+    <p id="rig-subtitle">Deterministic fixture for hover-revealed accessibility bugs.</p>
+  </header>
+
+  <main>
+    <article id="card-hover-only" class="card hover-only-card">
+      <h2>Article with hover-only delete</h2>
+      <p>Summary of article body.</p>
+      <button type="button" class="delete-action">Delete</button>
+    </article>
+
+    <article id="card-opacity-focus" class="card ghost-card">
+      <h2>Card with opacity-zero focusable control</h2>
+      <div class="ghost-actions">
+        <button type="button">Ghost Edit</button>
+      </div>
+    </article>
+
+    <div id="menu-sticky-wrap" class="card" tabindex="0" onmouseenter="document.getElementById('sticky-panel').style.display='block'">
+      <span>More Options</span>
+      <div id="sticky-panel" class="sticky-menu-panel">
+        <button type="button">Export CSV</button>
+      </div>
+    </div>
+
+    <div id="clean-card" class="card clean-disclosure">
+      <button type="button">Accessible Actions</button>
+      <div class="clean-submenu">
+        <a href="#help">View Help</a>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
