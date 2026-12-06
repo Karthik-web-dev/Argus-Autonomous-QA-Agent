@@ -291,6 +291,8 @@ async def _action_payload(page: Page, step: Step, step_index: int, case: TestCas
 _EMPTY_STATE = re.compile(
     r"\b(is empty|are empty|empty (?:basket|cart|bag|list)|0 items?|no items|nothing (?:here|yet|added|in))\b",
     re.IGNORECASE)
+# Above this many characters, type_text inserts the text at once instead of key by key.
+_LONG_TEXT = 500
 
 
 _MOUSE_POSITIONS: weakref.WeakKeyDictionary[Page, tuple[float, float]] = weakref.WeakKeyDictionary()
@@ -800,7 +802,15 @@ async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = 
         elif step.action == "fill":
             await locator.fill(step.value or "", timeout=step.timeout_ms)
         elif step.action == "type_text":
-            await locator.press_sequentially(step.value or "", timeout=step.timeout_ms)
+            text = step.value or ""
+            if len(text) > _LONG_TEXT:
+                # Thousands of single keystrokes outlast the step timeout. Insert the text
+                # in one input event instead, like a paste; the browser still applies
+                # maxlength, which is what long-input checks are about.
+                await locator.click(timeout=step.timeout_ms)
+                await page.keyboard.insert_text(text)
+            else:
+                await locator.press_sequentially(text, timeout=step.timeout_ms)
         elif step.action == "hover":
             await locator.hover(timeout=step.timeout_ms)
         elif step.action == "press":

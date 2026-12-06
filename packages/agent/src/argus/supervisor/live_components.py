@@ -152,15 +152,12 @@ class LiveExplorer:
                 emit_coverage=False,
             )
         )
-        # The graph can contain multiple captures of a control in different
-        # states. Keep a stable first-seen catalog for the binder.
-        elements: dict[str, ElementCatalogEntry] = {}
-        for node in graph.nodes:
-            if not node.captured:
-                continue
-            for element in node.elements:
-                elements.setdefault(element.id, element)
-        return graph, list(elements.values())
+        # The graph has a capture of each control per state it was seen in. Take each
+        # from a state where it is visible, recording the clicks (a "Sign in" button
+        # opening a dialog) that reach that state, so tests can open it first.
+        from argus.agents.reveal import catalog_with_reveals
+
+        return graph, catalog_with_reveals(graph)
 
 
 class LivePlaybook:

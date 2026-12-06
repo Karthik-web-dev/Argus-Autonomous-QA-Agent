@@ -213,9 +213,10 @@ def define_check(
                     steps.append(Step(action="click", locator=submit.semantic_locator))
                 steps.append(Step(action="assert_refresh_mid_flow", locator=target.semantic_locator))
             else:
-                group_controls = [element for element in elements
-                                  if element.visible and element.form_group == target.form_group]
-                steps.extend(Step(action="press", value="Tab") for _ in group_controls)
+                # Fill the rest of the form validly first, so only the keyboard decides
+                # whether it submits (an empty required field would block it anyway).
+                steps = [*_sibling_fills(elements, target), *steps]
+                steps.extend(Step(action="press", value="Tab") for _ in range(_tabs_to_submit(elements, target)))
                 steps.append(Step(action="press", value="Enter"))
                 steps.append(Step(action="assert_keyboard_submit"))
         elif flow == "mobile":
@@ -260,6 +261,26 @@ def _submit_for(elements: Sequence[ElementCatalogEntry], target: ElementCatalogE
                  if element.visible and element.enabled and element.role.casefold() == "button"
                  and element.form_group == target.form_group
                  and any(word in element.name.casefold() for word in _SUBMIT_WORDS)), None)
+
+
+def _tabs_to_submit(elements: Sequence[ElementCatalogEntry], target: ElementCatalogEntry) -> int:
+    """Tab presses from ``target`` to its form's submit button (catalog order is DOM order).
+
+    Zero (press Enter in the field itself, which submits a form natively) when no submit
+    button follows it. Counting every control in the form overshoots by one, landing on
+    whatever comes next: in a dialog, its Close button."""
+    if target.form_group is None:
+        return 0
+    group = [element for element in elements if element.visible and element.enabled
+             and element.form_group == target.form_group]
+    if target not in group:
+        return 0
+    start = group.index(target)
+    submit = next((index for index, element in enumerate(group[start + 1:], start + 1)
+                   if element.role.casefold() == "button"
+                   and any(word in element.name.casefold() for word in _SUBMIT_WORDS + ("continue", "sign in", "log in", "send"))),
+                  None)
+    return 0 if submit is None else submit - start
 
 
 def _sibling_fills(elements: Sequence[ElementCatalogEntry], target: ElementCatalogEntry) -> list[Step]:
