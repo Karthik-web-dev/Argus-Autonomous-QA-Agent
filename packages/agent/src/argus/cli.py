@@ -234,7 +234,6 @@ def crawl(
     print(f"App graph: {output}")
 
 
-
 def _console_safe(text: str) -> str:
     """Make text printable on consoles whose encoding cannot show box-drawing characters."""
     encoding = sys.stdout.encoding or "utf-8"
@@ -293,3 +292,42 @@ def verify(
     if result.output_tail:
         typer.echo(_console_safe(result.output_tail), err=True)
     raise typer.Exit(2)
+
+
+@app.command()
+def explore(
+    url: str = typer.Argument(..., help="Starting HTTP(S) URL for spec-guided exploration"),
+    spec: str = typer.Option("", "--spec", help="Product spec description or path to Markdown spec file"),
+    output: Path = typer.Option(  # noqa: B008
+        Path("artifacts/app_graph.json"), "--output", help="Validated AppGraph JSON output"
+    ),
+    max_pages: int = typer.Option(50, "--max-pages", min=1, help="Maximum pages to visit"),
+    max_steps: int = typer.Option(100, "--max-steps", min=1, max=100, help="Maximum exploration actions"),
+) -> None:
+    """Explore an application with the spec-guided LLM policy and crawler fallback."""
+    from argus.agents.explorer import explore_app
+    from argus.models import ModelConfigurationError, ModelGateway
+
+    spec_text: str | None = None
+    if spec:
+        spec_path = Path(spec)
+        spec_text = spec_path.read_text(encoding="utf-8") if spec_path.is_file() else spec
+
+    gateway: ModelGateway | None
+    try:
+        gateway = ModelGateway()
+    except ModelConfigurationError:
+        gateway = None
+
+    graph = asyncio.run(
+        explore_app(
+            url,
+            output,
+            gateway=gateway,
+            spec=spec_text,
+            max_pages=max_pages,
+            max_steps=max_steps,
+        )
+    )
+    print(f"[green]Explore complete[/green]: {len(graph.nodes)} states, {len(graph.edges)} transitions")
+    print(f"App graph: {output}")

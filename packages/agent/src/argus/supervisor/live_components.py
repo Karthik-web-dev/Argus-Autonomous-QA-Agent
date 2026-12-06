@@ -119,21 +119,34 @@ class LiveExplorer:
         self,
         layout: RunArtifactLayout,
         *,
+        gateway: ModelGateway | None = None,
+        run_id: str | None = None,
+        spec: Spec | None = None,
         on_screencast_frame: Callable[[dict], None] | None = None,
         on_action: Callable[[dict], None] | None = None,
     ) -> None:
         self.layout = layout
+        self.gateway = gateway
+        self.run_id = run_id
+        self.spec = spec
         self.on_screencast_frame = on_screencast_frame
         self.on_action = on_action
 
+    def set_spec(self, spec: Spec) -> None:
+        self.spec = spec
+
     def explore(self, target_url: str) -> tuple[AppGraph, list[ElementCatalogEntry]]:
-        from argus.agents.explorer_crawler import crawl_app
+        from argus.agents.explorer import explore_app
 
         graph_path = self.layout.run_dir / "app_graph.json"
         graph = asyncio.run(
-            crawl_app(
+            explore_app(
                 target_url,
                 graph_path,
+                gateway=self.gateway,
+                spec=self.spec,
+                run_id=self.run_id or self.layout.run_dir.name,
+                layout=self.layout,
                 on_screencast_frame=self.on_screencast_frame,
                 on_action=self.on_action,
             )
@@ -720,6 +733,8 @@ def build_live_components(
         ),
         "explorer": lambda: LiveExplorer(
             layout,
+            gateway=gateway,
+            run_id=run_id,
             on_screencast_frame=on_screencast_frame,
             on_action=on_action,
         ),
