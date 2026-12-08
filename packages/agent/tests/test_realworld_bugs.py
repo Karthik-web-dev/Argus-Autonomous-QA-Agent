@@ -483,6 +483,8 @@ def test_vs01_profile_canvas_chart_flag_toggle(browser, flags: str, should_stay_
     with page_on(browser, flags) as page:
         page.get_by_role("link", name="Profile").click()
         page.locator("#profile-stats-chart").wait_for(state="visible")
+        # The chart is drawn only after /api/stats answers; wait for it, or "before" is a blank canvas.
+        page.get_by_text("8 stories · 50 favorites · 3 comments").wait_for()
         tag = page.locator("#profile-stats-chart").evaluate("el => el.tagName")
         assert classify_surface(tag) == "canvas"
         before_png = page.locator("#profile-stats-chart").evaluate("c => c.toDataURL()")
