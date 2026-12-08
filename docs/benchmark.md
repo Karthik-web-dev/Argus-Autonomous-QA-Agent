@@ -121,6 +121,27 @@ Run cost and time (time to first found bug, cost per found bug) are read from th
 3. Score with `--clean`: no manifest bug can match, so every report is a false positive unless a human marks it `bonus` (a real bug in the base app; fix it or record it).
 4. Report the count per app next to the planted-build scores. A clean build should give **zero** reports.
 
+## Held-out procedure
+
+The held-out split measures whether Argus generalizes: different instances of the dev bug classes, in different places, that no detector was tuned against.
+
+- **Where it lives:** a private `argus-heldout` repository, never this one. It holds `heldout.patch` (the planted bugs, behind the same `BUGS` flag mechanism), `manifest.json` (same schema, `split: held-out`, no `source`) and its own verification tests.
+- **Who may read it:** the benchmark owner (Dev C). Anyone changing detectors, oracles, playbook checks or prompts must not read it, and no detector change may be made "to catch" a held-out bug. A held-out bug that Argus misses stays missed until the next held-out set.
+- **Never copy** held-out bug details into this repo, issues, PRs, commit messages, prompts or specs.
+
+### Running it
+
+1. Start from a clean checkout of `main`.
+2. Check that the patch still applies: `python benchmarks/scripts/heldout.py check <argus-heldout>`. If it does not, the owner rebases the patch onto the current apps.
+3. Run the benchmark with the patch applied for the duration of the run:
+   `python benchmarks/scripts/run_benchmark.py --url <app> --heldout <argus-heldout>`
+   It applies the patch, waits while you restart the app under test with the held-out flags (see the private README), runs Argus, then reverts the patch, even if the run fails.
+4. Score against the private manifest:
+   `python benchmarks/scripts/score.py --app <app> --split held-out --manifest <argus-heldout>/manifest.json --reports <run>/reports/bug_reports.json`
+5. Report held-out recall next to dev recall. Publish counts and per-family numbers only, not bug details.
+
+`heldout.py apply` / `revert` do the same steps by hand. Neither prints the patch.
+
 ## Running the scorer
 
 ```
