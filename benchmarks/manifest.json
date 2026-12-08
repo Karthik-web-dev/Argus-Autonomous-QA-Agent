@@ -609,7 +609,7 @@
       "flag": "BUGS=BUG-FN-06",
       "source": {
         "file": "apps/sample-realworld/index.html",
-        "line": 121
+        "line": 185
       }
     },
     {
@@ -638,7 +638,7 @@
       "flag": "BUGS=BUG-FN-07",
       "source": {
         "file": "apps/sample-realworld/index.html",
-        "line": 130
+        "line": 194
       }
     },
     {
@@ -666,7 +666,7 @@
       "flag": "BUGS=BUG-FN-08",
       "source": {
         "file": "apps/sample-realworld/index.html",
-        "line": 102
+        "line": 162
       }
     },
     {
@@ -694,7 +694,7 @@
       "flag": "BUGS=BUG-FN-09",
       "source": {
         "file": "apps/sample-realworld/index.html",
-        "line": 124
+        "line": 188
       }
     },
     {
@@ -721,7 +721,7 @@
       "flag": "BUGS=BUG-NW-01",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 254
+        "line": 270
       }
     },
     {
@@ -752,7 +752,7 @@
       "flag": "BUGS=BUG-NW-02",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 317
+        "line": 333
       }
     },
     {
@@ -781,7 +781,7 @@
       "flag": "BUGS=BUG-NW-03",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 273
+        "line": 289
       }
     },
     {
@@ -810,7 +810,113 @@
       "flag": "BUGS=BUG-NW-04",
       "source": {
         "file": "apps/sample-realworld/index.html",
-        "line": 111
+        "line": 164
+      }
+    },
+    {
+      "id": "BUG-A11Y-01",
+      "app": "sample-realworld",
+      "class": "hover-only-control",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P1",
+      "title": "Story card Delete button is hidden via display:none until hover",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Hover over a story card in the feed",
+        "Try reaching Delete via Tab keyboard navigation"
+      ],
+      "expected": "The story card Delete button is visible or reachable by keyboard",
+      "actual": "Delete uses display:none until hover and is unreachable by keyboard",
+      "oracle": [
+        "hover-only-control"
+      ],
+      "flag": "BUGS=BUG-A11Y-01",
+      "source": {
+        "file": "apps/sample-realworld/index.html",
+        "line": 13
+      }
+    },
+    {
+      "id": "BUG-TM-01",
+      "app": "sample-realworld",
+      "class": "stuck-loader",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P2",
+      "title": "Feed loading spinner never resolves",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Open the feed or click Refresh"
+      ],
+      "expected": "The feed loading spinner stops once stories render",
+      "actual": "The loading spinner and aria-busy stay active after stories load",
+      "oracle": [
+        "temporal-stuck-loader"
+      ],
+      "flag": "BUGS=BUG-TM-01",
+      "source": {
+        "file": "apps/sample-realworld/index.html",
+        "line": 108
+      }
+    },
+    {
+      "id": "BUG-TM-02",
+      "app": "sample-realworld",
+      "class": "silent-update",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P3",
+      "title": "Comment list updates silently without aria-live",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Open a story",
+        "Post a comment"
+      ],
+      "expected": "Comment additions are inside an aria-live region or status announcement",
+      "actual": "Comment list has no aria-live attribute and feedback appears outside live regions",
+      "oracle": [
+        "temporal-silent-update"
+      ],
+      "flag": "BUGS=BUG-TM-02",
+      "source": {
+        "file": "apps/sample-realworld/index.html",
+        "line": 61
+      }
+    },
+    {
+      "id": "BUG-VS-01",
+      "app": "sample-realworld",
+      "class": "stale-canvas-chart",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P2",
+      "title": "Profile stats canvas chart stays stale after updates",
+      "routes": [
+        "/",
+        "/profile"
+      ],
+      "trigger_steps": [
+        "Open Profile to render the canvas stats chart",
+        "Return to the feed and favorite a story",
+        "Return to Profile and click Refresh chart"
+      ],
+      "expected": "The canvas chart redraws to reflect updated story and favorite counts",
+      "actual": "The canvas keeps its initial stale bars even though live workspace stats changed",
+      "oracle": [
+        "stale-canvas-chart",
+        "cross-view"
+      ],
+      "flag": "BUGS=BUG-VS-01",
+      "source": {
+        "file": "apps/sample-realworld/index.html",
+        "line": 70
       }
     },
     {
