@@ -1,7 +1,8 @@
-"""The planted functional bugs in apps/sample-realworld (BUG-FN-01..09).
+"""The planted functional and network/correlation bugs in apps/sample-realworld.
 
 Each bug shows when its flag is on and is gone when it is off, and the clean app
-passes every journey. Backend bugs are checked over HTTP; frontend bugs in a browser.
+passes every journey. Backend bugs are checked over HTTP; frontend and B-06 oracle
+targets are verified in a real headless browser.
 """
 
 from __future__ import annotations
@@ -225,3 +226,159 @@ def test_clean_ui_journeys(browser):
         page.get_by_label("Title", exact=True).fill("Fresh story")
         page.get_by_role("button", name="Publish story").click()
         page.get_by_role("button", name="Fresh story", exact=True).wait_for()
+
+
+# ------------------------------------------- PR-04 network / correlation bugs
+
+
+def _b06_execute(base_url: str, steps_data: list[dict], network: list[dict], snapshots: list[str],
+                 expected: str) -> list:
+    from argus.oracles import Execution, evaluate
+    from argus_contracts.models import (
+        Evidence,
+        NetworkEvent,
+        Step,
+        StepEvidence,
+        TestCase,
+        TestResult,
+    )
+
+    steps = [Step(**item) for item in steps_data]
+    net_events = [NetworkEvent(**item) for item in network]
+    step_evidence = [StepEvidence(step_index=idx, dom_snapshot=snap) for idx, snap in enumerate(snapshots)]
+    evidence = Evidence(steps=steps, expected=expected, network=net_events, step_evidence=step_evidence)
+    case = TestCase(id="tc-nw-check", journey="Network check", description="Verify B-06 target",
+                    steps=steps, expected=expected)
+    result = TestResult(test_id=case.id, verdict="PASS", evidence=evidence, duration_ms=1)
+    return evaluate(Execution(test_case=case, result=result, target_url=base_url))
+
+
+@pytest.mark.parametrize("flags, expected_status", [("", 200), ("BUG-NW-01", 500)])
+def test_nw01_bookmark_api_status_flag_toggle(flags, expected_status):
+    with workbench(flags) as base:
+        code, data = call(base, "POST", SLUG + "/bookmark")
+        assert code == expected_status
+        if expected_status == 200:
+            assert data["bookmarked"] is True
+
+
+@pytest.mark.parametrize("flags, want_bug", [("", False), ("BUG-NW-01", True)])
+def test_nw01_500_behind_success_toast_triggers_correlation_oracle(browser, flags, want_bug):
+    with page_on(browser, flags) as page:
+        captured: list[dict] = []
+        page.on("response", lambda resp: captured.append({
+            "url": resp.url,
+            "method": resp.request.method,
+            "status": resp.status,
+            "step_index": 1,
+            "resource_type": "fetch",
+        }) if "/api/stories/" in resp.url and "/bookmark" in resp.url else None)
+
+        before = page.locator("body").aria_snapshot()
+        page.get_by_role("button", name="Bookmark Welcome to the Workbench", exact=True).click()
+        page.locator("#toast:not([hidden])").wait_for()
+        toast_text = page.locator("#toast").inner_text()
+        after = page.locator("body").aria_snapshot()
+
+        assert ("successfully" in toast_text) is want_bug
+        assert [ev["status"] for ev in captured] == [500 if want_bug else 200]
+        findings = _b06_execute(
+            page.url,
+            [{"action": "goto", "value": "/"}, {"action": "click", "locator": "role=button[name=Bookmark]"}],
+            captured,
+            [before, after],
+            "Bookmark saves and reflects server outcome",
+        )
+        correlation_hits = [f for f in findings if f.oracle_id == "correlation"]
+        assert bool(correlation_hits) is want_bug
+        if want_bug:
+            assert "HTTP 500" in correlation_hits[0].actual and "success message" in correlation_hits[0].actual
+
+
+@pytest.mark.parametrize("flags, want_title", [("", "Updated Title"), ("BUG-NW-02", "Welcome to the Workbench")])
+def test_nw02_stale_data_after_update_flag_toggle(flags, want_title):
+    with workbench(flags) as base:
+        code, put_data = call(base, "PUT", SLUG, {"title": "Updated Title", "topics": "welcome, community"})
+        assert code == 200 and put_data["story"]["title"] == "Updated Title"
+        list_data = call(base, "GET", "/api/stories?page=1")[1]["stories"]
+        first = next(item for item in list_data if item["slug"] == "welcome-to-the-workbench")
+        assert first["title"] == want_title
+
+
+@pytest.mark.parametrize("flags, want_bug", [("", False), ("BUG-NW-02", True)])
+def test_nw02_stale_feed_triggers_invariant_oracle(browser, flags, want_bug):
+    with page_on(browser, flags) as page:
+        responses = []
+        page.on("response", lambda resp: responses.append(resp) if "/api/stories" in resp.url else None)
+        open_welcome(page)
+        page.get_by_role("button", name="Edit story").click()
+        page.get_by_label("Story title").fill("Updated Workbench")
+        with page.expect_response(lambda r: "/api/stories?page=" in r.url):
+            page.get_by_role("button", name="Save changes").click()
+        page.locator("#edit-dialog").wait_for(state="hidden")
+        page.locator("#article-dialog [data-close]").click()
+        page.wait_for_timeout(100)
+
+        card_title = page.locator('article[data-slug="welcome-to-the-workbench"] h2').inner_text()
+        assert card_title == ("Welcome to the Workbench" if want_bug else "Updated Workbench")
+
+        recorded = [{
+            "url": resp.url,
+            "method": resp.request.method,
+            "status": resp.status,
+            "step_index": 2 if resp.request.method == "PUT" else 0,
+            "resource_type": "fetch",
+            "request_body": resp.request.post_data,
+            "response_body": resp.text(),
+        } for resp in responses]
+        findings = _b06_execute(
+            page.url,
+            [
+                {"action": "goto", "value": "/"},
+                {"action": "fill", "locator": "role=textbox[name=Story title]", "value": "Updated Workbench"},
+                {"action": "click", "locator": "role=button[name=Save changes]"},
+            ],
+            recorded,
+            ["", "", ""],
+            "Story feed reflects updated title",
+        )
+        invariant_hits = [f for f in findings if f.oracle_id == "invariant" and "PUT /api/stories" in f.actual]
+        assert bool(invariant_hits) is want_bug
+
+
+@pytest.mark.parametrize("flags, want_bug", [("", False), ("BUG-NW-04", True)])
+def test_nw04_double_submit_creates_duplicates(browser, flags, want_bug):
+    with page_on(browser, flags) as page:
+        posts: list[dict] = []
+        page.on("response", lambda resp: posts.append({
+            "url": resp.url,
+            "method": resp.request.method,
+            "status": resp.status,
+            "step_index": 2,
+            "resource_type": "fetch",
+            "request_body": resp.request.post_data,
+        }) if resp.request.method == "POST" and resp.url.endswith("/api/stories") else None)
+
+        page.get_by_role("button", name="Write a story").click()
+        page.get_by_label("Title", exact=True).fill("Double Submit Story")
+        page.get_by_role("button", name="Publish story").dblclick()
+        page.locator("#story-dialog").wait_for(state="hidden")
+        page.wait_for_timeout(250)
+
+        cards = page.locator("article.story h2", has_text="Double Submit Story")
+        assert cards.count() == (2 if want_bug else 1)
+        assert len(posts) == (2 if want_bug else 1)
+
+        findings = _b06_execute(
+            page.url,
+            [
+                {"action": "goto", "value": "/"},
+                {"action": "fill", "locator": "role=textbox[name=Title]", "value": "Double Submit Story"},
+                {"action": "double_click", "locator": "role=button[name=Publish story]"},
+            ],
+            posts,
+            ["", "", ""],
+            "Double-clicking Publish story sends at most one request",
+        )
+        dup_hits = [f for f in findings if f.oracle_id == "correlation" and "2 times" in f.actual]
+        assert bool(dup_hits) is want_bug
