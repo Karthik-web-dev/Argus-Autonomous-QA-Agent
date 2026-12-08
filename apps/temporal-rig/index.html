@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Temporal rig</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 24px; max-width: 900px; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid #d0d7de; font-size: 14px; }
+    code { font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>Temporal rig</h1>
+  <p>Each rule has a planted bug (positive) and a clean version (negative). Pages take
+    <code>?bugs=ID,ID</code> to turn on only those bugs and <code>?clean</code> to turn all off;
+    with no query every bug is on.</p>
+  <table>
+    <thead><tr><th>ID</th><th>Rule</th><th>Bug</th><th>Positive</th><th>Negative</th></tr></thead>
+    <tbody>
+      <tr><td>TR-01</td><td><code>temporal-stuck-loader</code></td><td>Spinner never stops</td><td><a href="oracle_rig.html?bugs=TR-01">bug</a></td><td><a href="oracle_rig.html?clean">clean</a></td></tr>
+      <tr><td>TR-02</td><td><code>temporal-silent-update</code></td><td>Status shown outside a live region</td><td><a href="oracle_rig.html?bugs=TR-02">bug</a></td><td><a href="oracle_rig.html?clean">clean</a></td></tr>
+      <tr><td>TR-03</td><td><code>temporal-stale-expanded</code></td><td><code>aria-expanded</code> stays false while open</td><td><a href="oracle_rig.html?bugs=TR-03">bug</a></td><td><a href="oracle_rig.html?clean">clean</a></td></tr>
+      <tr><td>TR-04</td><td><code>temporal-focus-dialog</code></td><td>Dialog opens without taking focus</td><td><a href="oracle_rig.html?bugs=TR-04">bug</a></td><td><a href="oracle_rig.html?clean">clean</a></td></tr>
+      <tr><td>TR-05</td><td><code>temporal-focus-menu</code></td><td>Menu opens without taking focus</td><td><a href="oracle_rig.html?bugs=TR-05">bug</a></td><td><a href="oracle_rig.html?clean">clean</a></td></tr>
+      <tr><td>TR-06</td><td><code>temporal-focus-disclosure</code></td><td>Re-render loses focus</td><td><a href="oracle_rig.html?bugs=TR-06">bug</a></td><td><a href="oracle_rig.html?clean">clean</a></td></tr>
+      <tr><td>HP-01</td><td><code>hover-only-control</code></td><td>Control only reachable by hover</td><td><a href="hover_probe_rig.html?bugs=HP-01">bug</a></td><td><a href="hover_probe_rig.html?clean">clean</a></td></tr>
+      <tr><td>HP-02</td><td><code>hover-opacity-focusable</code></td><td>Invisible control still focusable</td><td><a href="hover_probe_rig.html?bugs=HP-02">bug</a></td><td><a href="hover_probe_rig.html?clean">clean</a></td></tr>
+      <tr><td>HP-03</td><td><code>hover-stuck-menu</code></td><td>Hover menu never closes</td><td><a href="hover_probe_rig.html?bugs=HP-03">bug</a></td><td><a href="hover_probe_rig.html?clean">clean</a></td></tr>
+      <tr><td>—</td><td>observer settle (A-05)</td><td>Busy region, animation and status update settle; decorative pulse does not block</td><td colspan="2"><a href="settle_rig.html">settle_rig.html</a></td></tr>
+    </tbody>
+  </table>
+</body>
+</html>
