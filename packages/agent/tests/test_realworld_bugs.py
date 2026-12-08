@@ -1,8 +1,8 @@
-"""The planted functional and network/correlation bugs in apps/sample-realworld.
+"""The planted functional, network/correlation, a11y, temporal, and canvas bugs in apps/sample-realworld.
 
 Each bug shows when its flag is on and is gone when it is off, and the clean app
-passes every journey. Backend bugs are checked over HTTP; frontend and B-06 oracle
-targets are verified in a real headless browser.
+passes every journey. Backend bugs are checked over HTTP; frontend, B-06 oracle,
+hover, temporal, and canvas targets are verified in a real headless browser.
 """
 
 from __future__ import annotations
@@ -382,3 +382,118 @@ def test_nw04_double_submit_creates_duplicates(browser, flags, want_bug):
         )
         dup_hits = [f for f in findings if f.oracle_id == "correlation" and "2 times" in f.actual]
         assert bool(dup_hits) is want_bug
+
+
+# ----------------------------------------- PR-06 a11y, temporal, and canvas bugs
+
+
+def _run_async(coro):
+    import asyncio
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coro).result()
+
+
+def test_a11y01_hover_only_delete_flag_toggle_and_hover_probe(tmp_path: Path):
+    from argus.browser.session import BrowserSessionFactory
+    from argus.perception.hover_probe import ORACLE_HOVER_ONLY, probe_page_hover
+    from argus_contracts.artifacts import RunArtifactLayout
+
+    async def probe(url: str):
+        layout = RunArtifactLayout(tmp_path / "runs", "pr06-hover").initialize()
+        async with BrowserSessionFactory(artifact_dir=layout.artifacts_dir) as factory:
+            session, _ = await factory.new_context()
+            try:
+                await session.page.goto(url, wait_until="domcontentloaded")
+                await session.page.get_by_role("button", name="Welcome to the Workbench", exact=True).wait_for()
+                return await probe_page_hover(session.page, url=url)
+            finally:
+                await session.close()
+
+    with workbench("") as clean_url:
+        clean = _run_async(probe(clean_url))
+        assert [f for f in clean.findings if f.oracle_id == ORACLE_HOVER_ONLY] == []
+
+    with workbench("BUG-A11Y-01") as buggy_url:
+        buggy = _run_async(probe(buggy_url))
+        hits = [f for f in buggy.findings if f.oracle_id == ORACLE_HOVER_ONLY and "Delete" in f.actual]
+        assert hits and "display:none" in hits[0].actual
+
+
+def _run_temporal_on_workbench(tmp_path: Path, flags: str, steps_data: list[dict]) -> list[str]:
+    import asyncio
+
+    from argus.agents.tester import execute_case
+    from argus.browser.session import BrowserSessionFactory
+    from argus.oracles import Execution, TemporalOracle
+    from argus_contracts.artifacts import RunArtifactLayout
+    from argus_contracts.models import Step, TestCase, TestResult
+
+    layout = RunArtifactLayout(tmp_path / "runs", f"tm-{abs(hash(flags))}").initialize()
+    case = TestCase(id="tc-tm", journey="Temporal", description="Check temporal target",
+                    steps=[Step(**item) for item in steps_data])
+
+    async def run_one(url: str):
+        async with BrowserSessionFactory(artifact_dir=layout.artifacts_dir) as factory:
+            session, _ = await factory.new_context("chromium", artifact_id="tm")
+            try:
+                return await execute_case(session, case, layout, initial_url=url + "/")
+            finally:
+                await session.close()
+
+    with workbench(flags) as url:
+        verdict, evidence, elapsed = _run_async(asyncio.wait_for(run_one(url), timeout=90))
+        assert verdict == "PASS", evidence.actual
+        result = TestResult(test_id=case.id, verdict=verdict, evidence=evidence, duration_ms=elapsed)
+        return sorted(f.oracle_id for f in TemporalOracle().evaluate(Execution(test_case=case, result=result, target_url=url)))
+
+
+@pytest.mark.parametrize("flags, expected", [("", []), ("BUG-TM-01", ["temporal-stuck-loader"])])
+def test_tm01_feed_spinner_never_resolves(tmp_path: Path, flags: str, expected: list[str]):
+    hits = _run_temporal_on_workbench(tmp_path, flags, [
+        {"action": "click", "locator": 'role=button[name="Refresh"]', "timeout_ms": 4000},
+    ])
+    assert hits == expected
+
+
+def test_tm02_silent_comment_update_flag_toggle(browser, tmp_path: Path):
+    for flags, want_live in (("", "polite"), ("BUG-TM-02", None)):
+        with page_on(browser, flags) as page:
+            open_welcome(page)
+            assert page.locator("#comment-list").get_attribute("aria-live") == want_live
+            page.get_by_label("Add a comment").fill("Checking announcement")
+            page.get_by_role("button", name="Post comment").click()
+            page.locator("#comment-list .comment").nth(2).wait_for()
+            assert page.locator("#comment-list").get_attribute("aria-live") == want_live
+
+    for flags, expected in (("", []), ("BUG-TM-02", ["temporal-silent-update"])):
+        hits = _run_temporal_on_workbench(tmp_path, flags, [
+            {"action": "click", "locator": 'role=button[name="Welcome to the Workbench"]', "timeout_ms": 4000},
+            {"action": "fill", "locator": 'role=textbox[name="Add a comment"]', "value": "Silent note", "timeout_ms": 4000},
+            {"action": "click", "locator": 'role=button[name="Post comment"]', "timeout_ms": 4000},
+        ])
+        assert hits == expected
+
+
+@pytest.mark.parametrize("flags, should_stay_stale", [("", False), ("BUG-VS-01", True)])
+def test_vs01_profile_canvas_chart_flag_toggle(browser, flags: str, should_stay_stale: bool):
+    from argus.vision.classifier import classify_surface
+
+    with page_on(browser, flags) as page:
+        page.get_by_role("link", name="Profile").click()
+        page.locator("#profile-stats-chart").wait_for(state="visible")
+        tag = page.locator("#profile-stats-chart").evaluate("el => el.tagName")
+        assert classify_surface(tag) == "canvas"
+        before_png = page.locator("#profile-stats-chart").evaluate("c => c.toDataURL()")
+
+        page.get_by_role("button", name="Back to feed").click()
+        page.get_by_role("button", name="Favorite Welcome to the Workbench", exact=True).click()
+        page.locator('article[data-slug="welcome-to-the-workbench"] button.favorite', has_text="♥ 5").wait_for()
+
+        page.get_by_role("link", name="Profile").click()
+        page.get_by_role("button", name="Refresh chart").click()
+        page.get_by_text("8 stories · 51 favorites · 3 comments").wait_for()
+        after_png = page.locator("#profile-stats-chart").evaluate("c => c.toDataURL()")
+
+        assert (before_png == after_png) is should_stay_stale

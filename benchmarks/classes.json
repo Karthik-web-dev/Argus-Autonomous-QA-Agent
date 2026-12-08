@@ -196,6 +196,27 @@
       ]
     },
     {
+      "id": "hover-only-control",
+      "family": "a11y",
+      "title": "Control revealed on hover is unreachable by keyboard",
+      "signals": [
+        "hover-only-control"
+      ]
+    },
+    {
+      "id": "stale-canvas-chart",
+      "family": "visual",
+      "title": "Canvas chart shows stale metrics after data changes",
+      "signals": [
+        "stale-canvas-chart",
+        "canvas-stale",
+        "vision-stale-chart",
+        "cross-view",
+        "spec-assertion",
+        "assert"
+      ]
+    },
+    {
       "id": "stuck-loader",
       "family": "temporal",
       "title": "Loading indicator never stops",

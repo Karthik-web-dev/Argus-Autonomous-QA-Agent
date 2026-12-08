@@ -52,6 +52,10 @@ BUGS=DEMO docker compose up --build sample-app
 | `BUG-NW-02` | BE | Feed list returns stale pre-edit data after updating a story |
 | `BUG-NW-03` | BE | A favorite is committed twice after a short delay |
 | `BUG-NW-04` | FE | Double-clicking Publish story creates duplicate stories |
+| `BUG-A11Y-01` | FE | Card Delete button uses `display:none` until hover |
+| `BUG-TM-01` | FE | Feed loading spinner never resolves |
+| `BUG-TM-02` | FE | Comment list updates silently (no `aria-live`) |
+| `BUG-VS-01` | FE | Profile canvas stats chart goes stale after updates |
 
 Ground truth for each bug is in `benchmarks/manifest.json`. `packages/agent/tests/test_realworld_bugs.py` checks that every bug appears with its flag on and is gone with it off, and that the clean app passes every journey.
 
@@ -59,10 +63,11 @@ Ground truth for each bug is in `benchmarks/manifest.json`. `packages/agent/test
 
 ## Routes
 
-- `GET /` serves the app.
+- `GET /` and `GET /profile` serve the app and profile stats canvas view.
 - `GET /api/stories?topic=<topic>&page=<n>` lists stories, 5 per page.
 - `GET /api/stories/<slug>` returns one story with its comments.
 - `GET /api/topics` lists available topics.
+- `GET /api/stats` returns workspace counts (`stories`, `favorites`, `comments`, `authors`).
 - `POST /api/users` signs up (`username`, `email`, `password`).
 - `POST /api/auth/session` signs in (`username`, `password`).
 - `POST /api/stories` publishes a story.

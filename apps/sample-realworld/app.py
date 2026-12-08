@@ -15,6 +15,10 @@ Planted functional bugs (all off unless named in ``BUGS``; ``BUGS=DEMO`` turns a
     BUG-NW-02  BE  the story feed shows stale pre-edit data after updating a story
     BUG-NW-03  BE  a favorite is committed twice after a short delay
     BUG-NW-04  FE  double-clicking Publish story creates duplicate stories
+    BUG-A11Y-01 FE  card Delete button is display:none until hovered (unreachable by keyboard)
+    BUG-TM-01  FE  feed loading spinner never resolves
+    BUG-TM-02  FE  comment list updates silently without aria-live
+    BUG-VS-01  FE  profile canvas stats chart goes stale after updates
 
 The FE bugs are switched in index.html from the ``bugs`` list that /api/stories returns.
 """
@@ -42,7 +46,8 @@ class BugRegistry:
 
 ALL_BUGS = ("BUG-FN-01", "BUG-FN-02", "BUG-FN-03", "BUG-FN-04", "BUG-FN-05",
             "BUG-FN-06", "BUG-FN-07", "BUG-FN-08", "BUG-FN-09",
-            "BUG-NW-01", "BUG-NW-02", "BUG-NW-03", "BUG-NW-04")
+            "BUG-NW-01", "BUG-NW-02", "BUG-NW-03", "BUG-NW-04",
+            "BUG-A11Y-01", "BUG-TM-01", "BUG-TM-02", "BUG-VS-01")
 PAGE_SIZE = 5
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -141,7 +146,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         query = parse_qs(parsed.query)
-        if parsed.path == "/":
+        if parsed.path in {"/", "/profile"}:
             self._send(200, Path(__file__).with_name("index.html").read_bytes(), "text/html; charset=utf-8")
         elif parsed.path == "/api/stories":
             tag = query.get("topic", [""])[0].lower()
@@ -177,6 +182,17 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 topics = sorted({tag for story in articles for tag in story["tagList"]})
             self._send(200, {"topics": topics})
+        elif parsed.path == "/api/stats":
+            with LOCK:
+                stats = {
+                    "stories": len(articles),
+                    "favorites": sum(int(story["favoritesCount"]) for story in articles),
+                    "comments": sum(len(story["comments"]) for story in articles),
+                    "authors": len({story["author"] for story in articles}),
+                    "currentUser": current_user,
+                    "bugs": [bug_id for bug_id in ALL_BUGS if BUGS.bug(bug_id)],
+                }
+            self._send(200, stats)
         elif parsed.path == "/api/health":
             self._send(200, {"ok": True})
         else:

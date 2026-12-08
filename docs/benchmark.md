@@ -7,7 +7,7 @@ The benchmark measures how many planted bugs Argus finds and how much noise it r
 | File | What it holds |
 |---|---|
 | `benchmarks/manifest.schema.json` | JSON Schema for a manifest (draft 2020-12). |
-| `benchmarks/manifest.json` | The **dev** split: 36 planted bugs, with source locations. |
+| `benchmarks/manifest.json` | The **dev** split: 40 planted bugs, with source locations. |
 | Private held-out manifest (not in this repo) | The **held-out** split, same schema, **no `source` field** (the schema rejects one). Kept by the benchmark lead. |
 | `benchmarks/classes.json` | The bug classes Argus claims and the signals that identify each one. |
 | `benchmarks/overrides.json` | Human decisions that beat the matching rule. |
@@ -26,7 +26,7 @@ Each bug has: `id`, `app`, `class`, `split` (`dev` / `held-out`), `layer` (`FE` 
 
 Variants of one symptom are one class. "Accepts -3", "accepts 0" and "accepts 2.5" are all *bad number accepted*. A class is claimed (**proven**) only when at least one of its planted bugs is **found** (below).
 
-## The 36 dev bugs
+## The 40 dev bugs
 
 | ID | App | Class | Layer |
 |---|---|---|---|
@@ -60,6 +60,10 @@ Variants of one symptom are one class. "Accepts -3", "accepts 0" and "accepts 2.
 | BUG-NW-02 | sample-realworld | stale-data-after-update | BE |
 | BUG-NW-03 | sample-realworld | duplicate-write | BE |
 | BUG-NW-04 | sample-realworld | double-submit | FE |
+| BUG-A11Y-01 | sample-realworld | hover-only-control | FE |
+| BUG-TM-01 | sample-realworld | stuck-loader | FE |
+| BUG-TM-02 | sample-realworld | silent-update | FE |
+| BUG-VS-01 | sample-realworld | stale-canvas-chart | FE |
 | TR-01 | temporal-rig | stuck-loader | FE |
 | TR-02 | temporal-rig | silent-update | FE |
 | TR-03 | temporal-rig | stale-expanded | FE |
@@ -67,7 +71,7 @@ Variants of one symptom are one class. "Accepts -3", "accepts 0" and "accepts 2.
 | TR-05 | temporal-rig | focus-menu | FE |
 | TR-06 | temporal-rig | focus-lost | FE |
 
-All 33 are **dev**: every one was seen while Argus was being built. Held-out bugs must be planted by someone who is not tuning the agent, and kept out of this repo until the final measurement.
+All 40 are **dev**: every one was seen while Argus was being built. Held-out bugs must be planted by someone who is not tuning the agent, and kept out of this repo until the final measurement.
 
 ## Matching rule
 
