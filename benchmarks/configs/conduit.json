@@ -1,0 +1,8 @@
+{
+  "name": "conduit",
+  "app": "sample-realworld",
+  "runs": 3,
+  "replays": 5,
+  "flags": "BUG-FN-01,BUG-FN-02,BUG-FN-03,BUG-FN-04,BUG-FN-05,BUG-FN-06,BUG-FN-07,BUG-FN-08,BUG-FN-09,BUG-NW-03",
+  "spec": "Workbench is a story-sharing site. Visitors browse a paginated feed of stories (5 per page), filter by topic, and open a story to read it and its comments. People can sign up with a username, a valid email and a password of at least 8 characters, and sign in. Signed-in or not, a person can write a story (a title is required), edit a story, delete it, post comments, and favorite stories; counts update right away. Closing the editor with unsaved changes asks before discarding them."
+}
