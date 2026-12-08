@@ -590,8 +590,10 @@ class BudgetManager:
         if elapsed >= self.policy.max_wall_seconds:
             return (
                 "wall_time",
-                f"Run {self.run_id!r} exceeded the {self.policy.max_wall_seconds:g}s wall-time budget "
-                f"({elapsed:.1f}s elapsed).",
+                (
+                    f"Run {self.run_id!r} exceeded the {self.policy.max_wall_seconds:g}s wall-time budget "
+                    f"({elapsed:.1f}s elapsed)."
+                ),
             )
         if self.steps_used > self.policy.max_steps:
             return (
@@ -611,8 +613,10 @@ class BudgetManager:
         if self.dollars_used > self.policy.max_dollars:
             return (
                 "dollars",
-                f"Run {self.run_id!r} exceeded the ${self.policy.max_dollars:.4f} spend budget "
-                f"(${self.dollars_used:.4f} spent).",
+                (
+                    f"Run {self.run_id!r} exceeded the ${self.policy.max_dollars:.4f} spend budget "
+                    f"(${self.dollars_used:.4f} spent)."
+                ),
             )
         return None
 
@@ -830,15 +834,15 @@ def release_run_credentials(run_id: str) -> None:
 
 
 __all__ = [
+    "DEFAULT_MODEL_PRICING",
+    "SECRET_PLACEHOLDER_RE",
     "BudgetKillSwitch",
     "BudgetLimitKind",
     "BudgetManager",
     "BudgetPolicy",
     "CredentialLeakError",
     "CredentialStore",
-    "DEFAULT_MODEL_PRICING",
     "ModelPricing",
-    "SECRET_PLACEHOLDER_RE",
     "configured_model_specs",
     "estimate_cost_usd",
     "get_run_budget",

@@ -8,14 +8,13 @@ import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 
 import pytest
 from argus import api
 from argus.agents.tester import execute_case
 from argus.browser.session import BrowserSessionFactory
 from argus.graph.build import run_supervisor
-from argus.models import ModelGateway, ModelRoute, ModelSettings, TIERS
+from argus.models import TIERS, ModelGateway, ModelRoute, ModelSettings
 from argus.safety import (
     BudgetKillSwitch,
     BudgetManager,
@@ -320,10 +319,10 @@ def _login_app() -> Iterator[str]:
     received_passwords: list[str] = []
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, format, *args):  # noqa: A002
+        def log_message(self, format, *args):
             return
 
-        def do_GET(self):  # noqa: N802
+        def do_GET(self):
             body = (
                 b"<!doctype html><html><body>"
                 b"<form id='login'>"

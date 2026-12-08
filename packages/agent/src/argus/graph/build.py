@@ -600,6 +600,7 @@ def run_supervisor(
     and an API key), each run is traced with its run id and worker count as metadata.
     """
     from langgraph.checkpoint.sqlite import SqliteSaver
+
     from argus.models import BudgetExceeded
     from argus.safety.budget import (
         BudgetKillSwitch,
