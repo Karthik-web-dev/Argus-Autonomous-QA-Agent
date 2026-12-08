@@ -78,7 +78,7 @@ BENCHMARK_DENOMINATORS: dict[str, CoverageDenominators] = {
     ),
     "sample-realworld": CoverageDenominators(
         routes=("/",),
-        forms=("/::login-form", "/::story-form"),
+        forms=("/::login-form", "/::register-form", "/::story-form", "/::edit-form", "/::comment-form"),
     ),
 }
 

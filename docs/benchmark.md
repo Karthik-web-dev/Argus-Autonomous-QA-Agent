@@ -7,7 +7,7 @@ The benchmark measures how many planted bugs Argus finds and how much noise it r
 | File | What it holds |
 |---|---|
 | `benchmarks/manifest.schema.json` | JSON Schema for a manifest (draft 2020-12). |
-| `benchmarks/manifest.json` | The **dev** split: 25 planted bugs, with source locations. |
+| `benchmarks/manifest.json` | The **dev** split: 33 planted bugs, with source locations. |
 | Private held-out manifest (not in this repo) | The **held-out** split, same schema, **no `source` field** (the schema rejects one). Kept by the benchmark lead. |
 | `benchmarks/classes.json` | The bug classes Argus claims and the signals that identify each one. |
 | `benchmarks/overrides.json` | Human decisions that beat the matching rule. |
@@ -26,7 +26,7 @@ Each bug has: `id`, `app`, `class`, `split` (`dev` / `held-out`), `layer` (`FE` 
 
 Variants of one symptom are one class. "Accepts -3", "accepts 0" and "accepts 2.5" are all *bad number accepted*. A class is claimed (**proven**) only when at least one of its planted bugs is **found** (below).
 
-## The 25 dev bugs
+## The 33 dev bugs
 
 | ID | App | Class | Layer |
 |---|---|---|---|
@@ -48,6 +48,14 @@ Variants of one symptom are one class. "Accepts -3", "accepts 0" and "accepts 2.
 | SH-08 | demo-shop | missing-required-validation | FE |
 | SH-09 | demo-shop | empty-action-accepted | BE |
 | BUG-FN-01 | sample-realworld | double-count | BE |
+| BUG-FN-02 | sample-realworld | invalid-email-accepted | BE |
+| BUG-FN-03 | sample-realworld | server-error-on-input | BE |
+| BUG-FN-04 | sample-realworld | edit-loses-data | BE |
+| BUG-FN-05 | sample-realworld | pagination-duplicates | BE |
+| BUG-FN-06 | sample-realworld | stale-count | FE |
+| BUG-FN-07 | sample-realworld | unsaved-changes-lost | FE |
+| BUG-FN-08 | sample-realworld | missing-validation-message | FE |
+| BUG-FN-09 | sample-realworld | stale-list-after-delete | FE |
 | BUG-NW-03 | sample-realworld | duplicate-write | BE |
 | TR-01 | temporal-rig | stuck-loader | FE |
 | TR-02 | temporal-rig | silent-update | FE |
@@ -56,7 +64,7 @@ Variants of one symptom are one class. "Accepts -3", "accepts 0" and "accepts 2.
 | TR-05 | temporal-rig | focus-menu | FE |
 | TR-06 | temporal-rig | focus-lost | FE |
 
-All 25 are **dev**: every one was seen while Argus was being built. Held-out bugs must be planted by someone who is not tuning the agent, and kept out of this repo until the final measurement.
+All 33 are **dev**: every one was seen while Argus was being built. Held-out bugs must be planted by someone who is not tuning the agent, and kept out of this repo until the final measurement.
 
 ## Matching rule
 
@@ -166,7 +174,7 @@ Canonical multi-route Conduit reference (aligned with `fixtures/app_graph.json` 
 Starter Workbench single-page target (`apps/sample-realworld`):
 
 - **Routes (1):** `/`
-- **Forms (2):** `/::login-form`, `/::story-form`
+- **Forms (5):** `/::login-form`, `/::register-form`, `/::story-form`, `/::edit-form`, `/::comment-form`
 - **Spec journeys & elements:** Determined per-run from `Spec.journeys` and the captured catalog.
 
 ```json
@@ -197,7 +205,10 @@ Starter Workbench single-page target (`apps/sample-realworld`):
       ],
       "forms": [
         "/::login-form",
-        "/::story-form"
+        "/::register-form",
+        "/::story-form",
+        "/::edit-form",
+        "/::comment-form"
       ]
     }
   }
