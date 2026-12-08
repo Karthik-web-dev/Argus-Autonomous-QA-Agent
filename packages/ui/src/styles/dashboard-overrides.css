@@ -14,7 +14,22 @@
 .floating-findings .finding-list{max-height:390px;overflow:auto}
 .floating-findings .text-action{padding:10px 2px 2px;text-align:left}
 .trace-ok{color:#82b997;font-weight:500}
+.dashboard-shell[data-focus-mode="on"][data-focus-sidebar="collapsed"] .dashboard-rail{width:0;min-width:0;height:0;padding:0;border:0;overflow:hidden;opacity:0;pointer-events:none}
+.dashboard-shell[data-focus-mode="on"][data-focus-sidebar="collapsed"] .dashboard-main{left:0}
+.dashboard-shell[data-focus-mode="on"] .split-handle.vertical{display:none}
+.dashboard-shell[data-focus-mode="on"][data-focus-phase="agent_running"] .workspace-top{grid-template-columns:minmax(0,50%) minmax(0,50%)!important}
+.dashboard-shell[data-focus-mode="on"][data-focus-phase="agent_running"] .findings-panel{gap:10px;padding-bottom:10px;overflow:auto}
+.dashboard-shell[data-focus-mode="on"][data-focus-phase="findings_streaming"] .workspace-top{grid-template-columns:minmax(0,30%) minmax(0,70%)!important}
+.dashboard-shell[data-focus-mode="on"][data-focus-phase="run_complete"] .workspace-layout.is-running-complete .workspace-top{grid-template-columns:minmax(0,1fr)!important}
+.dashboard-shell[data-focus-mode="on"][data-focus-phase="run_complete"] .workspace-layout.is-running-complete .browser-panel{display:none}
+.dashboard-shell[data-focus-mode="on"][data-focus-phase="run_complete"] .workspace-layout.is-running-complete .findings-panel{border-radius:8px}
+@media(prefers-reduced-motion:no-preference){
+  .dashboard-rail{transition:width .28s cubic-bezier(.22,1,.36,1),opacity .2s ease}
+  .dashboard-main{transition:left .28s cubic-bezier(.22,1,.36,1)}
+  .workspace-top{transition:grid-template-columns .3s cubic-bezier(.22,1,.36,1)}
+}
 @media(max-width:760px){
+  .dashboard-shell[data-focus-mode="on"][data-focus-sidebar="collapsed"] .dashboard-main{margin-top:0}
   .dashboard-fullscreen{padding-top:56px}
   .dashboard-fullscreen .dashboard-main{top:56px;left:0;right:0;bottom:0}
   .dashboard-fullscreen .workspace-layout{height:calc(100dvh - 85px)}
