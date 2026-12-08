@@ -1,29 +1,53 @@
+"""Score an Argus run against the benchmark manifest (rules in docs/benchmark.md).
+
+    python benchmarks/scripts/score.py --app demo-shop --reports runs/<id>/reports/bug_reports.json
+    python benchmarks/scripts/score.py --app demo-shop --clean --reports <clean-build run>/bug_reports.json
+"""
+
 from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-def score(manifest: dict, run: dict) -> dict[str, float | int]:
-    expected = {bug["id"] for bug in manifest["bugs"] if bug.get("verified", False)}
-    reported = {finding.get("bug_id") for finding in run.get("findings", []) if finding.get("bug_id")}
-    true_positive = len(expected & reported)
-    false_positive = len(reported - expected)
-    false_negative = len(expected - reported)
-    precision = true_positive / len(reported) if reported else 0.0
-    recall = true_positive / len(expected) if expected else 0.0
-    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
-    return {"true_positive": true_positive, "false_positive": false_positive,
-            "false_negative": false_negative, "precision": precision, "recall": recall, "f1": f1}
+from matching import assign, candidate_from_report, metrics  # noqa: E402
+
+BENCH = Path(__file__).resolve().parents[1]
+
+
+def _load(path: Path) -> dict | list:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def score(*, manifest: dict, classes: dict, reports: list[dict], app: str, split: str = "dev",
+          overrides: list[dict] = (), clean: bool = False) -> dict:
+    bugs = [bug for bug in manifest["bugs"] if bug["app"] == app and bug["split"] == split]
+    candidates = [candidate_from_report(report, app) for report in reports]
+    # On a clean build no planted bug is switched on, so nothing can match one.
+    assignment = assign([] if clean else bugs, candidates, classes["classes"], overrides=overrides)
+    result = metrics([] if clean else bugs, assignment, classes["classes"])
+    result.update(app=app, split=split, clean_build=clean)
+    result["outcomes"] = [outcome.__dict__ for outcome in assignment.outcomes]
+    return result
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Score an Argus benchmark run against verified ground truth")
-    parser.add_argument("--manifest", type=Path, default=Path(__file__).parents[1] / "manifest.json")
-    parser.add_argument("--run", type=Path, required=True)
+    parser = argparse.ArgumentParser(description="Score an Argus run against the benchmark manifest")
+    parser.add_argument("--reports", type=Path, required=True, help="bug_reports.json from the run")
+    parser.add_argument("--app", required=True, help="app name as used in the manifest")
+    parser.add_argument("--split", choices=("dev", "held-out"), default="dev")
+    parser.add_argument("--manifest", type=Path, default=BENCH / "manifest.json")
+    parser.add_argument("--classes", type=Path, default=BENCH / "classes.json")
+    parser.add_argument("--overrides", type=Path, default=BENCH / "overrides.json")
+    parser.add_argument("--clean", action="store_true", help="the run was on the clean build")
     args = parser.parse_args()
-    result = score(json.loads(args.manifest.read_text()), json.loads(args.run.read_text()))
+    overrides = _load(args.overrides)["overrides"] if args.overrides.exists() else []
+    result = score(manifest=_load(args.manifest), classes=_load(args.classes),
+                   reports=_load(args.reports), app=args.app, split=args.split,
+                   overrides=overrides, clean=args.clean)
     print(json.dumps(result, indent=2))
 
 

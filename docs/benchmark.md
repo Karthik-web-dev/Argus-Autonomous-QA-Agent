@@ -1,10 +1,135 @@
 # Benchmark protocol
 
-The benchmark tracks seeded bugs independently from agent findings. `benchmarks/manifest.json` is the source of truth for bug IDs, expected signals, affected journeys, and severity. Keep expected labels out of the agent prompt and runtime inputs.
+The benchmark measures how many planted bugs Argus finds and how much noise it reports. The ground truth is fixed **before** anything is measured, and it is never given to the agent: no manifest content goes into prompts, specs or runtime inputs.
 
-Record each run as JSON under `benchmarks/runs/`, then score precision, recall, F1, reproducibility, and generated-test pass rate with `benchmarks/scripts/score.py`. A bug counts as found only when a reported finding maps to its manifest ID and passes the configured evidence gate. Do not report benchmark figures until runs have been reviewed against ground truth.
+## Files
 
-The starter manifest contains 25 reserved entries; replace each placeholder with a verified planted defect before using it to claim coverage.
+| File | What it holds |
+|---|---|
+| `benchmarks/manifest.schema.json` | JSON Schema for a manifest (draft 2020-12). |
+| `benchmarks/manifest.json` | The **dev** split: 25 planted bugs, with source locations. |
+| Private held-out manifest (not in this repo) | The **held-out** split, same schema, **no `source` field** (the schema rejects one). Kept by the benchmark lead. |
+| `benchmarks/classes.json` | The bug classes Argus claims and the signals that identify each one. |
+| `benchmarks/overrides.json` | Human decisions that beat the matching rule. |
+| `benchmarks/scripts/matching.py` | The matching rule and every metric, as pure functions. |
+| `benchmarks/scripts/score.py` | Command-line scorer: a run's `bug_reports.json` in, metrics out. |
+
+## Manifest entries
+
+Each bug has: `id`, `app`, `class`, `split` (`dev` / `held-out`), `layer` (`FE` / `BE`), `severity` (P0–P3), `title`, `routes`, optional `journey`, `trigger_steps`, `expected`, `actual`, `oracle` (the detectors meant to catch it), `flag` (how to switch it on), and, for dev bugs only, `source` (`file`, optional `line`).
+
+`routes` lists page routes and API paths where the bug shows (`/account`, `POST /api/tickets`). A segment written `:param` or `{param}` matches any one segment.
+
+### Classes are an open list
+
+`class` must be an id from `benchmarks/classes.json`. The schema checks only the id's shape, not a fixed list, so **adding a class means adding one entry to `classes.json`** — no schema, scorer or test change. Each class has a `family` (security, input-validation, form-flow, resilience, lists, data-integrity, network, a11y, temporal, visual, performance) and a list of `signals`.
+
+Variants of one symptom are one class. "Accepts -3", "accepts 0" and "accepts 2.5" are all *bad number accepted*. A class is claimed (**proven**) only when at least one of its planted bugs is **found** (below).
+
+## The 25 dev bugs
+
+| ID | App | Class | Layer |
+|---|---|---|---|
+| HD-01 | demo-helpdesk | reflected-xss | FE |
+| HD-02 | demo-helpdesk | silent-truncation | FE |
+| HD-03 | demo-helpdesk | pagination-boundary | FE |
+| HD-04 | demo-helpdesk | server-error-no-feedback | BE |
+| HD-05 | demo-helpdesk | password-exposed | FE |
+| HD-06 | demo-helpdesk | missing-accessible-name | FE |
+| HD-07 | demo-helpdesk | auth-bypass | BE |
+| HD-08 | demo-helpdesk | uncaught-error | BE |
+| SH-01 | demo-shop | broken-image | BE |
+| SH-02 | demo-shop | wrong-total | BE |
+| SH-03 | demo-shop | failure-behind-success | BE |
+| SH-04 | demo-shop | missing-empty-state | FE |
+| SH-05 | demo-shop | uncaught-error | FE |
+| SH-06 | demo-shop | double-submit | FE |
+| SH-07 | demo-shop | broken-link | BE |
+| SH-08 | demo-shop | missing-required-validation | FE |
+| SH-09 | demo-shop | empty-action-accepted | BE |
+| BUG-FN-01 | sample-realworld | double-count | BE |
+| BUG-NW-03 | sample-realworld | duplicate-write | BE |
+| TR-01 | temporal-rig | stuck-loader | FE |
+| TR-02 | temporal-rig | silent-update | FE |
+| TR-03 | temporal-rig | stale-expanded | FE |
+| TR-04 | temporal-rig | focus-dialog | FE |
+| TR-05 | temporal-rig | focus-menu | FE |
+| TR-06 | temporal-rig | focus-lost | FE |
+
+All 25 are **dev**: every one was seen while Argus was being built. Held-out bugs must be planted by someone who is not tuning the agent, and kept out of this repo until the final measurement.
+
+## Matching rule
+
+`matches(bug, candidate, signals_by_class)` in `matching.py`. A reported bug matches a manifest bug when **all** hold:
+
+1. **Same app.**
+2. **Same place:** one of the report's routes matches one of the bug's `routes`, **or** both name the same `journey`. A report's routes are its `goto` targets, its `affected_paths`, and the URLs of requests that returned 4xx/5xx. Routes are compared as lower-case paths with no origin, method, query, fragment or trailing slash.
+3. **Same symptom class:** the report shows at least one signal of the bug's class. A report's signals are its `oracle_id`, the assertion action of its failing step (all assertion actions if no step failed), `http-5xx` if a request returned 5xx, and `console-error` if the console logged an error.
+
+If several bugs match, the first one not yet matched wins.
+
+### Found
+
+A matched bug is **found** when the matching report also reproduced in at least **4 of 5** replays (`evidence.reproduction`: `attempts >= 5` and `successes >= 4`). Matched but not reproduced counts toward *detection rate*, not *recall*.
+
+### Labels for every report
+
+| Label | Meaning |
+|---|---|
+| `match` | First report matching a bug. |
+| `duplicate` | A later report of an already-matched bug. Counts as correct for precision; it shows up in *duplicate rate*. |
+| `bonus` | Real bug, not in the manifest, **confirmed by a human** (via an override). Counts as correct. |
+| `false_positive` | No match and not confirmed. |
+| `needs_review` | No match, but it is in the same place as a manifest bug. Counts as a false positive until a human writes an override. |
+
+### Overrides and second opinion
+
+`benchmarks/overrides.json` lists `{report_id, decision, bug_id?, reviewer, note}`, with `decision` one of `match` (needs `bug_id`), `no_match`, `bonus`, `false_positive`. An override always beats the rule.
+
+An optional LLM second opinion (`assign(..., second_opinion=fn)`) is asked only about `needs_review` reports and only about bugs in the same place. Its matches are labelled `source: second_opinion` so they can be audited. Scores reported publicly use the rule plus human overrides; the second opinion only helps reviewers find overrides to write.
+
+## Metrics
+
+Computed per split (dev and held-out are never mixed) by `metrics()` in `matching.py`.
+
+| Metric | Formula |
+|---|---|
+| Recall | found bugs ÷ bugs in the split |
+| Detection rate | matched bugs (any replay rate) ÷ bugs in the split |
+| Precision | (match + duplicate + bonus reports) ÷ all reports |
+| F1 | 2 · precision · recall ÷ (precision + recall) |
+| False-positive rate | (false_positive + needs_review reports) ÷ all reports |
+| Duplicate rate | duplicate reports ÷ (match + duplicate reports) |
+| Per class / per family recall | found ÷ bugs, grouped by `class` / `family` |
+| Classes proven | classes with at least one found bug |
+| Clean-build false positives | reports on the clean build (see below), minus human-confirmed bonuses |
+
+Run cost and time (time to first found bug, cost per found bug) are read from the run summary when present and reported alongside, not folded into the scores above.
+
+## Clean-build false-positive procedure
+
+1. Start each app with **no** bug flags (`BUGS=` unset; rig pages with `?clean`).
+2. Run Argus with the same settings as the measured run.
+3. Score with `--clean`: no manifest bug can match, so every report is a false positive unless a human marks it `bonus` (a real bug in the base app; fix it or record it).
+4. Report the count per app next to the planted-build scores. A clean build should give **zero** reports.
+
+## Running the scorer
+
+```
+python benchmarks/scripts/score.py --app demo-shop --reports <run>/reports/bug_reports.json
+python benchmarks/scripts/score.py --app demo-shop --clean --reports <clean run>/reports/bug_reports.json
+```
+
+`--split held-out --manifest <private manifest>` scores the held-out split.
+
+## Sign-off
+
+The rules above are frozen once all four teammates sign off. Changing them later means re-scoring every earlier run.
+
+- [ ] Dev A
+- [ ] Dev B
+- [ ] Dev C (lead)
+- [ ] Dev D
 
 ## Coverage metrics
 

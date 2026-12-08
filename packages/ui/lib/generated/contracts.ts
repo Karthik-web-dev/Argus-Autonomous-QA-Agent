@@ -190,6 +190,7 @@ export interface BugReport {
   "severity": "P0" | "P1" | "P2" | "P3";
   "title": string;
   "category": string;
+  "oracle_id"?: string | null;
   "steps"?: Array<Step>;
   "expected": string;
   "actual": string;

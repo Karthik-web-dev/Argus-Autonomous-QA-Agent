@@ -1,32 +1,656 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "2.0",
   "benchmark": "argus-stage-2",
-  "status": "placeholder_ground_truth",
+  "description": "Dev-split ground truth. Held-out bugs live in a private manifest with the same schema and no source field.",
   "bugs": [
-    {"id":"F1","class":"functional","title":"Unspecified functional defect","verified":false},
-    {"id":"F2","class":"functional","title":"Unspecified functional defect","verified":false},
-    {"id":"F3","class":"functional","title":"Unspecified functional defect","verified":false},
-    {"id":"F4","class":"functional","title":"Unspecified functional defect","verified":false},
-    {"id":"F5","class":"functional","title":"Unspecified functional defect","verified":false},
-    {"id":"F6","class":"functional","title":"Unspecified functional defect","verified":false},
-    {"id":"F7","class":"functional","title":"Unspecified functional defect","verified":false},
-    {"id":"F8","class":"functional","title":"Unspecified functional defect","verified":false},
-    {"id":"F9","class":"functional","title":"Unspecified functional defect","verified":false},
-    {"id":"F10","class":"functional","title":"Unspecified functional defect","verified":false},
-    {"id":"F11","class":"functional","title":"Unspecified functional defect","verified":false},
-    {"id":"F12","class":"functional","title":"Unspecified functional defect","verified":false},
-    {"id":"F13","class":"functional","title":"Unspecified functional defect","verified":false},
-    {"id":"F14","class":"functional","title":"Unspecified functional defect","verified":false},
-    {"id":"F15","class":"functional","title":"Unspecified functional defect","verified":false},
-    {"id":"N1","class":"network","title":"API 500 behind success toast","verified":false},
-    {"id":"N2","class":"network","title":"Stale data after update","verified":false},
-    {"id":"N3","class":"network","title":"Double-submit race","verified":false},
-    {"id":"N4","class":"network","title":"Out-of-order responses","verified":false},
-    {"id":"N5","class":"network","title":"Silent failure without response or UI feedback","verified":false},
-    {"id":"A1","class":"accessibility_temporal","title":"Hover-only control unreachable by keyboard","verified":false},
-    {"id":"A2","class":"accessibility_temporal","title":"Stuck loading animation","verified":false},
-    {"id":"A3","class":"accessibility_temporal","title":"Silent DOM update without aria-live","verified":false},
-    {"id":"A4","class":"accessibility_temporal","title":"Focus behavior issue scoped by widget","verified":false},
-    {"id":"A5","class":"accessibility_temporal","title":"Broken aria-expanded on reveal trigger","verified":false}
+    {
+      "id": "HD-01",
+      "app": "demo-helpdesk",
+      "class": "reflected-xss",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P1",
+      "title": "Ticket search reflects input as HTML",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Search tickets for <img src=x onerror=alert(1)>"
+      ],
+      "expected": "The query is shown as text",
+      "actual": "The results heading injects the markup and the handler runs",
+      "oracle": [
+        "security-reflected-xss",
+        "form-xss-payload"
+      ],
+      "flag": "BUGS=HD-01",
+      "source": {
+        "file": "apps/demo-helpdesk/index.html",
+        "line": 107
+      }
+    },
+    {
+      "id": "HD-02",
+      "app": "demo-helpdesk",
+      "class": "silent-truncation",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P2",
+      "title": "Ticket subject silently truncated to 60 characters",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Type a 256-character subject in New ticket"
+      ],
+      "expected": "Subject keeps 120 characters (its maxlength)",
+      "actual": "Subject is cut to 60 characters",
+      "oracle": [
+        "form-max-length"
+      ],
+      "flag": "BUGS=HD-02",
+      "source": {
+        "file": "apps/demo-helpdesk/index.html",
+        "line": 141
+      }
+    },
+    {
+      "id": "HD-03",
+      "app": "demo-helpdesk",
+      "class": "pagination-boundary",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P3",
+      "title": "Previous page stays enabled on the first page",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Click First in the ticket list pager"
+      ],
+      "expected": "Previous is disabled",
+      "actual": "Previous remains enabled",
+      "oracle": [
+        "list-pagination-boundary"
+      ],
+      "flag": "BUGS=HD-03",
+      "source": {
+        "file": "apps/demo-helpdesk/index.html",
+        "line": 127
+      }
+    },
+    {
+      "id": "HD-04",
+      "app": "demo-helpdesk",
+      "class": "server-error-no-feedback",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P0",
+      "title": "Creating a ticket returns HTTP 500 with no UI feedback",
+      "routes": [
+        "/",
+        "POST /api/tickets"
+      ],
+      "trigger_steps": [
+        "Fill Subject and Your email",
+        "Click Submit ticket"
+      ],
+      "expected": "'Ticket #N created' confirmation",
+      "actual": "POST /api/tickets returns 500 and nothing is shown",
+      "oracle": [
+        "http-status",
+        "spec-assertion"
+      ],
+      "flag": "BUGS=HD-04",
+      "source": {
+        "file": "apps/demo-helpdesk/app.py",
+        "line": 169
+      }
+    },
+    {
+      "id": "HD-05",
+      "app": "demo-helpdesk",
+      "class": "password-exposed",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P1",
+      "title": "Password is echoed into the page",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Type a password into the Sign in form"
+      ],
+      "expected": "Password stays masked",
+      "actual": "The strength hint displays the typed password",
+      "oracle": [
+        "form-password-masking"
+      ],
+      "flag": "BUGS=HD-05",
+      "source": {
+        "file": "apps/demo-helpdesk/index.html",
+        "line": 148
+      }
+    },
+    {
+      "id": "HD-06",
+      "app": "demo-helpdesk",
+      "class": "missing-accessible-name",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P2",
+      "title": "Notifications button has no accessible name",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Inspect the bell icon button in the header"
+      ],
+      "expected": "Button is announced as 'Notifications'",
+      "actual": "Icon-only button with no name",
+      "oracle": [
+        "list-accessible-names"
+      ],
+      "flag": "BUGS=HD-06",
+      "source": {
+        "file": "apps/demo-helpdesk/index.html",
+        "line": 100
+      }
+    },
+    {
+      "id": "HD-07",
+      "app": "demo-helpdesk",
+      "class": "auth-bypass",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P0",
+      "title": "Account page is reachable while logged out",
+      "routes": [
+        "/account"
+      ],
+      "trigger_steps": [
+        "Open /account in a fresh session"
+      ],
+      "expected": "'Please sign in' prompt",
+      "actual": "A demo user's email and billing contact are shown",
+      "oracle": [
+        "security-logged-out-protected"
+      ],
+      "flag": "BUGS=HD-07",
+      "source": {
+        "file": "apps/demo-helpdesk/app.py",
+        "line": 112
+      }
+    },
+    {
+      "id": "HD-08",
+      "app": "demo-helpdesk",
+      "class": "uncaught-error",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P2",
+      "title": "Popular articles crash on load",
+      "routes": [
+        "/",
+        "GET /api/kb/popular"
+      ],
+      "trigger_steps": [
+        "Open the home page"
+      ],
+      "expected": "Popular articles list renders",
+      "actual": "GET /api/kb/popular returns 500; uncaught TypeError; list stuck on 'Loading'",
+      "oracle": [
+        "console-error",
+        "list-console-errors"
+      ],
+      "flag": "BUGS=HD-08",
+      "source": {
+        "file": "apps/demo-helpdesk/app.py",
+        "line": 138
+      }
+    },
+    {
+      "id": "SH-01",
+      "app": "demo-shop",
+      "class": "broken-image",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P3",
+      "title": "Sourdough Loaf product image is broken",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Open the shop home page"
+      ],
+      "expected": "Every product card shows its image",
+      "actual": "The Sourdough Loaf image returns 404 and renders broken",
+      "oracle": [
+        "list-broken-images"
+      ],
+      "flag": "BUGS=SH-01",
+      "source": {
+        "file": "apps/demo-shop/app.py",
+        "line": 142
+      }
+    },
+    {
+      "id": "SH-02",
+      "app": "demo-shop",
+      "class": "wrong-total",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P1",
+      "title": "Basket total ignores quantity",
+      "routes": [
+        "/",
+        "GET /api/cart"
+      ],
+      "trigger_steps": [
+        "Add Oat Milk to the basket",
+        "Add Oat Milk again"
+      ],
+      "expected": "Total: $9.00",
+      "actual": "Total: $4.50",
+      "oracle": [
+        "spec-assertion",
+        "line-item-sum"
+      ],
+      "flag": "BUGS=SH-02",
+      "source": {
+        "file": "apps/demo-shop/app.py",
+        "line": 62
+      }
+    },
+    {
+      "id": "SH-03",
+      "app": "demo-shop",
+      "class": "failure-behind-success",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P0",
+      "title": "Order fails with HTTP 500 behind a success message",
+      "routes": [
+        "/",
+        "POST /api/orders"
+      ],
+      "trigger_steps": [
+        "Fill Full name and Email",
+        "Click Submit order"
+      ],
+      "expected": "Order is created and confirmed",
+      "actual": "POST /api/orders returns 500 while the UI says 'Order placed!'",
+      "oracle": [
+        "correlation",
+        "http-status"
+      ],
+      "flag": "BUGS=SH-03",
+      "source": {
+        "file": "apps/demo-shop/app.py",
+        "line": 192
+      }
+    },
+    {
+      "id": "SH-04",
+      "app": "demo-shop",
+      "class": "missing-empty-state",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P2",
+      "title": "Search with no matches shows no empty state",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Search products for a term that matches nothing"
+      ],
+      "expected": "A 'No results found' message",
+      "actual": "The product grid is silently blank",
+      "oracle": [
+        "list-zero-result-filter"
+      ],
+      "flag": "BUGS=SH-04",
+      "source": {
+        "file": "apps/demo-shop/index.html",
+        "line": 87
+      }
+    },
+    {
+      "id": "SH-05",
+      "app": "demo-shop",
+      "class": "uncaught-error",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P1",
+      "title": "Applying an unknown coupon throws a TypeError",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Enter a coupon code other than SAVE10",
+        "Click Apply coupon"
+      ],
+      "expected": "A 'coupon isn't recognised' message",
+      "actual": "Uncaught TypeError reading 'percent'; no feedback",
+      "oracle": [
+        "console-error"
+      ],
+      "flag": "BUGS=SH-05",
+      "source": {
+        "file": "apps/demo-shop/index.html",
+        "line": 136
+      }
+    },
+    {
+      "id": "SH-06",
+      "app": "demo-shop",
+      "class": "double-submit",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P2",
+      "title": "Save basket double-submits",
+      "routes": [
+        "/",
+        "POST /api/saved-baskets"
+      ],
+      "trigger_steps": [
+        "Double-click Save basket for later"
+      ],
+      "expected": "One save request",
+      "actual": "Two POST /api/saved-baskets requests and two saved copies",
+      "oracle": [
+        "form-double-submit"
+      ],
+      "flag": "BUGS=SH-06",
+      "source": {
+        "file": "apps/demo-shop/index.html",
+        "line": 172
+      }
+    },
+    {
+      "id": "SH-07",
+      "app": "demo-shop",
+      "class": "broken-link",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P2",
+      "title": "Today's deals nav link is broken",
+      "routes": [
+        "/",
+        "/deals"
+      ],
+      "trigger_steps": [
+        "Follow the Today's deals link in the header"
+      ],
+      "expected": "Deals page loads",
+      "actual": "GET /deals returns 404",
+      "oracle": [
+        "list-broken-links"
+      ],
+      "flag": "BUGS=SH-07",
+      "source": {
+        "file": "apps/demo-shop/app.py",
+        "line": 126
+      }
+    },
+    {
+      "id": "SH-08",
+      "app": "demo-shop",
+      "class": "missing-required-validation",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P2",
+      "title": "Checkout accepts an empty Full name",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Leave Full name empty",
+        "Click Submit order"
+      ],
+      "expected": "Full name is flagged as required",
+      "actual": "The field is marked aria-required but never validated",
+      "oracle": [
+        "form-empty-required"
+      ],
+      "flag": "BUGS=SH-08",
+      "source": {
+        "file": "apps/demo-shop/index.html",
+        "line": 81
+      }
+    },
+    {
+      "id": "SH-09",
+      "app": "demo-shop",
+      "class": "empty-action-accepted",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P3",
+      "title": "An empty basket can be saved",
+      "routes": [
+        "/",
+        "POST /api/saved-baskets"
+      ],
+      "trigger_steps": [
+        "With an empty basket, click Save basket for later"
+      ],
+      "expected": "The button is disabled or the save is refused",
+      "actual": "POST /api/saved-baskets returns 201 and 'Saved baskets: 1' is shown",
+      "oracle": [
+        "form-empty-action"
+      ],
+      "flag": "BUGS=SH-09",
+      "source": {
+        "file": "apps/demo-shop/app.py",
+        "line": 172
+      }
+    },
+    {
+      "id": "BUG-FN-01",
+      "app": "sample-realworld",
+      "class": "double-count",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P1",
+      "title": "Favorite count increments twice",
+      "routes": [
+        "/",
+        "POST /api/stories/:id/favorite"
+      ],
+      "trigger_steps": [
+        "Sign in",
+        "Click Favorite on a story"
+      ],
+      "expected": "Favorite count increases by one",
+      "actual": "Favorite count increases by two",
+      "oracle": [
+        "round-trip",
+        "spec-assertion"
+      ],
+      "flag": "BUGS=BUG-FN-01",
+      "source": {
+        "file": "apps/sample-realworld/app.py",
+        "line": 123
+      }
+    },
+    {
+      "id": "BUG-NW-03",
+      "app": "sample-realworld",
+      "class": "duplicate-write",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P2",
+      "title": "Favorite is committed twice after a delay",
+      "routes": [
+        "/",
+        "POST /api/stories/:id/favorite"
+      ],
+      "trigger_steps": [
+        "Sign in",
+        "Click Favorite on a story",
+        "Reload the story list"
+      ],
+      "expected": "Favorite count increases by one",
+      "actual": "A delayed duplicate commit adds a second favorite",
+      "oracle": [
+        "round-trip",
+        "cross-view"
+      ],
+      "flag": "BUGS=BUG-NW-03",
+      "source": {
+        "file": "apps/sample-realworld/app.py",
+        "line": 125
+      }
+    },
+    {
+      "id": "TR-01",
+      "app": "temporal-rig",
+      "class": "stuck-loader",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P2",
+      "title": "Report spinner never stops",
+      "routes": [
+        "/oracle_rig.html"
+      ],
+      "trigger_steps": [
+        "Click Load report"
+      ],
+      "expected": "The spinner stops and the report shows",
+      "actual": "The spinner and aria-busy stay on indefinitely",
+      "oracle": [
+        "temporal-stuck-loader"
+      ],
+      "flag": "?bugs=TR-01",
+      "source": {
+        "file": "apps/temporal-rig/oracle_rig.html",
+        "line": 71
+      }
+    },
+    {
+      "id": "TR-02",
+      "app": "temporal-rig",
+      "class": "silent-update",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P3",
+      "title": "'Draft saved' is not announced",
+      "routes": [
+        "/oracle_rig.html"
+      ],
+      "trigger_steps": [
+        "Click Save draft"
+      ],
+      "expected": "The message appears in a live region",
+      "actual": "The message appears outside any live region",
+      "oracle": [
+        "temporal-silent-update"
+      ],
+      "flag": "?bugs=TR-02",
+      "source": {
+        "file": "apps/temporal-rig/oracle_rig.html",
+        "line": 77
+      }
+    },
+    {
+      "id": "TR-03",
+      "app": "temporal-rig",
+      "class": "stale-expanded",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P3",
+      "title": "Details panel opens but aria-expanded stays false",
+      "routes": [
+        "/oracle_rig.html"
+      ],
+      "trigger_steps": [
+        "Click Show details"
+      ],
+      "expected": "aria-expanded becomes true",
+      "actual": "aria-expanded stays false while the panel is open",
+      "oracle": [
+        "temporal-stale-expanded"
+      ],
+      "flag": "?bugs=TR-03",
+      "source": {
+        "file": "apps/temporal-rig/oracle_rig.html",
+        "line": 85
+      }
+    },
+    {
+      "id": "TR-04",
+      "app": "temporal-rig",
+      "class": "focus-dialog",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P2",
+      "title": "Settings dialog does not take focus",
+      "routes": [
+        "/oracle_rig.html"
+      ],
+      "trigger_steps": [
+        "Click Open settings"
+      ],
+      "expected": "Focus moves into the dialog",
+      "actual": "Focus stays on the opening button",
+      "oracle": [
+        "temporal-focus-dialog"
+      ],
+      "flag": "?bugs=TR-04",
+      "source": {
+        "file": "apps/temporal-rig/oracle_rig.html",
+        "line": 91
+      }
+    },
+    {
+      "id": "TR-05",
+      "app": "temporal-rig",
+      "class": "focus-menu",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P3",
+      "title": "Actions menu does not take focus",
+      "routes": [
+        "/oracle_rig.html"
+      ],
+      "trigger_steps": [
+        "Click Actions"
+      ],
+      "expected": "Focus moves to the first menu item",
+      "actual": "Focus stays on the menu button",
+      "oracle": [
+        "temporal-focus-menu"
+      ],
+      "flag": "?bugs=TR-05",
+      "source": {
+        "file": "apps/temporal-rig/oracle_rig.html",
+        "line": 103
+      }
+    },
+    {
+      "id": "TR-06",
+      "app": "temporal-rig",
+      "class": "focus-lost",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P3",
+      "title": "FAQ toggle loses focus",
+      "routes": [
+        "/oracle_rig.html"
+      ],
+      "trigger_steps": [
+        "Click an FAQ question"
+      ],
+      "expected": "Focus stays on the toggle",
+      "actual": "The toggle is re-rendered and focus drops to the page",
+      "oracle": [
+        "temporal-focus-disclosure"
+      ],
+      "flag": "?bugs=TR-06",
+      "source": {
+        "file": "apps/temporal-rig/oracle_rig.html",
+        "line": 110
+      }
+    }
   ]
 }

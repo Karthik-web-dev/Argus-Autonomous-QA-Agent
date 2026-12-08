@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0",
+  "description": "Bug classes Argus claims to detect. A manifest bug names one class; a report matches it only if the report shows one of the class's signals. To add a class, append an entry: nothing else changes. Signals are oracle ids, playbook check ids, step actions (assert_*) or derived tags (http-5xx, console-error).",
+  "families": [
+    "security", "input-validation", "form-flow", "resilience", "lists",
+    "data-integrity", "network", "a11y", "temporal", "visual", "performance"
+  ],
+  "classes": [
+    {"id": "reflected-xss", "family": "security", "title": "Input is reflected as live HTML",
+     "signals": ["assert_no_unsafe_markup", "security-reflected-xss", "security-reflected-xss-url", "form-xss-payload"]},
+    {"id": "auth-bypass", "family": "security", "title": "Protected page reachable while logged out",
+     "signals": ["assert_protected_route", "security-logged-out-protected", "security-protected-link"]},
+    {"id": "password-exposed", "family": "security", "title": "Password shown in the page",
+     "signals": ["assert_password_masked", "form-password-masking"]},
+
+    {"id": "silent-truncation", "family": "input-validation", "title": "Input silently cut short",
+     "signals": ["assert_value_length", "form-max-length"]},
+    {"id": "missing-required-validation", "family": "input-validation", "title": "Empty required field accepted",
+     "signals": ["assert_invalid", "form-empty-required"]},
+    {"id": "empty-action-accepted", "family": "input-validation", "title": "An action with nothing to act on is accepted",
+     "signals": ["assert_empty_action_rejected", "form-empty-action"]},
+
+    {"id": "double-submit", "family": "form-flow", "title": "One action sends duplicate requests",
+     "signals": ["assert_double_submit", "form-double-submit", "form-duplicate-submit"]},
+
+    {"id": "pagination-boundary", "family": "lists", "title": "Pager controls wrong at the first or last page",
+     "signals": ["assert_pagination_boundaries", "list-pagination-boundary"]},
+    {"id": "missing-empty-state", "family": "lists", "title": "No message when a list or search is empty",
+     "signals": ["assert_empty_state", "list-empty-state", "list-zero-result-filter"]},
+    {"id": "broken-image", "family": "lists", "title": "Image fails to load",
+     "signals": ["assert_no_broken_images", "list-broken-images"]},
+    {"id": "broken-link", "family": "lists", "title": "Internal link leads to an error page",
+     "signals": ["assert_internal_links", "list-broken-links"]},
+
+    {"id": "wrong-total", "family": "data-integrity", "title": "Computed total disagrees with its parts",
+     "signals": ["line-item-sum", "total-mismatch", "spec-assertion", "assert"]},
+    {"id": "double-count", "family": "data-integrity", "title": "One action changes a count by more than one",
+     "signals": ["round-trip", "invariant", "cross-view", "spec-assertion", "assert"]},
+
+    {"id": "server-error-no-feedback", "family": "network", "title": "Request fails and the user is told nothing",
+     "signals": ["http-status", "http-5xx", "spec-assertion"]},
+    {"id": "failure-behind-success", "family": "network", "title": "UI reports success while the request failed",
+     "signals": ["correlation", "http-status", "http-5xx"]},
+    {"id": "duplicate-write", "family": "network", "title": "The server applies one request twice",
+     "signals": ["round-trip", "invariant", "cross-view", "spec-assertion", "assert"]},
+    {"id": "uncaught-error", "family": "network", "title": "Uncaught script error or crashed request on a page",
+     "signals": ["console-error", "assert_no_console_errors", "assert_no_new_console_errors", "list-console-errors", "http-5xx"]},
+
+    {"id": "missing-accessible-name", "family": "a11y", "title": "Control has no accessible name",
+     "signals": ["assert_named_control", "list-accessible-names"]},
+
+    {"id": "stuck-loader", "family": "temporal", "title": "Loading indicator never stops",
+     "signals": ["temporal-stuck-loader"]},
+    {"id": "silent-update", "family": "temporal", "title": "Status message not announced",
+     "signals": ["temporal-silent-update"]},
+    {"id": "stale-expanded", "family": "temporal", "title": "aria-expanded disagrees with what is shown",
+     "signals": ["temporal-stale-expanded"]},
+    {"id": "focus-dialog", "family": "temporal", "title": "Opened dialog does not take focus",
+     "signals": ["temporal-focus-dialog"]},
+    {"id": "focus-menu", "family": "temporal", "title": "Opened menu does not take focus",
+     "signals": ["temporal-focus-menu"]},
+    {"id": "focus-lost", "family": "temporal", "title": "Focus lost after a re-render",
+     "signals": ["temporal-focus-disclosure"]}
+  ]
+}

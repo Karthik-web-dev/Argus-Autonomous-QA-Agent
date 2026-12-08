@@ -150,6 +150,7 @@ async def build_report(
         severity=severity,
         title=title,
         category=category,
+        oracle_id=finding.oracle_id,
         steps=list(finding.steps),
         expected=finding.expected or evidence.expected,
         actual=actual,

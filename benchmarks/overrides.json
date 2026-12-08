@@ -1,0 +1,4 @@
+{
+  "description": "Human decisions that beat the matching rule. decision: match (needs bug_id), no_match, bonus (real bug not in the manifest, human-confirmed), false_positive. Each entry needs a reviewer and a note.",
+  "overrides": []
+}
