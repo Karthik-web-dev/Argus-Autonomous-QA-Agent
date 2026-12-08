@@ -48,7 +48,10 @@ BUGS=DEMO docker compose up --build sample-app
 | `BUG-FN-07` | FE | Closing the edit dialog silently discards unsaved changes |
 | `BUG-FN-08` | FE | Publishing with an empty title shows no validation message |
 | `BUG-FN-09` | FE | A deleted story stays visible in the feed |
+| `BUG-NW-01` | BE | Bookmarking returns HTTP 500 behind a success toast |
+| `BUG-NW-02` | BE | Feed list returns stale pre-edit data after updating a story |
 | `BUG-NW-03` | BE | A favorite is committed twice after a short delay |
+| `BUG-NW-04` | FE | Double-clicking Publish story creates duplicate stories |
 
 Ground truth for each bug is in `benchmarks/manifest.json`. `packages/agent/tests/test_realworld_bugs.py` checks that every bug appears with its flag on and is gone with it off, and that the clean app passes every journey.
 
@@ -66,6 +69,7 @@ Ground truth for each bug is in `benchmarks/manifest.json`. `packages/agent/test
 - `PUT /api/stories/<slug>` edits a story.
 - `DELETE /api/stories/<slug>` deletes a story.
 - `POST /api/stories/<slug>/favorite` favorites a story.
+- `POST /api/stories/<slug>/bookmark` toggles a story's bookmark state.
 - `POST /api/stories/<slug>/comments` adds a comment.
 - `POST /__test/reset` restores the initial state.
 - `GET /api/health` is the container health check.

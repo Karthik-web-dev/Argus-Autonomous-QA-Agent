@@ -7,7 +7,7 @@ The benchmark measures how many planted bugs Argus finds and how much noise it r
 | File | What it holds |
 |---|---|
 | `benchmarks/manifest.schema.json` | JSON Schema for a manifest (draft 2020-12). |
-| `benchmarks/manifest.json` | The **dev** split: 33 planted bugs, with source locations. |
+| `benchmarks/manifest.json` | The **dev** split: 36 planted bugs, with source locations. |
 | Private held-out manifest (not in this repo) | The **held-out** split, same schema, **no `source` field** (the schema rejects one). Kept by the benchmark lead. |
 | `benchmarks/classes.json` | The bug classes Argus claims and the signals that identify each one. |
 | `benchmarks/overrides.json` | Human decisions that beat the matching rule. |
@@ -26,7 +26,7 @@ Each bug has: `id`, `app`, `class`, `split` (`dev` / `held-out`), `layer` (`FE` 
 
 Variants of one symptom are one class. "Accepts -3", "accepts 0" and "accepts 2.5" are all *bad number accepted*. A class is claimed (**proven**) only when at least one of its planted bugs is **found** (below).
 
-## The 33 dev bugs
+## The 36 dev bugs
 
 | ID | App | Class | Layer |
 |---|---|---|---|
@@ -56,7 +56,10 @@ Variants of one symptom are one class. "Accepts -3", "accepts 0" and "accepts 2.
 | BUG-FN-07 | sample-realworld | unsaved-changes-lost | FE |
 | BUG-FN-08 | sample-realworld | missing-validation-message | FE |
 | BUG-FN-09 | sample-realworld | stale-list-after-delete | FE |
+| BUG-NW-01 | sample-realworld | failure-behind-success | BE |
+| BUG-NW-02 | sample-realworld | stale-data-after-update | BE |
 | BUG-NW-03 | sample-realworld | duplicate-write | BE |
+| BUG-NW-04 | sample-realworld | double-submit | FE |
 | TR-01 | temporal-rig | stuck-loader | FE |
 | TR-02 | temporal-rig | silent-update | FE |
 | TR-03 | temporal-rig | stale-expanded | FE |

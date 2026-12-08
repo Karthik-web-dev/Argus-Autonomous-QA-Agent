@@ -698,6 +698,64 @@
       }
     },
     {
+      "id": "BUG-NW-01",
+      "app": "sample-realworld",
+      "class": "failure-behind-success",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P0",
+      "title": "Bookmarking a story returns HTTP 500 behind a success toast",
+      "routes": [
+        "/",
+        "POST /api/stories/:slug/bookmark"
+      ],
+      "trigger_steps": [
+        "Click Bookmark on a story card"
+      ],
+      "expected": "Bookmark succeeds with 200 OK or shows an error message on failure",
+      "actual": "POST /api/stories/:slug/bookmark returns 500 while the UI toast says 'Story saved to bookmarks successfully.'",
+      "oracle": [
+        "correlation",
+        "http-status"
+      ],
+      "flag": "BUGS=BUG-NW-01",
+      "source": {
+        "file": "apps/sample-realworld/app.py",
+        "line": 254
+      }
+    },
+    {
+      "id": "BUG-NW-02",
+      "app": "sample-realworld",
+      "class": "stale-data-after-update",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P1",
+      "title": "Story list shows stale pre-edit data after updating a story",
+      "routes": [
+        "/",
+        "GET /api/stories",
+        "PUT /api/stories/:slug"
+      ],
+      "trigger_steps": [
+        "Open a story",
+        "Click Edit story",
+        "Change the story title and click Save changes",
+        "Close the story dialog and inspect the feed"
+      ],
+      "expected": "GET /api/stories and the feed card reflect the updated story title",
+      "actual": "PUT /api/stories/:slug returns the updated story while GET /api/stories still returns the old title",
+      "oracle": [
+        "invariant",
+        "round-trip"
+      ],
+      "flag": "BUGS=BUG-NW-02",
+      "source": {
+        "file": "apps/sample-realworld/app.py",
+        "line": 317
+      }
+    },
+    {
       "id": "BUG-NW-03",
       "app": "sample-realworld",
       "class": "duplicate-write",
@@ -723,7 +781,36 @@
       "flag": "BUGS=BUG-NW-03",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 247
+        "line": 273
+      }
+    },
+    {
+      "id": "BUG-NW-04",
+      "app": "sample-realworld",
+      "class": "double-submit",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P2",
+      "title": "Double-clicking Publish story creates duplicate stories",
+      "routes": [
+        "/",
+        "POST /api/stories"
+      ],
+      "trigger_steps": [
+        "Click Write a story",
+        "Fill Title",
+        "Double-click Publish story"
+      ],
+      "expected": "One POST /api/stories request and one created story",
+      "actual": "Two POST /api/stories requests run and create two duplicate stories in the feed",
+      "oracle": [
+        "correlation",
+        "form-double-submit"
+      ],
+      "flag": "BUGS=BUG-NW-04",
+      "source": {
+        "file": "apps/sample-realworld/index.html",
+        "line": 111
       }
     },
     {

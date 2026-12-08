@@ -11,7 +11,10 @@ Planted functional bugs (all off unless named in ``BUGS``; ``BUGS=DEMO`` turns a
     BUG-FN-07  FE  closing the edit dialog silently discards unsaved changes
     BUG-FN-08  FE  publishing with an empty title shows no validation message
     BUG-FN-09  FE  a deleted story stays visible in the feed
+    BUG-NW-01  BE  bookmarking a story returns HTTP 500 behind a success toast
+    BUG-NW-02  BE  the story feed shows stale pre-edit data after updating a story
     BUG-NW-03  BE  a favorite is committed twice after a short delay
+    BUG-NW-04  FE  double-clicking Publish story creates duplicate stories
 
 The FE bugs are switched in index.html from the ``bugs`` list that /api/stories returns.
 """
@@ -38,7 +41,8 @@ class BugRegistry:
 
 
 ALL_BUGS = ("BUG-FN-01", "BUG-FN-02", "BUG-FN-03", "BUG-FN-04", "BUG-FN-05",
-            "BUG-FN-06", "BUG-FN-07", "BUG-FN-08", "BUG-FN-09", "BUG-NW-03")
+            "BUG-FN-06", "BUG-FN-07", "BUG-FN-08", "BUG-FN-09",
+            "BUG-NW-01", "BUG-NW-02", "BUG-NW-03", "BUG-NW-04")
 PAGE_SIZE = 5
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -48,7 +52,7 @@ LOCK = threading.RLock()
 
 def _story(slug, title, description, body, tags, author, favorites, comments=()):
     return {"slug": slug, "title": title, "description": description, "body": body, "tagList": list(tags),
-            "author": author, "favoritesCount": favorites, "favorited": False,
+            "author": author, "favoritesCount": favorites, "favorited": False, "bookmarked": False,
             "comments": [{"id": i + 1, "author": a, "body": b} for i, (a, b) in enumerate(comments)]}
 
 
@@ -77,14 +81,16 @@ INITIAL_USERS = {"mira": {"username": "mira", "email": "mira@example.com", "pass
 articles: list[dict] = []
 users: dict[str, dict] = {}
 current_user: str | None = None
+stale_summaries: dict[str, dict] = {}
 
 
 def reset_state() -> None:
-    global articles, users, current_user
+    global articles, users, current_user, stale_summaries
     with LOCK:
         articles = json.loads(json.dumps(INITIAL_ARTICLES))
         users = json.loads(json.dumps(INITIAL_USERS))
         current_user = None
+        stale_summaries = {}
 
 
 reset_state()
@@ -149,8 +155,13 @@ class Handler(BaseHTTPRequestHandler):
                 start = (page - 1) * PAGE_SIZE
                 if BUGS.bug("BUG-FN-05") and page > 1:
                     start -= 1  # off by one: the previous page's last story comes back
+                page_items = [
+                    stale_summaries.get(s["slug"], _summary(s))
+                    if BUGS.bug("BUG-NW-02") else _summary(s)
+                    for s in matching[start:start + PAGE_SIZE]
+                ]
                 self._send(200, {
-                    "stories": [_summary(s) for s in matching[start:start + PAGE_SIZE]],
+                    "stories": page_items,
                     "page": page, "pages": pages, "total": len(matching),
                     "currentUser": current_user, "demoMode": bool(BUGS.flags),
                     "bugs": [bug_id for bug_id in ALL_BUGS if BUGS.bug(bug_id)],
@@ -225,6 +236,9 @@ class Handler(BaseHTTPRequestHandler):
             if not title:
                 self._send(400, {"error": "A story title is required."})
                 return
+            if BUGS.bug("BUG-NW-04"):
+                # Keep the slow response window open so rapid double submits each commit a copy.
+                time.sleep(0.12)
             with LOCK:
                 base = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or f"story-{int(time.time())}"
                 slug, n = base, 2
@@ -235,6 +249,18 @@ class Handler(BaseHTTPRequestHandler):
                                current_user or "Guest Writer", 0)
                 articles.insert(0, story)
             self._send(201, {"story": _summary(story)})
+            return
+        if match := re.fullmatch(r"/api/stories/([^/]+)/bookmark", parsed.path):
+            if BUGS.bug("BUG-NW-01"):
+                self._send(500, {"error": "Bookmark service unavailable"})
+                return
+            with LOCK:
+                story = _find(unquote(match.group(1)))
+                if story is None:
+                    self._send(404, {"error": "Story not found"})
+                    return
+                story["bookmarked"] = not story.get("bookmarked", False)
+                self._send(200, {"story": _summary(story), "bookmarked": story["bookmarked"]})
             return
         if match := re.fullmatch(r"/api/stories/([^/]+)/favorite", parsed.path):
             with LOCK:
@@ -283,10 +309,14 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, {"error": "A story title is required."})
             return
         with LOCK:
-            story = _find(unquote(match.group(1)))
+            slug = unquote(match.group(1))
+            story = _find(slug)
             if story is None:
                 self._send(404, {"error": "Story not found"})
                 return
+            if BUGS.bug("BUG-NW-02"):
+                # Keep serving the pre-edit summary from /api/stories after update succeeds.
+                stale_summaries.setdefault(slug, _summary(story))
             tags = _topics(data.get("topics"))
             if BUGS.bug("BUG-FN-04"):
                 tags = tags[:-1]  # the last topic is lost on save

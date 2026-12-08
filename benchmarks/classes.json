@@ -322,6 +322,19 @@
       ]
     },
     {
+      "id": "stale-data-after-update",
+      "family": "data-integrity",
+      "title": "Updated item still shows old data on re-read",
+      "signals": [
+        "round-trip",
+        "cross-view",
+        "invariant",
+        "out-of-order",
+        "spec-assertion",
+        "assert"
+      ]
+    },
+    {
       "id": "stale-list-after-delete",
       "family": "data-integrity",
       "title": "A deleted item stays visible",
