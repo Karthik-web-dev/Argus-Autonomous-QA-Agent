@@ -228,6 +228,8 @@ class BugReport(ContractModel):
     severity: Literal["P0", "P1", "P2", "P3"]
     title: str = Field(min_length=1)
     category: str = Field(min_length=1)
+    # The oracle or playbook check that raised the finding; the benchmark scorer matches on it.
+    oracle_id: str | None = None
     steps: list[Step] = Field(default_factory=list)
     expected: str
     actual: str

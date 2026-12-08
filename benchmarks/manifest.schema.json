@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://argus.local/benchmarks/manifest.schema.json",
+  "title": "Argus benchmark manifest",
+  "description": "Ground truth for planted bugs. Bug classes are checked against benchmarks/classes.json by the scorer, not enumerated here, so new classes need no schema change.",
+  "type": "object",
+  "required": ["schema_version", "benchmark", "bugs"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "2.0"},
+    "benchmark": {"type": "string", "minLength": 1},
+    "description": {"type": "string"},
+    "bugs": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/bug"},
+      "uniqueItems": true
+    }
+  },
+  "$defs": {
+    "bug": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "app", "class", "split", "layer", "severity", "title",
+                   "routes", "trigger_steps", "expected", "actual", "oracle", "flag"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(-[A-Z0-9]+)+$"},
+        "app": {"type": "string", "minLength": 1,
+                "description": "App directory under apps/ (or a held-out app name)."},
+        "class": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+                  "description": "A class id from benchmarks/classes.json."},
+        "split": {"enum": ["dev", "held-out"]},
+        "layer": {"enum": ["FE", "BE"]},
+        "severity": {"enum": ["P0", "P1", "P2", "P3"]},
+        "title": {"type": "string", "minLength": 1},
+        "routes": {
+          "type": "array", "minItems": 1,
+          "items": {"type": "string", "pattern": "^((GET|POST|PUT|PATCH|DELETE) )?/"},
+          "description": "Page routes or API paths where the bug shows. ':param' matches one path segment."
+        },
+        "journey": {"type": "string", "description": "Optional spec journey id the bug sits on."},
+        "trigger_steps": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+        "expected": {"type": "string", "minLength": 1},
+        "actual": {"type": "string", "minLength": 1},
+        "oracle": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1},
+                   "description": "Detector(s) expected to catch it: oracle ids or playbook check ids."},
+        "flag": {"type": "string", "minLength": 1,
+                 "description": "How to switch the bug on, e.g. BUGS=HD-01 or ?bugs=TR-01."},
+        "source": {
+          "type": "object", "additionalProperties": false, "required": ["file"],
+          "properties": {
+            "file": {"type": "string", "minLength": 1},
+            "line": {"type": "integer", "minimum": 1}
+          }
+        }
+      },
+      "if": {"properties": {"split": {"const": "held-out"}}},
+      "then": {"not": {"required": ["source"]}}
+    }
+  }
+}

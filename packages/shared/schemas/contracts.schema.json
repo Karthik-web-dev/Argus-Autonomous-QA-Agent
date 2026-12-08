@@ -1286,6 +1286,18 @@
           "title": "Category",
           "type": "string"
         },
+        "oracle_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Oracle Id"
+        },
         "steps": {
           "items": {
             "$ref": "#/$defs/Step"
