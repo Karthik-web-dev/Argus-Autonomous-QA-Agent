@@ -1,0 +1,565 @@
+.argus-tests-panel {
+  border: 1px solid #ffffff14;
+  border-radius: 7px;
+  background: #111613;
+  color: #e4e8e2;
+  overflow: hidden;
+}
+
+.argus-tests-head {
+  min-height: 62px;
+  padding: 12px 15px;
+  border-bottom: 1px solid #ffffff12;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.argus-tests-title h2 {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 550;
+  color: #edf0e9;
+}
+
+.argus-tests-title small {
+  display: block;
+  margin-top: 3px;
+  font-family: var(--mono, monospace);
+  font-size: 9px;
+  color: #7c867d;
+}
+
+.argus-tests-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.argus-tests-stat {
+  padding: 4px 9px;
+  border: 1px solid #ffffff12;
+  border-radius: 999px;
+  background: #0d120f;
+  font-family: var(--mono, monospace);
+  font-size: 9px;
+  color: #b7c0b7;
+  white-space: nowrap;
+}
+
+.argus-tests-stat.is-pass {
+  border-color: #629b794d;
+  color: #9bcda7;
+}
+
+.argus-tests-stat.is-fail {
+  border-color: #d97a6c55;
+  color: #f0a095;
+}
+
+.argus-tests-filters {
+  padding: 10px 15px;
+  border-bottom: 1px solid #ffffff0f;
+  background: #0e1310;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.argus-tests-filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.argus-tests-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid #ffffff1c;
+  border-radius: 999px;
+  background: #141a16;
+  color: #9ea89f;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.argus-tests-filter-btn span {
+  font-family: var(--mono, monospace);
+  font-size: 9px;
+  color: #737d74;
+}
+
+.argus-tests-filter-btn:hover {
+  border-color: #ffffff38;
+  color: #eef1ec;
+}
+
+.argus-tests-filter-btn[aria-pressed="true"] {
+  border-color: #e6e4b7;
+  background: #e6e4b71a;
+  color: #f3f1cf;
+}
+
+.argus-tests-filter-btn[aria-pressed="true"] span {
+  color: #e6e4b7;
+}
+
+.argus-tests-live-hint {
+  font-family: var(--mono, monospace);
+  font-size: 9px;
+  color: #828c83;
+}
+
+.argus-tests-table-wrap {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(460px, 65vh);
+  container-type: inline-size;
+}
+
+.argus-tests-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12px;
+  text-align: left;
+}
+
+.argus-tests-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: #141916;
+}
+
+.argus-tests-table th[scope="col"] {
+  padding: 9px 14px;
+  border-bottom: 1px solid #ffffff16;
+  color: #879188;
+  font-family: var(--mono, monospace);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.argus-tests-row {
+  cursor: pointer;
+  background: #111613;
+  transition: background-color 0.14s ease;
+}
+
+.argus-tests-row:hover {
+  background: #171e1a;
+}
+
+.argus-tests-row th[scope="row"],
+.argus-tests-row td {
+  padding: 11px 14px;
+  border-bottom: 1px solid #ffffff0b;
+  vertical-align: middle;
+}
+
+.argus-tests-row:last-child th[scope="row"],
+.argus-tests-row:last-child td {
+  border-bottom: 0;
+}
+
+.argus-tests-id-cell {
+  min-width: 190px;
+}
+
+.argus-tests-id-btn {
+  display: grid;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.argus-tests-id-btn code {
+  font-family: var(--mono, monospace);
+  font-size: 11px;
+  font-weight: 600;
+  color: #edf0e9;
+}
+
+.argus-tests-id-btn span {
+  font-size: 11px;
+  color: #939c94;
+  line-height: 1.35;
+}
+
+.argus-tests-category {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.argus-tests-cat-pill {
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: #1b221d;
+  border: 1px solid #ffffff12;
+  color: #c2c9c1;
+  font-family: var(--mono, monospace);
+  font-size: 9px;
+  text-transform: uppercase;
+}
+
+.argus-tests-source {
+  color: #778178;
+  font-family: var(--mono, monospace);
+  font-size: 9px;
+}
+
+.argus-tests-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-family: var(--mono, monospace);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.argus-tests-status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.argus-tests-status.pass {
+  background: #203326;
+  color: #9bcda7;
+}
+
+.argus-tests-status.fail {
+  background: #3a1f1f;
+  color: #f0a0a0;
+}
+
+.argus-tests-status.inconclusive {
+  background: #312a1c;
+  color: #dfbd81;
+}
+
+.argus-tests-status.pending {
+  background: #222823;
+  color: #9aa39b;
+}
+
+.argus-tests-duration {
+  font-family: var(--mono, monospace);
+  font-size: 11px;
+  color: #cfd5cc;
+  white-space: nowrap;
+}
+
+.argus-tests-evidence-btn {
+  padding: 5px 10px;
+  border: 1px solid #ffffff1f;
+  border-radius: 5px;
+  background: #161c17;
+  color: #dce2d8;
+  font-size: 10px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.argus-tests-evidence-btn:hover {
+  border-color: #e6e4b777;
+  color: #f3f1cf;
+}
+
+.argus-tests-file-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 240px;
+  color: #9bcda7;
+  font-family: var(--mono, monospace);
+  font-size: 10px;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.argus-tests-file-link:hover {
+  text-decoration: underline;
+  color: #bce4c5;
+}
+
+.argus-tests-empty {
+  margin: 0;
+  padding: 24px 16px;
+  color: #929b93;
+  font-size: 12px;
+}
+
+.argus-tests-visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Modal dialog rules: overscroll containment & open-scoped layout */
+.argus-tests-dialog {
+  width: min(760px, calc(100vw - 28px));
+  max-height: min(86vh, 780px);
+  padding: 0;
+  border: 1px solid #ffffff24;
+  border-radius: 10px;
+  background: #101512;
+  color: #e4e8e2;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.argus-tests-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.argus-tests-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+.argus-tests-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(6, 9, 7, 0.72);
+  backdrop-filter: blur(4px);
+}
+
+.argus-tests-dialog-head {
+  padding: 16px 20px;
+  border-bottom: 1px solid #ffffff14;
+  background: #141a16;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.argus-tests-dialog-title-group {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.argus-tests-dialog-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.argus-tests-dialog-head h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 560;
+  line-height: 1.35;
+  color: #f0f2ee;
+}
+
+.argus-tests-dialog-sub {
+  margin: 0;
+  color: #939d94;
+  font-family: var(--mono, monospace);
+  font-size: 10px;
+}
+
+.argus-tests-close-btn {
+  flex: none;
+  padding: 6px 12px;
+  border: 1px solid #ffffff22;
+  border-radius: 5px;
+  background: #19201b;
+  color: #e4e8e2;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.argus-tests-close-btn:hover {
+  background: #232c25;
+}
+
+.argus-tests-dialog-body {
+  overflow: auto;
+  padding: 18px 20px 22px;
+  display: grid;
+  gap: 16px;
+  font-size: 12px;
+}
+
+.argus-tests-dialog-section h2 {
+  margin: 0 0 8px;
+  color: #879188;
+  font-family: var(--mono, monospace);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.argus-tests-ea-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.argus-tests-ea-card {
+  padding: 11px 13px;
+  border: 1px solid #ffffff12;
+  border-radius: 6px;
+  background: #0d120f;
+}
+
+.argus-tests-ea-card p {
+  margin: 0;
+  line-height: 1.5;
+  color: #d6dcd4;
+}
+
+.argus-tests-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+  color: #d6dcd4;
+  line-height: 1.45;
+}
+
+.argus-tests-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+}
+
+.argus-tests-list li {
+  padding: 8px 10px;
+  border: 1px solid #ffffff10;
+  border-radius: 5px;
+  background: #0d120f;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+}
+
+.argus-tests-list code {
+  font-family: var(--mono, monospace);
+  font-size: 10px;
+  color: #dfe4dc;
+  overflow-wrap: anywhere;
+}
+
+.argus-tests-code-block {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #ffffff10;
+  border-radius: 6px;
+  background: #0c100d;
+  color: #cfd5cc;
+  font-family: var(--mono, monospace);
+  font-size: 10px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.argus-tests-file-box {
+  padding: 12px 14px;
+  border: 1px solid #629b7938;
+  border-radius: 6px;
+  background: #0f1612;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.argus-tests-file-box code {
+  font-family: var(--mono, monospace);
+  font-size: 11px;
+  color: #9bcda7;
+}
+
+@container (width < 680px) {
+  .argus-tests-table,
+  .argus-tests-table thead,
+  .argus-tests-table tbody,
+  .argus-tests-table tr,
+  .argus-tests-table th,
+  .argus-tests-table td {
+    display: block;
+  }
+
+  .argus-tests-table thead {
+    display: none;
+  }
+
+  .argus-tests-row {
+    margin: 10px 12px;
+    border: 1px solid #ffffff16;
+    border-radius: 7px;
+    overflow: hidden;
+  }
+
+  .argus-tests-row th[scope="row"] {
+    background: #161d18;
+    border-bottom: 1px solid #ffffff12;
+  }
+
+  .argus-tests-row td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 12px;
+  }
+
+  .argus-tests-row td::before {
+    content: attr(data-label);
+    color: #7c867d;
+    font-family: var(--mono, monospace);
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+}
+
+@media (max-width: 640px) {
+  .argus-tests-ea-grid {
+    grid-template-columns: 1fr;
+  }
+}
