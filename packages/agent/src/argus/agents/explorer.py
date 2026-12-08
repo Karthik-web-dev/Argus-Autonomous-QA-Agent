@@ -485,7 +485,21 @@ class GuidedExplorer:
             effective_tier: ModelTier = self.tier or getattr(
                 getattr(self.gateway, "settings", None), "explorer_tier", "cheap",
             )
+            from argus.safety.budget import (
+                BudgetKillSwitch,
+                CredentialLeakError,
+                CredentialStore,
+                get_run_budget,
+                get_run_credentials,
+            )
+
+            run_budget = get_run_budget(self.run_id)
+            cred_store = get_run_credentials(self.run_id) or CredentialStore.from_env()
+            if cred_store.names():
+                prompt = cred_store.redact(prompt)
             try:
+                if run_budget is not None:
+                    run_budget.check(phase="explore")
                 decision = await self.gateway.generate(
                     tier=effective_tier,
                     run_id=self.run_id,
@@ -494,6 +508,9 @@ class GuidedExplorer:
                     schema=schema,
                     max_tokens=600,
                 )
+            except (BudgetKillSwitch, CredentialLeakError):
+                # Kill switch / credential violation stops exploration cleanly without fallback.
+                break
             except (
                 BudgetExceeded,
                 MalformedModelResponse,
@@ -540,6 +557,11 @@ class GuidedExplorer:
                 continue
 
             self.steps_taken += 1
+            if run_budget is not None:
+                try:
+                    run_budget.record_step(phase="explore")
+                except BudgetKillSwitch:
+                    break
             if not self.navigation_guard(origin_url, page.url):
                 await page.goto(safe_prev_url, wait_until="domcontentloaded", timeout=10000)
 
@@ -765,7 +787,11 @@ class GuidedExplorer:
                 await target.click(timeout=5000)
                 await _settle_after_trigger(page, safe_prev_url)
             elif action == "fill":
-                await target.fill(value, timeout=5000)
+                from argus.safety.budget import CredentialStore, get_run_credentials
+
+                cred_store = get_run_credentials(self.run_id) or CredentialStore.from_env()
+                fill_value = cred_store.resolve_for_fill(value)
+                await target.fill(fill_value, timeout=5000)
             elif action == "hover":
                 await target.hover(timeout=5000)
             elif action == "press":
@@ -876,6 +902,14 @@ class GuidedExplorer:
                 self.steps_taken += 1
                 continue
             self.steps_taken += 1
+            from argus.safety.budget import BudgetKillSwitch, get_run_budget
+
+            fallback_budget = get_run_budget(self.run_id)
+            if fallback_budget is not None:
+                try:
+                    fallback_budget.record_step(phase="explore")
+                except BudgetKillSwitch:
+                    break
             if not self.navigation_guard(origin_url, page.url):
                 await page.goto(prev_url, wait_until="domcontentloaded", timeout=10000)
                 continue

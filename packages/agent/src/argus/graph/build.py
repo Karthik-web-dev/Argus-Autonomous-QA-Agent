@@ -210,8 +210,12 @@ def build_supervisor_graph(components: Mapping[str, Any], layout: RunArtifactLay
     def phase_node(phase: str, role: str, operation):
         def invoke(state: SupervisorState) -> dict[str, Any]:
             from argus.cancellation import raise_if_cancelled
+            from argus.safety.budget import get_run_budget
 
             raise_if_cancelled(layout.run_dir.name)
+            budget = get_run_budget(state["run_id"])
+            if budget is not None:
+                budget.check(phase=phase)
             worker = {"worker": state["worker_id"], "workers": state["worker_count"]} if "worker_id" in state else {}
             emit(state, "phase_changed", agent="supervisor", payload={"phase": phase, **worker})
             emit(state, "agent_active", agent=role, payload={"agent": role, "phase": phase, **worker})
@@ -596,12 +600,42 @@ def run_supervisor(
     and an API key), each run is traced with its run id and worker count as metadata.
     """
     from langgraph.checkpoint.sqlite import SqliteSaver
+    from argus.models import BudgetExceeded
+    from argus.safety.budget import (
+        BudgetKillSwitch,
+        BudgetManager,
+        BudgetPolicy,
+        CredentialStore,
+        configured_model_specs,
+        get_run_budget,
+        get_run_credentials,
+        register_run_budget,
+        register_run_credentials,
+        release_run_budget,
+        release_run_credentials,
+    )
 
     root = Path(output_dir)
     layout = RunArtifactLayout(root / "runs", run_id).initialize()
     metadata_path = layout.run_dir / "run.json"
     # Wall-clock run time for the dashboard (a resumed run counts from the resume).
     run_started_at = time.monotonic()
+
+    owns_budget = get_run_budget(run_id) is None
+    budget_manager = get_run_budget(run_id) or register_run_budget(
+        run_id,
+        BudgetManager(
+            run_id=run_id,
+            policy=BudgetPolicy.from_env(),
+            event_bus=components["event_bus"],
+            layout=layout,
+        ),
+    )
+    budget_manager.seed_models()
+    owns_credentials = get_run_credentials(run_id) is None
+    if owns_credentials:
+        register_run_credentials(run_id, CredentialStore.from_env())
+
     if resume:
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
         target_url = metadata["target_url"]
@@ -627,64 +661,68 @@ def run_supervisor(
             "output_dir": str(root),
             "explicit_journeys": [case.model_dump(mode="json") for case in (journeys or [])],
         }
+        initial_models = configured_model_specs()
         components["event_bus"].emit(RunEvent(
             id=uuid4().hex, run_id=run_id, agent="supervisor", correlation_id=run_id,
-            type="run_started", payload={"target_url": target_url, "spec": spec_description},
+            type="run_started", payload={
+                "target_url": target_url,
+                "spec": spec_description,
+                "models": initial_models,
+            },
         ))
+        budget_manager.emit_update(phase="initialized")
 
     checkpointer_path = layout.run_dir / "checkpoints.sqlite3"
-    with SqliteSaver.from_conn_string(str(checkpointer_path)) as checkpointer:
-        graph = build_supervisor_graph(components, layout, checkpointer=checkpointer, test_workers=test_workers)
-        workers = test_workers if test_workers is not None else _default_test_workers()
-        config = {
-            "configurable": {"thread_id": run_id},
-            "run_name": f"argus-run-{run_id}",
-            "tags": ["argus", f"workers:{workers}"],
-            "metadata": {"argus_run_id": run_id, "target_url": target_url, "test_workers": workers},
-        }
-        try:
-            result = graph.invoke(initial_state, config)
-        except Exception as exc:
-            components["event_bus"].emit(RunEvent(
-                id=uuid4().hex, run_id=run_id, agent="supervisor", correlation_id=run_id,
-                type="error", payload={"message": f"{type(exc).__name__}: {exc}"},
-            ))
-            raise
+    budget_hit: BudgetKillSwitch | None = None
+    try:
+        with SqliteSaver.from_conn_string(str(checkpointer_path)) as checkpointer:
+            graph = build_supervisor_graph(components, layout, checkpointer=checkpointer, test_workers=test_workers)
+            workers = test_workers if test_workers is not None else _default_test_workers()
+            config = {
+                "configurable": {"thread_id": run_id},
+                "run_name": f"argus-run-{run_id}",
+                "tags": ["argus", f"workers:{workers}"],
+                "metadata": {"argus_run_id": run_id, "target_url": target_url, "test_workers": workers},
+            }
+            try:
+                result = graph.invoke(initial_state, config)
+            except (BudgetKillSwitch, BudgetExceeded) as exc:
+                snapshot = graph.get_state(config)
+                result = dict(snapshot.values) if snapshot and snapshot.values else dict(initial_state or {})
+                budget_hit = (
+                    exc
+                    if isinstance(exc, BudgetKillSwitch)
+                    else BudgetKillSwitch(limit="calls", reason=str(exc), snapshot=budget_manager.snapshot())
+                )
+            except Exception as exc:
+                components["event_bus"].emit(RunEvent(
+                    id=uuid4().hex, run_id=run_id, agent="supervisor", correlation_id=run_id,
+                    type="error", payload={"message": f"{type(exc).__name__}: {exc}"},
+                ))
+                raise
 
-    parsed_spec = Spec.model_validate(result["spec"])
-    findings = [Finding.model_validate(item) for item in result.get("findings", [])]
-    accepted_ids = set(result.get("accepted_finding_ids", []))
-    rejected_ids = set(result.get("rejected_finding_ids", []))
-    verified_ids = set(result.get("verified_finding_ids", []))
-    ordered_results = _in_plan_order(result)
-    discovered_elements = [ElementCatalogEntry.model_validate(item) for item in result.get("discovered_elements", [])]
-    planned_cases = [TestCase.model_validate(item) for item in result.get("test_cases", [])]
-    parsed_app_graph = AppGraph.model_validate(result.get("app_graph", {}))
-    final_coverage = _state_coverage_report(
-        app_graph=parsed_app_graph,
-        discovered_elements=discovered_elements,
-        spec=parsed_spec,
-        test_cases=planned_cases,
-        test_results=ordered_results,
-        target_url=target_url,
-        events=_read_layout_events(layout),
-        description=str(result.get("spec_description") or ""),
-        explicit_journeys=bool(result.get("explicit_journeys")),
-    )
-    state = QAState(
-        target_url=target_url,
-        spec=parsed_spec,
-        app_graph=parsed_app_graph,
-        discovered_elements=discovered_elements,
-        test_cases=planned_cases,
-        test_results=ordered_results,
-        findings=findings,
-        accepted_findings=[item for item in findings if item.id in accepted_ids],
-        verified_findings=[item for item in findings if item.id in verified_ids],
-        rejected_findings=[item for item in findings if item.id in rejected_ids],
-        bugs_found=[BugReport.model_validate(item) for item in result.get("bugs_found", [])],
-        coverage=final_coverage.as_state_dict(),
-        metrics={
+        budget_snap = budget_manager.snapshot(phase="summary")
+        parsed_spec = Spec.model_validate(result["spec"]) if result.get("spec") else Spec(description=spec_description)
+        findings = [Finding.model_validate(item) for item in result.get("findings", [])]
+        accepted_ids = set(result.get("accepted_finding_ids", []))
+        rejected_ids = set(result.get("rejected_finding_ids", []))
+        verified_ids = set(result.get("verified_finding_ids", []))
+        ordered_results = _in_plan_order(result)
+        discovered_elements = [ElementCatalogEntry.model_validate(item) for item in result.get("discovered_elements", [])]
+        planned_cases = [TestCase.model_validate(item) for item in result.get("test_cases", [])]
+        parsed_app_graph = AppGraph.model_validate(result.get("app_graph", {}))
+        final_coverage = _state_coverage_report(
+            app_graph=parsed_app_graph,
+            discovered_elements=discovered_elements,
+            spec=parsed_spec,
+            test_cases=planned_cases,
+            test_results=ordered_results,
+            target_url=target_url,
+            events=_read_layout_events(layout),
+            description=str(result.get("spec_description") or ""),
+            explicit_journeys=bool(result.get("explicit_journeys")),
+        )
+        run_metrics: dict[str, Any] = {
             "journeys": len(result.get("test_results", [])),
             "passed": sum(
                 item.verdict == "PASS"
@@ -698,34 +736,74 @@ def run_supervisor(
             **_test_phase_metrics(result.get("test_worker_timings", [])),
             "run_seconds": round(time.monotonic() - run_started_at, 1),
             "exported_tests": len(result.get("exports", [])),
-        },
-        iteration=1,
-        complete=True,
-    )
-    layout.write_state(state.model_dump(mode="json"))
-    # The dashboard's report cards show each bug's gate and Red Team outcome next to it.
-    for name, key in (("gate_results.json", "gates"), ("verification_results.json", "verifications")):
-        (layout.reports_dir / name).write_text(
-            json.dumps(result.get(key, []), indent=2) + "\n", encoding="utf-8")
-    from argus.reporter.exporters import write_exports
+            "tokens_used": budget_snap["tokens_used"],
+            "llm_calls": budget_snap["calls_used"],
+            "steps_used": budget_snap["steps_used"],
+            "estimated_cost_usd": budget_snap["estimated_cost_usd"],
+        }
+        if budget_hit is not None:
+            run_metrics["budget_exceeded"] = True
+            run_metrics["budget_limit"] = budget_hit.limit
+            run_metrics["budget_reason"] = budget_hit.reason
 
-    written = write_exports(
-        list(state.bugs_found), layout.reports_dir, target_url=target_url, run_id=run_id,
-        results=[TestResult.model_validate(row) for row in result.get("test_results", [])],
-        cases=[TestCase.model_validate(row) for row in result.get("test_cases", [])])
-    try:
-        from argus.reporter.document import render_pdf_file
+        state = QAState(
+            target_url=target_url,
+            spec=parsed_spec,
+            app_graph=parsed_app_graph,
+            discovered_elements=discovered_elements,
+            test_cases=planned_cases,
+            test_results=ordered_results,
+            findings=findings,
+            accepted_findings=[item for item in findings if item.id in accepted_ids],
+            verified_findings=[item for item in findings if item.id in verified_ids],
+            rejected_findings=[item for item in findings if item.id in rejected_ids],
+            bugs_found=[BugReport.model_validate(item) for item in result.get("bugs_found", [])],
+            coverage=final_coverage.as_state_dict(),
+            metrics=run_metrics,
+            iteration=1,
+            complete=budget_hit is None,
+        )
+        layout.write_state(state.model_dump(mode="json"))
+        # The dashboard's report cards show each bug's gate and Red Team outcome next to it.
+        for name, key in (("gate_results.json", "gates"), ("verification_results.json", "verifications")):
+            (layout.reports_dir / name).write_text(
+                json.dumps(result.get(key, []), indent=2) + "\n", encoding="utf-8")
+        from argus.reporter.exporters import write_exports
 
-        render_pdf_file(written["html"], layout.reports_dir / "bug_report.pdf")
-    except Exception:
-        logging.getLogger(__name__).exception("Could not render the bug report PDF")
-    components["event_bus"].emit(RunEvent(
-        id=uuid4().hex, run_id=run_id, agent="supervisor", correlation_id=run_id,
-        type="run_completed", payload={"status": "completed", "finding_count": len(findings),
-                                       "duration_seconds": round(time.monotonic() - run_started_at, 1)},
-    ))
-    return {"run_id": run_id, "artifact_dir": str(layout.run_dir), "state": state,
-            "exports": result.get("exports", []), "reports": state.bugs_found}
+        written = write_exports(
+            list(state.bugs_found), layout.reports_dir, target_url=target_url, run_id=run_id,
+            results=[TestResult.model_validate(row) for row in result.get("test_results", [])],
+            cases=[TestCase.model_validate(row) for row in result.get("test_cases", [])])
+        try:
+            from argus.reporter.document import render_pdf_file
+
+            render_pdf_file(written["html"], layout.reports_dir / "bug_report.pdf")
+        except Exception:
+            logging.getLogger(__name__).exception("Could not render the bug report PDF")
+        components["event_bus"].emit(RunEvent(
+            id=uuid4().hex, run_id=run_id, agent="supervisor", correlation_id=run_id,
+            type="run_completed", payload={
+                "status": "budget_exceeded" if budget_hit is not None else "completed",
+                "budget_exceeded": budget_hit is not None,
+                **({"limit_hit": budget_hit.limit} if budget_hit is not None else {}),
+                "finding_count": len(findings),
+                "duration_seconds": round(time.monotonic() - run_started_at, 1),
+            },
+        ))
+        return {
+            "run_id": run_id,
+            "artifact_dir": str(layout.run_dir),
+            "state": state,
+            "exports": result.get("exports", []),
+            "reports": state.bugs_found,
+            "budget_exceeded": budget_hit is not None,
+            **({"budget_limit": budget_hit.limit} if budget_hit is not None else {}),
+        }
+    finally:
+        if owns_budget:
+            release_run_budget(run_id)
+        if owns_credentials:
+            release_run_credentials(run_id)
 
 
 def _repair_event_tail(events_path: Path) -> None:
