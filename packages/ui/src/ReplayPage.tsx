@@ -7,6 +7,13 @@ import { LiveView } from "@/components/live-view";
 import { Scoreboard } from "@/components/scoreboard";
 import { FindingsFeed } from "@/components/findings-feed";
 import { AgentActivity } from "@/components/agent-activity";
+import {
+  FocusChatFeed,
+  FocusMode,
+  FocusModeToggle,
+  FocusPhaseHud,
+  useFocusMode,
+} from "@/components/focus-mode";
 import fixtureText from "../../../fixtures/run_events.ndjson?raw";
 import "./styles/replay.css";
 import "./styles/d04.css";
@@ -17,12 +24,14 @@ export default function ReplayPage() {
   const [loadState, setLoadState] = useState<FixtureLoadState>({ error: null, loaded: false });
   const [cursorDemoRun, setCursorDemoRun] = useState(0);
   const runId = useRunStore((state) => state.runId);
+  const events = useRunStore((state) => state.events);
   const status = useRunStore((state) => state.status);
   const speed = useRunStore((state) => state.speed);
   const playing = useRunStore((state) => state.playing);
   const currentIndex = useRunStore((state) => state.currentIndex);
-  const eventCount = useRunStore((state) => state.events.length);
+  const eventCount = events.length;
   const panels = useMemo(() => getPanels(), []);
+  const focus = useFocusMode({ events, currentIndex, runStatus: status });
 
   useEffect(() => {
     try {
@@ -42,15 +51,25 @@ export default function ReplayPage() {
   }, [playing, currentIndex, speed]);
 
   return (
-    <main className="replay-shell">
+    <main
+      className="replay-shell"
+      data-focus-mode={focus.enabled ? "on" : "off"}
+      data-focus-phase={focus.phase}
+      data-focus-sidebar={focus.sidebarCollapsed ? "collapsed" : "expanded"}
+    >
       <header className="replay-topbar">
         <a className="replay-brand" href="/">ARGUS <span>◆</span></a>
         <div className="replay-run-context"><span>Fixture replay</span><b>/</b><code>{runId}</code></div>
         <span className={`replay-status ${status}`}>{status === "idle" ? "READY" : status.toUpperCase()}</span>
+        <FocusModeToggle enabled={focus.enabled} phase={focus.phase} onToggle={focus.toggle} />
         <a className="replay-back" href="/dashboard">Dashboard ↗</a>
       </header>
       <div className="replay-layout">
-        <aside className="replay-rail">
+        <aside
+          className="replay-rail"
+          aria-hidden={focus.sidebarCollapsed || undefined}
+          {...(focus.sidebarCollapsed ? ({ inert: "" } as Record<string, string>) : {})}
+        >
           <p className="eyebrow">PANELS</p>
           <nav aria-label="Run panels">
             {panels.map((panel) => <a key={panel.id} className="replay-panel-link active" href={`#${panel.id}`}>{panel.title}</a>)}
@@ -59,17 +78,33 @@ export default function ReplayPage() {
         </aside>
         <section className="replay-content">
           <div className="replay-heading"><div><p className="eyebrow">STAGE 2 · PANEL SCAFFOLD</p><h1>Run workspace</h1><p>Replay a recorded Argus run and watch panels consume the typed event stream.</p></div><span className="replay-event-count">{currentIndex} <i>/</i> {eventCount} events</span></div>
+          <FocusPhaseHud enabled={focus.enabled} phase={focus.phase} />
           <section className="replay-overview" aria-label="Run overview">
             <article><span>Run ID</span><strong>{runId}</strong></article>
-            <article><span>Target</span><strong>{targetUrl(runStore.getState().events[0])}</strong></article>
+            <article><span>Target</span><strong>{targetUrl(events[0])}</strong></article>
             <article><span>Replay status</span><strong>{status === "complete" ? "Completed" : status === "running" ? "In progress" : "Ready"}</strong></article>
           </section>
           <Scoreboard />
-          <LiveView runId={runId} fixtureSrc="/fixtures/fixture-browser-frame.svg" demoCursorRun={cursorDemoRun} />
-          <div className="d04-panels">
-            <FindingsFeed />
-            <AgentActivity />
-          </div>
+          <FocusMode
+            enabled={focus.enabled}
+            phase={focus.phase}
+            renderSlot={
+              <LiveView runId={runId} fixtureSrc="/fixtures/fixture-browser-frame.svg" demoCursorRun={cursorDemoRun} />
+            }
+            dashboardSlot={
+              focus.enabled && focus.phase === "agent_running" ? (
+                <>
+                  <FocusChatFeed events={focus.visibleEvents} phase={focus.phase} />
+                  <AgentActivity />
+                </>
+              ) : (
+                <div className="d04-panels">
+                  <FindingsFeed />
+                  <AgentActivity />
+                </div>
+              )
+            }
+          />
           <section className="replay-controls" aria-label="Fixture replay controls">
             <button onClick={() => setCursorDemoRun((run) => run + 1)}>↗ Play 5s cursor demo</button>
             {!playing ? <button className="replay-primary" onClick={() => status === "idle" || status === "complete" ? runStore.start() : runStore.resume()} disabled={!loadState.loaded || !!loadState.error}>▶ {status === "complete" ? "Replay again" : status === "running" ? "Resume" : "Start replay"}</button> : <button className="replay-primary" onClick={() => runStore.pause()}>Ⅱ Pause</button>}
