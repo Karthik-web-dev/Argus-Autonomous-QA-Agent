@@ -11,6 +11,16 @@ services:
       interval: 2s
       timeout: 2s
       retries: 20
+  temporal-rig:
+    build:
+      context: ./apps/temporal-rig
+    ports:
+      - "3200:3200"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3200/api/health')"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
   ui:
     build:
       context: .

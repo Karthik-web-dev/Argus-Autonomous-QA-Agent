@@ -20,6 +20,10 @@
     .sticky-menu-panel { display: none; margin-top: 8px; padding: 8px; border: 1px solid #888; }
     #menu-sticky-wrap:focus-within .sticky-menu-panel { display: block; }
 
+    /* Clean versions, switched on by ?clean or by leaving an id out of ?bugs= */
+    .clean-hp-01 .hover-only-card .delete-action { display: inline-block; }
+    .clean-hp-02 .ghost-card:focus-within .ghost-actions { opacity: 1; pointer-events: auto; }
+
     /* Clean counterpart: hidden via display:none until hover OR :focus-within, dismisses cleanly */
     .clean-disclosure .clean-submenu { display: none; margin-top: 8px; }
     .clean-disclosure:hover .clean-submenu,
@@ -60,5 +64,19 @@
       </div>
     </div>
   </main>
+  <script>
+    // HP-01 hover-only control, HP-02 invisible but focusable, HP-03 menu that never closes.
+    // No query: every bug on (as the tests expect). "?bugs=HP-01" turns on only those; "?clean" none.
+    const query = new URLSearchParams(location.search);
+    const listed = (query.get('bugs') || '').split(',').filter(Boolean);
+    const bug = (id) => !query.has('clean') && (listed.length === 0 || listed.includes(id));
+    for (const id of ['HP-01', 'HP-02']) if (!bug(id)) document.body.classList.add('clean-' + id.toLowerCase());
+    if (!bug('HP-03')) {
+      const wrap = document.getElementById('menu-sticky-wrap');
+      const panel = document.getElementById('sticky-panel');
+      wrap.addEventListener('mouseleave', () => { panel.style.display = ''; });
+      wrap.addEventListener('keydown', (event) => { if (event.key === 'Escape') panel.style.display = 'none'; });
+    }
+  </script>
 </body>
 </html>

@@ -1,6 +1,17 @@
 # Temporal bug rig
 
-Reserved for small deterministic pages that demonstrate animation lifecycle, live-region, focus, and mutation edge cases. Add one isolated fixture per bug ID and document expected temporal signals.
+Small deterministic pages for the temporal perception stream (A-04 hover probe, A-05 observer, A-06 temporal oracles), kept apart from the sample apps. Every rule has a planted bug and a clean version: `?bugs=ID,ID` turns on only those bugs, `?clean` turns all off, and with no query every bug is on.
+
+## Serve
+
+Fixed port **3200**:
+
+```sh
+python apps/temporal-rig/serve.py
+docker compose up --build temporal-rig
+```
+
+`http://localhost:3200/` lists every rule with its bug and clean URLs; `/api/health` is the health check. `PORT` overrides the port.
 
 ## settle_rig.html
 
@@ -26,3 +37,13 @@ Used by `packages/agent/tests/test_temporal_oracles.py` and described in
 
 `?bugs=TR-01,TR-04` turns on only those bugs, `?clean` turns all of them off, and with no
 query every bug is on.
+
+## hover_probe_rig.html
+
+Used by `packages/agent/tests/test_hover_probe.py` and `test_temporal_rig.py`.
+
+| Bug | Widget | Rule | Clean version |
+|---|---|---|---|
+| HP-01 | Delete shown only on hover | `hover-only-control` | Delete always visible |
+| HP-02 | Invisible "Ghost Edit" still focusable | `hover-opacity-focusable` | Shown when focused |
+| HP-03 | "More Options" menu never closes | `hover-stuck-menu` | Closes on mouse leave and Escape |
