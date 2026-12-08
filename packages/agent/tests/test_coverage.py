@@ -544,8 +544,8 @@ def test_benchmark_docs_sync_sample_realworld_and_cli(tmp_path: Path) -> None:
         target_url="http://127.0.0.1:3100/",
     )
     assert wb_report.route.covered == 1 and wb_report.route.total == 1
-    assert wb_report.form.covered == 1 and wb_report.form.total == 2
-    assert wb_report.form.ratio == 0.5
+    assert wb_report.form.covered == 1 and wb_report.form.total == 5
+    assert wb_report.form.ratio == 0.2
 
     # CLI command on a fixture supervisor run directory.
     run_dir = tmp_path / "runs" / "cli-cov-run"

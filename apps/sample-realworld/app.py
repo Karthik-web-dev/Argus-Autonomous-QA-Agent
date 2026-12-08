@@ -1,4 +1,20 @@
-"""Small, resettable Conduit-inspired target for Argus development."""
+"""Small, resettable Conduit-inspired target for Argus development.
+
+Planted functional bugs (all off unless named in ``BUGS``; ``BUGS=DEMO`` turns all on):
+
+    BUG-FN-01  BE  favoriting adds 2 instead of 1
+    BUG-FN-02  BE  sign-up accepts an invalid email address
+    BUG-FN-03  BE  signing in with an apostrophe in the username returns HTTP 500
+    BUG-FN-04  BE  saving an edit drops the story's last topic
+    BUG-FN-05  BE  page 2 of the feed repeats page 1's last story
+    BUG-FN-06  FE  the comment count does not update after posting a comment
+    BUG-FN-07  FE  closing the edit dialog silently discards unsaved changes
+    BUG-FN-08  FE  publishing with an empty title shows no validation message
+    BUG-FN-09  FE  a deleted story stays visible in the feed
+    BUG-NW-03  BE  a favorite is committed twice after a short delay
+
+The FE bugs are switched in index.html from the ``bugs`` list that /api/stories returns.
+"""
 from __future__ import annotations
 
 import json
@@ -8,7 +24,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 
 class BugRegistry:
@@ -21,26 +37,77 @@ class BugRegistry:
         return bug_id.upper() in self.flags or "DEMO" in self.flags
 
 
+ALL_BUGS = ("BUG-FN-01", "BUG-FN-02", "BUG-FN-03", "BUG-FN-04", "BUG-FN-05",
+            "BUG-FN-06", "BUG-FN-07", "BUG-FN-08", "BUG-FN-09", "BUG-NW-03")
+PAGE_SIZE = 5
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
 BUGS = BugRegistry(os.getenv("BUGS", ""))
 LOCK = threading.RLock()
+
+
+def _story(slug, title, description, body, tags, author, favorites, comments=()):
+    return {"slug": slug, "title": title, "description": description, "body": body, "tagList": list(tags),
+            "author": author, "favoritesCount": favorites, "favorited": False,
+            "comments": [{"id": i + 1, "author": a, "body": b} for i, (a, b) in enumerate(comments)]}
+
+
 INITIAL_ARTICLES = [
-    {"slug": "welcome-to-the-workbench", "title": "Welcome to the Workbench", "description": "A small place to share what you are building.", "body": "Welcome! This sample keeps its stories in memory so every run starts clean.", "tagList": ["welcome", "community"], "author": "Mira Chen", "favoritesCount": 4, "favorited": False},
-    {"slug": "notes-from-a-quiet-garden", "title": "Notes from a Quiet Garden", "description": "A few lessons from tending a city balcony garden.", "body": "Start with the light you have, then choose plants that suit it.", "tagList": ["life", "ideas"], "author": "Jon Bell", "favoritesCount": 9, "favorited": False},
-    {"slug": "shipping-small-changes", "title": "Shipping Small Changes", "description": "Why the smallest useful release is often the best one.", "body": "A small change is easier to review, understand, and improve.", "tagList": ["engineering", "workflow"], "author": "Asha Rao", "favoritesCount": 12, "favorited": False},
+    _story("welcome-to-the-workbench", "Welcome to the Workbench", "A small place to share what you are building.",
+           "Welcome! This sample keeps its stories in memory so every run starts clean.",
+           ["welcome", "community"], "Mira Chen", 4, [("Jon Bell", "Glad this exists."), ("Asha Rao", "Nice and quiet.")]),
+    _story("notes-from-a-quiet-garden", "Notes from a Quiet Garden", "A few lessons from tending a city balcony garden.",
+           "Start with the light you have, then choose plants that suit it.", ["life", "ideas"], "Jon Bell", 9,
+           [("Mira Chen", "Basil loves my balcony.")]),
+    _story("shipping-small-changes", "Shipping Small Changes", "Why the smallest useful release is often the best one.",
+           "A small change is easier to review, understand, and improve.", ["engineering", "workflow"], "Asha Rao", 12),
+    _story("reading-slowly", "Reading Slowly", "What changed when I read one book a month.",
+           "Fewer books, more notes, better memory.", ["life", "books"], "Mira Chen", 3),
+    _story("the-case-for-boring-tools", "The Case for Boring Tools", "Stable tools leave more room for the work.",
+           "Pick the tool your team already understands.", ["engineering", "ideas"], "Jon Bell", 7),
+    _story("walking-meetings", "Walking Meetings", "Thinking better on the move.",
+           "Two people, one route, no slides.", ["workflow", "life"], "Asha Rao", 5),
+    _story("a-year-of-sketching", "A Year of Sketching", "Five minutes a day, every day.",
+           "The first hundred sketches are the hardest.", ["ideas", "community"], "Mira Chen", 8),
+    _story("fixing-the-kettle", "Fixing the Kettle", "A small repair and what it taught me.",
+           "Most things can be fixed with patience and a screwdriver.", ["life"], "Jon Bell", 2),
 ]
-articles = json.loads(json.dumps(INITIAL_ARTICLES))
+INITIAL_USERS = {"mira": {"username": "mira", "email": "mira@example.com", "password": "workbench1"}}
+
+articles: list[dict] = []
+users: dict[str, dict] = {}
 current_user: str | None = None
 
 
 def reset_state() -> None:
-    global articles, current_user
+    global articles, users, current_user
     with LOCK:
         articles = json.loads(json.dumps(INITIAL_ARTICLES))
+        users = json.loads(json.dumps(INITIAL_USERS))
         current_user = None
 
 
+reset_state()
+
+
+def _summary(story: dict) -> dict:
+    summary = {key: value for key, value in story.items() if key != "comments"}
+    summary["commentsCount"] = len(story["comments"])
+    return summary
+
+
+def _topics(raw: object) -> list[str]:
+    if isinstance(raw, list):
+        return [str(item).strip() for item in raw if str(item).strip()]
+    return [item.strip() for item in str(raw or "").split(",") if item.strip()]
+
+
+def _find(slug: str) -> dict | None:
+    return next((item for item in articles if item["slug"] == slug), None)
+
+
 class Handler(BaseHTTPRequestHandler):
-    server_version = "WorkbenchSample/1.0"
+    server_version = "WorkbenchSample/2.0"
 
     def log_message(self, fmt: str, *args: object) -> None:
         print(f"{self.log_date_time_string()} {fmt % args}")
@@ -58,19 +125,43 @@ class Handler(BaseHTTPRequestHandler):
     def _body(self) -> dict:
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            return json.loads(self.rfile.read(length) or b"{}")
+            data = json.loads(self.rfile.read(length) or b"{}")
+            return data if isinstance(data, dict) else {}
         except (ValueError, json.JSONDecodeError):
             return {}
 
+    # ------------------------------------------------------------------ GET
+
     def do_GET(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
+        query = parse_qs(parsed.query)
         if parsed.path == "/":
             self._send(200, Path(__file__).with_name("index.html").read_bytes(), "text/html; charset=utf-8")
         elif parsed.path == "/api/stories":
-            tag = parse_qs(parsed.query).get("topic", [""])[0].lower()
+            tag = query.get("topic", [""])[0].lower()
+            try:
+                page = max(1, int(query.get("page", ["1"])[0]))
+            except ValueError:
+                page = 1
             with LOCK:
-                result = [story for story in articles if not tag or tag in [t.lower() for t in story["tagList"]]]
-                self._send(200, {"stories": result, "currentUser": current_user, "demoMode": bool(BUGS.flags)})
+                matching = [s for s in articles if not tag or tag in [t.lower() for t in s["tagList"]]]
+                pages = max(1, -(-len(matching) // PAGE_SIZE))
+                start = (page - 1) * PAGE_SIZE
+                if BUGS.bug("BUG-FN-05") and page > 1:
+                    start -= 1  # off by one: the previous page's last story comes back
+                self._send(200, {
+                    "stories": [_summary(s) for s in matching[start:start + PAGE_SIZE]],
+                    "page": page, "pages": pages, "total": len(matching),
+                    "currentUser": current_user, "demoMode": bool(BUGS.flags),
+                    "bugs": [bug_id for bug_id in ALL_BUGS if BUGS.bug(bug_id)],
+                })
+        elif match := re.fullmatch(r"/api/stories/([^/]+)", parsed.path):
+            with LOCK:
+                story = _find(unquote(match.group(1)))
+                if story is None:
+                    self._send(404, {"error": "Story not found"})
+                else:
+                    self._send(200, {"story": {**_summary(story), "comments": story["comments"]}})
         elif parsed.path == "/api/topics":
             with LOCK:
                 topics = sorted({tag for story in articles for tag in story["tagList"]})
@@ -80,6 +171,8 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._send(404, {"error": "Not found"})
 
+    # ----------------------------------------------------------------- POST
+
     def do_POST(self) -> None:  # noqa: N802
         global current_user
         parsed = urlparse(self.path)
@@ -87,36 +180,65 @@ class Handler(BaseHTTPRequestHandler):
             reset_state()
             self._send(204)
             return
-        if parsed.path == "/api/auth/session":
-            data = self._body()
+        data = self._body()
+        if parsed.path == "/api/users":
             username = str(data.get("username", "")).strip()
+            email = str(data.get("email", "")).strip()
+            password = str(data.get("password", ""))
+            errors = {}
             if not username:
-                self._send(400, {"error": "Enter a display name."})
+                errors["username"] = "Choose a username."
+            if not BUGS.bug("BUG-FN-02") and not EMAIL.match(email):
+                errors["email"] = "Enter a valid email address."
+            if len(password) < 8:
+                errors["password"] = "Use at least 8 characters."
+            with LOCK:
+                if username.lower() in users:
+                    errors["username"] = "That username is taken."
+                if errors:
+                    self._send(422, {"errors": errors})
+                    return
+                users[username.lower()] = {"username": username, "email": email, "password": password}
+                current_user = username
+            self._send(201, {"user": {"username": username, "email": email}})
+            return
+        if parsed.path == "/api/auth/session":
+            username = str(data.get("username", "")).strip()
+            password = str(data.get("password", ""))
+            if not username or not password:
+                self._send(400, {"error": "Enter your username and password."})
+                return
+            if BUGS.bug("BUG-FN-03") and "'" in username:
+                # Emulates a username pasted into a query string unescaped.
+                self._send(500, {"error": "Internal Server Error"})
                 return
             with LOCK:
-                current_user = username
-            self._send(200, {"user": {"username": username}})
+                user = users.get(username.lower())
+                if user is None or user["password"] != password:
+                    self._send(401, {"error": "Wrong username or password."})
+                    return
+                current_user = user["username"]
+            self._send(200, {"user": {"username": user["username"]}})
             return
         if parsed.path == "/api/stories":
-            data = self._body()
             title = str(data.get("title", "")).strip()
             if not title:
                 self._send(400, {"error": "A story title is required."})
                 return
             with LOCK:
-                author = current_user or "Guest Writer"
-                slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or f"story-{int(time.time())}"
-                story = {"slug": slug, "title": title, "description": str(data.get("description", "")).strip(),
-                         "body": str(data.get("body", "")).strip(),
-                         "tagList": [x.strip() for x in str(data.get("topics", "")).split(",") if x.strip()],
-                         "author": author, "favoritesCount": 0, "favorited": False}
+                base = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or f"story-{int(time.time())}"
+                slug, n = base, 2
+                while _find(slug):
+                    slug, n = f"{base}-{n}", n + 1
+                story = _story(slug, title, str(data.get("description", "")).strip(),
+                               str(data.get("body", "")).strip(), _topics(data.get("topics")),
+                               current_user or "Guest Writer", 0)
                 articles.insert(0, story)
-            self._send(201, {"story": story})
+            self._send(201, {"story": _summary(story)})
             return
-        match = re.fullmatch(r"/api/stories/([^/]+)/favorite", parsed.path)
-        if match:
+        if match := re.fullmatch(r"/api/stories/([^/]+)/favorite", parsed.path):
             with LOCK:
-                story = next((item for item in articles if item["slug"] == match.group(1)), None)
+                story = _find(unquote(match.group(1)))
                 if story is None:
                     self._send(404, {"error": "Story not found"})
                     return
@@ -128,9 +250,63 @@ class Handler(BaseHTTPRequestHandler):
                 time.sleep(0.12)
                 with LOCK:
                     story["favoritesCount"] += 1
-            self._send(200, {"story": story})
+            self._send(200, {"story": _summary(story)})
+            return
+        if match := re.fullmatch(r"/api/stories/([^/]+)/comments", parsed.path):
+            body = str(data.get("body", "")).strip()
+            if not body:
+                self._send(400, {"error": "Write a comment first."})
+                return
+            with LOCK:
+                story = _find(unquote(match.group(1)))
+                if story is None:
+                    self._send(404, {"error": "Story not found"})
+                    return
+                comment = {"id": max((c["id"] for c in story["comments"]), default=0) + 1,
+                           "author": current_user or "Guest Reader", "body": body}
+                story["comments"].append(comment)
+                count = len(story["comments"])
+            self._send(201, {"comment": comment, "commentsCount": count})
             return
         self._send(404, {"error": "Not found"})
+
+    # ------------------------------------------------------------ PUT / DELETE
+
+    def do_PUT(self) -> None:  # noqa: N802
+        match = re.fullmatch(r"/api/stories/([^/]+)", urlparse(self.path).path)
+        if not match:
+            self._send(404, {"error": "Not found"})
+            return
+        data = self._body()
+        title = str(data.get("title", "")).strip()
+        if not title:
+            self._send(400, {"error": "A story title is required."})
+            return
+        with LOCK:
+            story = _find(unquote(match.group(1)))
+            if story is None:
+                self._send(404, {"error": "Story not found"})
+                return
+            tags = _topics(data.get("topics"))
+            if BUGS.bug("BUG-FN-04"):
+                tags = tags[:-1]  # the last topic is lost on save
+            story.update(title=title, description=str(data.get("description", "")).strip(),
+                         body=str(data.get("body", "")).strip(), tagList=tags)
+            self._send(200, {"story": _summary(story)})
+
+    def do_DELETE(self) -> None:  # noqa: N802
+        global articles
+        match = re.fullmatch(r"/api/stories/([^/]+)", urlparse(self.path).path)
+        if not match:
+            self._send(404, {"error": "Not found"})
+            return
+        with LOCK:
+            slug = unquote(match.group(1))
+            if _find(slug) is None:
+                self._send(404, {"error": "Story not found"})
+                return
+            articles = [item for item in articles if item["slug"] != slug]
+        self._send(204)
 
 
 if __name__ == "__main__":

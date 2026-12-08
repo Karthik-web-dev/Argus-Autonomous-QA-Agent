@@ -22,25 +22,50 @@ curl -i -X POST http://localhost:3100/__test/reset
 
 The endpoint returns `204 No Content` and resets synchronously.
 
+## Sign in
+
+A seeded account exists: username `mira`, password `workbench1`. New accounts can be created with **Sign up**.
+
 ## Bug flags
 
-Unset `BUGS` (or set it to an empty string) for the clean behavior. Enable one or more comma-separated flags in the environment:
+Unset `BUGS` (or set it to an empty string) for the clean behavior. Enable one or more comma-separated flags in the environment, or `DEMO` for all of them:
 
 ```sh
-BUGS=BUG-FN-01 docker compose up --build sample-app
-BUGS=BUG-NW-03 docker compose up --build sample-app
+BUGS=BUG-FN-04,BUG-FN-09 docker compose up --build sample-app
 BUGS=DEMO docker compose up --build sample-app
 ```
 
-The registry is `BugRegistry` in `app.py`; `bug("BUG-FN-01")` and equivalent lookups return booleans. `BUG-FN-01` makes a favorite count increment twice. `BUG-NW-03` introduces a delayed duplicate count update. `DEMO` enables all demo defects and displays a banner. `BUGS` is read at process start, so recreate the service after changing it.
+`BUGS` is read at process start, so recreate the service after changing it. Frontend bugs are switched in `index.html` from the `bugs` list that `GET /api/stories` returns.
+
+| Flag | Layer | Bug |
+|---|---|---|
+| `BUG-FN-01` | BE | Favoriting adds 2 instead of 1 |
+| `BUG-FN-02` | BE | Sign-up accepts an invalid email (`ada@`) |
+| `BUG-FN-03` | BE | Signing in with an apostrophe in the username (`o'brien`) returns HTTP 500 |
+| `BUG-FN-04` | BE | Saving an edit drops the story's last topic |
+| `BUG-FN-05` | BE | Page 2 of the feed repeats page 1's last story |
+| `BUG-FN-06` | FE | The comment count doesn't update after posting a comment |
+| `BUG-FN-07` | FE | Closing the edit dialog silently discards unsaved changes |
+| `BUG-FN-08` | FE | Publishing with an empty title shows no validation message |
+| `BUG-FN-09` | FE | A deleted story stays visible in the feed |
+| `BUG-NW-03` | BE | A favorite is committed twice after a short delay |
+
+Ground truth for each bug is in `benchmarks/manifest.json`. `packages/agent/tests/test_realworld_bugs.py` checks that every bug appears with its flag on and is gone with it off, and that the clean app passes every journey.
+
+**Delete story** is a destructive control, so Argus only clicks it with `ARGUS_ALLOW_DESTRUCTIVE=1`; set that for runs that should find `BUG-FN-09`. The app is in-memory and reset by `/__test/reset`, so nothing real is lost.
 
 ## Routes
 
 - `GET /` serves the app.
-- `GET /api/stories?topic=<topic>` lists stories.
+- `GET /api/stories?topic=<topic>&page=<n>` lists stories, 5 per page.
+- `GET /api/stories/<slug>` returns one story with its comments.
 - `GET /api/topics` lists available topics.
-- `POST /api/auth/session` creates an in-memory demo session.
+- `POST /api/users` signs up (`username`, `email`, `password`).
+- `POST /api/auth/session` signs in (`username`, `password`).
 - `POST /api/stories` publishes a story.
+- `PUT /api/stories/<slug>` edits a story.
+- `DELETE /api/stories/<slug>` deletes a story.
 - `POST /api/stories/<slug>/favorite` favorites a story.
+- `POST /api/stories/<slug>/comments` adds a comment.
 - `POST /__test/reset` restores the initial state.
 - `GET /api/health` is the container health check.

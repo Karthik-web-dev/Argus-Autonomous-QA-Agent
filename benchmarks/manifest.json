@@ -455,14 +455,13 @@
       "title": "Favorite count increments twice",
       "routes": [
         "/",
-        "POST /api/stories/:id/favorite"
+        "POST /api/stories/:slug/favorite"
       ],
       "trigger_steps": [
-        "Sign in",
-        "Click Favorite on a story"
+        "Click the favorite button on a story"
       ],
-      "expected": "Favorite count increases by one",
-      "actual": "Favorite count increases by two",
+      "expected": "The count increases by one",
+      "actual": "The count increases by two",
       "oracle": [
         "round-trip",
         "spec-assertion"
@@ -470,7 +469,232 @@
       "flag": "BUGS=BUG-FN-01",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 123
+        "line": 245
+      }
+    },
+    {
+      "id": "BUG-FN-02",
+      "app": "sample-realworld",
+      "class": "invalid-email-accepted",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P2",
+      "title": "Sign-up accepts an invalid email address",
+      "routes": [
+        "/",
+        "POST /api/users"
+      ],
+      "trigger_steps": [
+        "Click Sign up",
+        "Enter username ada, email ada@, password longenough",
+        "Click Create account"
+      ],
+      "expected": "'Enter a valid email address.' and no account",
+      "actual": "The account is created and the user is signed in",
+      "oracle": [
+        "form-invalid-email"
+      ],
+      "flag": "BUGS=BUG-FN-02",
+      "source": {
+        "file": "apps/sample-realworld/app.py",
+        "line": 191
+      }
+    },
+    {
+      "id": "BUG-FN-03",
+      "app": "sample-realworld",
+      "class": "server-error-on-input",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P1",
+      "title": "Signing in with an apostrophe returns HTTP 500",
+      "routes": [
+        "/",
+        "POST /api/auth/session"
+      ],
+      "trigger_steps": [
+        "Click Sign in",
+        "Enter username o'brien and any password",
+        "Click Sign in"
+      ],
+      "expected": "'Wrong username or password.'",
+      "actual": "POST /api/auth/session returns 500 and 'Something went wrong' is shown",
+      "oracle": [
+        "form-sql-payload",
+        "http-status"
+      ],
+      "flag": "BUGS=BUG-FN-03",
+      "source": {
+        "file": "apps/sample-realworld/app.py",
+        "line": 211
+      }
+    },
+    {
+      "id": "BUG-FN-04",
+      "app": "sample-realworld",
+      "class": "edit-loses-data",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P1",
+      "title": "Editing a story drops its last topic",
+      "routes": [
+        "/",
+        "PUT /api/stories/:slug"
+      ],
+      "trigger_steps": [
+        "Open a story",
+        "Click Edit story",
+        "Click Save changes without changing anything"
+      ],
+      "expected": "The story keeps all its topics",
+      "actual": "The last topic is removed",
+      "oracle": [
+        "round-trip"
+      ],
+      "flag": "BUGS=BUG-FN-04",
+      "source": {
+        "file": "apps/sample-realworld/app.py",
+        "line": 291
+      }
+    },
+    {
+      "id": "BUG-FN-05",
+      "app": "sample-realworld",
+      "class": "pagination-duplicates",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P2",
+      "title": "Page 2 repeats page 1's last story",
+      "routes": [
+        "/",
+        "GET /api/stories"
+      ],
+      "trigger_steps": [
+        "Note the last story on page 1",
+        "Click Next"
+      ],
+      "expected": "Page 2 starts with a new story",
+      "actual": "Page 2 starts with page 1's last story",
+      "oracle": [
+        "pagination-duplicates",
+        "list-no-duplicate-pages"
+      ],
+      "flag": "BUGS=BUG-FN-05",
+      "source": {
+        "file": "apps/sample-realworld/app.py",
+        "line": 150
+      }
+    },
+    {
+      "id": "BUG-FN-06",
+      "app": "sample-realworld",
+      "class": "stale-count",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P3",
+      "title": "Comment count not updated after posting",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Open a story with 2 comments",
+        "Post a comment"
+      ],
+      "expected": "'Comments (3)' and the feed card shows 3 comments",
+      "actual": "The new comment shows but the heading still says 'Comments (2)' and the feed card is not refreshed",
+      "oracle": [
+        "cross-view",
+        "spec-assertion"
+      ],
+      "flag": "BUGS=BUG-FN-06",
+      "source": {
+        "file": "apps/sample-realworld/index.html",
+        "line": 121
+      }
+    },
+    {
+      "id": "BUG-FN-07",
+      "app": "sample-realworld",
+      "class": "unsaved-changes-lost",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P2",
+      "title": "Closing the editor discards unsaved changes",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Open a story",
+        "Click Edit story",
+        "Change the title",
+        "Click Close or press Escape"
+      ],
+      "expected": "An 'unsaved changes' warning with Keep editing / Discard changes",
+      "actual": "The dialog closes and the changes are lost",
+      "oracle": [
+        "form-back-mid-flow",
+        "spec-assertion"
+      ],
+      "flag": "BUGS=BUG-FN-07",
+      "source": {
+        "file": "apps/sample-realworld/index.html",
+        "line": 130
+      }
+    },
+    {
+      "id": "BUG-FN-08",
+      "app": "sample-realworld",
+      "class": "missing-validation-message",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P2",
+      "title": "Empty title gives no validation message",
+      "routes": [
+        "/",
+        "POST /api/stories"
+      ],
+      "trigger_steps": [
+        "Click Write a story",
+        "Leave Title empty",
+        "Click Publish story"
+      ],
+      "expected": "'Title is required.' next to the field",
+      "actual": "Nothing is shown; the request fails with 400 silently",
+      "oracle": [
+        "form-empty-required"
+      ],
+      "flag": "BUGS=BUG-FN-08",
+      "source": {
+        "file": "apps/sample-realworld/index.html",
+        "line": 102
+      }
+    },
+    {
+      "id": "BUG-FN-09",
+      "app": "sample-realworld",
+      "class": "stale-list-after-delete",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P2",
+      "title": "Deleted story stays visible in the feed",
+      "routes": [
+        "/",
+        "DELETE /api/stories/:slug"
+      ],
+      "trigger_steps": [
+        "Open a story",
+        "Click Delete story"
+      ],
+      "expected": "The story disappears from the feed",
+      "actual": "The story stays in the feed; opening it does nothing (404)",
+      "oracle": [
+        "list-stale-row-action",
+        "round-trip"
+      ],
+      "flag": "BUGS=BUG-FN-09",
+      "source": {
+        "file": "apps/sample-realworld/index.html",
+        "line": 124
       }
     },
     {
@@ -483,7 +707,7 @@
       "title": "Favorite is committed twice after a delay",
       "routes": [
         "/",
-        "POST /api/stories/:id/favorite"
+        "POST /api/stories/:slug/favorite"
       ],
       "trigger_steps": [
         "Sign in",
@@ -499,7 +723,7 @@
       "flag": "BUGS=BUG-NW-03",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 125
+        "line": 247
       }
     },
     {
