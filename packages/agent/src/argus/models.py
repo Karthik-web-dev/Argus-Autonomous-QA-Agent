@@ -7,6 +7,7 @@ is deterministic and makes tests/demo runs independent of network access.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import hashlib
 import json
 import logging
@@ -16,6 +17,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, Protocol
+from uuid import uuid4
 
 import httpx
 
@@ -334,6 +336,11 @@ class CassetteStore:
         temporary.replace(path)
 
 
+_LAST_CALL_META: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar(
+    "argus_last_model_call_meta", default=None,
+)
+
+
 class OpenAICompatibleProvider:
     """Small stdlib adapter; model/provider changes are configuration-only."""
 
@@ -511,7 +518,17 @@ class OpenAICompatibleProvider:
             logging.getLogger(__name__).warning("Failed to decode model response JSON: %r", content if 'content' in locals() else None)
             raise MalformedModelResponse("Provider returned no valid JSON response content.") from exc
         usage = data.get("usage", {})
-        tokens = int(usage.get("total_tokens", 0))
+        prompt_tokens = int(usage.get("prompt_tokens", 0) or 0)
+        completion_tokens = int(usage.get("completion_tokens", 0) or 0)
+        tokens = int(usage.get("total_tokens", 0) or (prompt_tokens + completion_tokens))
+        reported_cost = usage.get("cost")
+        _LAST_CALL_META.set({
+            "route": route,
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": tokens,
+            "reported_cost": float(reported_cost) if isinstance(reported_cost, (int, float)) else None,
+        })
         return value, tokens
 
 
@@ -570,11 +587,13 @@ class ModelGateway:
 
     def __init__(self, settings: ModelSettings | None = None, *,
                  provider: OpenAICompatibleProvider | None = None,
-                 cassette_store: CassetteStore | None = None) -> None:
+                 cassette_store: CassetteStore | None = None,
+                 credential_store: Any | None = None) -> None:
         self.settings = settings or ModelSettings.from_env()
         self.settings.validate()
         self.provider = provider or OpenAICompatibleProvider()
         self.cassettes = cassette_store or CassetteStore(self.settings.cassette_dir, self.settings.mode)
+        self.credential_store = credential_store
         self.rate_limiter = SharedRateLimiter(self.settings.requests_per_minute)
         if isinstance(self.provider, OpenAICompatibleProvider):
             self.provider.rate_limiter = self.rate_limiter
@@ -630,27 +649,123 @@ class ModelGateway:
                 return result
         raise last_error or RuntimeError(f"No route in the {tier} pool could answer.")
 
+    def _assert_prompt_clean(self, run_id: str, system: str, prompt: Prompt) -> None:
+        from argus.safety.budget import CredentialStore, get_run_credentials
+
+        stores: list[CredentialStore] = []
+        if self.credential_store is not None:
+            stores.append(self.credential_store)
+        run_store = get_run_credentials(run_id)
+        if run_store is not None:
+            stores.append(run_store)
+        env_store = CredentialStore.from_env()
+        if env_store.names():
+            stores.append(env_store)
+        for store in stores:
+            store.assert_no_secrets(system, context="LLM system prompt")
+            store.assert_no_secrets(prompt, context="LLM user prompt")
+
+    @staticmethod
+    def _emit_llm_call_event(
+        run_budget: Any,
+        *,
+        run_id: str,
+        tier: str,
+        route: ModelRoute,
+        tokens: int,
+        prompt_tokens: int,
+        completion_tokens: int,
+        cost_usd: float,
+    ) -> None:
+        if run_budget is None:
+            return
+        bus = getattr(run_budget, "event_bus", None)
+        layout = getattr(run_budget, "layout", None)
+        if bus is None and layout is None:
+            return
+        from argus_contracts.models import RunEvent
+
+        event = RunEvent(
+            id=uuid4().hex,
+            run_id=run_id,
+            agent="model",
+            correlation_id=run_id,
+            type="llm_call",
+            payload={
+                "tier": tier,
+                "provider": route.provider,
+                "model": route.model,
+                "tokens_used": tokens,
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+                "estimated_cost_usd": cost_usd,
+            },
+        )
+        if bus is not None:
+            bus.emit(event)
+        elif layout is not None:
+            layout.append_event(event)
+
     async def generate(self, *, tier: ModelTier, run_id: str, system: str, prompt: Prompt,
                        schema: dict[str, Any], max_tokens: int | None = None) -> dict[str, Any]:
+        from argus.safety.budget import estimate_cost_usd, get_run_budget
+
+        # D-08: fail closed if any plaintext credential would enter an LLM prompt or cassette.
+        self._assert_prompt_clean(run_id, system, prompt)
+
         route = self.settings.routes[tier]
         token_cap = min(max_tokens or self.settings.max_tokens_per_call,
                         self.settings.max_tokens_per_call)
+        run_budget = get_run_budget(run_id)
         key = self.cassettes.key(tier=tier, route=route, system=system, prompt=prompt, schema=schema)
         cached = await self.cassettes.read(key)
         if self.settings.mode == "replay":
             if cached is None:
                 raise FileNotFoundError(f"No model cassette for request {key} ({tier}).")
             self._validate(cached["response"], schema)
-            await self.budget.reserve(run_id, min(int(cached.get("tokens", 0)), token_cap))
+            replay_tokens = min(int(cached.get("tokens", 0)), token_cap)
+            if run_budget is not None:
+                run_budget.reserve_llm_call(
+                    model=route.model,
+                    provider=route.provider,
+                    tier=tier,
+                    rpm_limit=self.settings.requests_per_minute,
+                    reserved_tokens=replay_tokens,
+                )
+                run_budget.record_llm_usage(
+                    model=route.model,
+                    provider=route.provider,
+                    tier=tier,
+                    rpm_limit=self.settings.requests_per_minute,
+                    total_tokens=replay_tokens,
+                    reserved_tokens=replay_tokens,
+                    emit=True,
+                )
+            await self.budget.reserve(run_id, replay_tokens)
             return cached["response"]
 
         for attempt in range(2):
+            if run_budget is not None:
+                run_budget.reserve_llm_call(
+                    model=route.model,
+                    provider=route.provider,
+                    tier=tier,
+                    rpm_limit=self.settings.requests_per_minute,
+                    reserved_tokens=token_cap,
+                )
             await self.budget.reserve(run_id, token_cap)
+            _LAST_CALL_META.set(None)
             try:
                 raw, tokens = await self._call_pool(tier, system=system, prompt=prompt,
                                                     schema=schema, max_tokens=token_cap)
             except MalformedModelResponse:
                 await self.budget.reconcile(run_id, token_cap, 0)
+                if run_budget is not None:
+                    run_budget.record_llm_usage(
+                        model=route.model, provider=route.provider, tier=tier,
+                        rpm_limit=self.settings.requests_per_minute,
+                        total_tokens=0, reserved_tokens=token_cap, emit=True,
+                    )
                 if attempt == 0:
                     logging.getLogger(__name__).warning(
                         "Malformed response from model tier %s; retrying once with the same schema.", tier,
@@ -659,13 +774,33 @@ class ModelGateway:
                 raise
             except Exception:
                 await self.budget.reconcile(run_id, token_cap, 0)
+                if run_budget is not None:
+                    run_budget.record_llm_usage(
+                        model=route.model, provider=route.provider, tier=tier,
+                        rpm_limit=self.settings.requests_per_minute,
+                        total_tokens=0, reserved_tokens=token_cap, emit=True,
+                    )
                 raise
+
+            meta = _LAST_CALL_META.get() or {}
+            actual_route = meta.get("route") if isinstance(meta.get("route"), ModelRoute) else route
+            p_tok = int(meta.get("prompt_tokens", 0) or 0)
+            c_tok = int(meta.get("completion_tokens", 0) or 0)
+            reported_cost = meta.get("reported_cost")
             try:
                 logging.getLogger(__name__).debug(
                     "Raw model JSON: %s", json.dumps(raw, ensure_ascii=False))
                 result = self._validate(raw, schema)
             except MalformedModelResponse as val_err:
                 await self.budget.reconcile(run_id, token_cap, tokens)
+                if run_budget is not None:
+                    run_budget.record_llm_usage(
+                        model=actual_route.model, provider=actual_route.provider, tier=tier,
+                        rpm_limit=self.settings.requests_per_minute,
+                        prompt_tokens=p_tok, completion_tokens=c_tok,
+                        total_tokens=tokens, reported_cost=reported_cost,
+                        reserved_tokens=token_cap, emit=True,
+                    )
                 if attempt == 0:
                     logging.getLogger(__name__).warning(
                         "Model output for tier %s failed schema validation (%s); retrying once.", tier, val_err,
@@ -675,10 +810,41 @@ class ModelGateway:
             except Exception:
                 await self.budget.reconcile(run_id, token_cap, tokens)
                 raise
+
             await self.budget.reconcile(run_id, token_cap, tokens)
+            if run_budget is not None:
+                call_cost = estimate_cost_usd(
+                    actual_route.model,
+                    prompt_tokens=p_tok,
+                    completion_tokens=c_tok,
+                    total_tokens=tokens,
+                    reported_cost=reported_cost,
+                )
+                self._emit_llm_call_event(
+                    run_budget,
+                    run_id=run_id,
+                    tier=tier,
+                    route=actual_route,
+                    tokens=tokens,
+                    prompt_tokens=p_tok,
+                    completion_tokens=c_tok,
+                    cost_usd=call_cost,
+                )
+                run_budget.record_llm_usage(
+                    model=actual_route.model,
+                    provider=actual_route.provider,
+                    tier=tier,
+                    rpm_limit=self.settings.requests_per_minute,
+                    prompt_tokens=p_tok,
+                    completion_tokens=c_tok,
+                    total_tokens=tokens,
+                    reported_cost=reported_cost,
+                    reserved_tokens=token_cap,
+                    emit=True,
+                )
             if self.settings.mode == "record":
                 await self.cassettes.write(key, {"request_key": key, "tier": tier,
-                                                 "model": route.model, "tokens": tokens,
+                                                 "model": actual_route.model, "tokens": tokens,
                                                  "response": result})
             return result
         raise MalformedModelResponse("Model output failed schema validation after one retry.")

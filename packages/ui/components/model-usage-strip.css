@@ -1,0 +1,152 @@
+.live-models-strip {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #ffffff14;
+  border-radius: 7px;
+  background: #101511;
+  display: grid;
+  gap: 8px;
+}
+
+.live-models-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.live-models-head > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.live-models-head strong {
+  font-size: 11px;
+  font-weight: 600;
+  color: #edf0e9;
+}
+
+.live-models-head span {
+  font-family: var(--mono);
+  font-size: 9px;
+  color: #8b958c;
+}
+
+.live-models-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.live-model-card {
+  padding: 8px 10px;
+  border: 1px solid #ffffff10;
+  border-radius: 6px;
+  background: #151b16;
+  display: grid;
+  gap: 6px;
+}
+
+.live-model-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.live-model-name {
+  min-width: 0;
+  color: #e4eae2;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.live-model-meta {
+  padding: 2px 6px;
+  border: 1px solid #ffffff14;
+  border-radius: 4px;
+  background: #101511;
+  color: #95a096;
+  font-family: var(--mono);
+  font-size: 8px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.live-model-stats {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+}
+
+.live-model-tokens {
+  color: #e6e4b7;
+  font-weight: 600;
+}
+
+.live-model-rpm {
+  color: #8cc59e;
+  font-size: 9px;
+}
+
+.live-model-rpm.is-low {
+  color: #e2b86d;
+}
+
+.live-model-rpm.is-critical {
+  color: #df8d7e;
+}
+
+.live-model-progress {
+  appearance: none;
+  border: 0 solid;
+  inline-size: 100%;
+  block-size: 5px;
+  border-radius: 999px;
+  background: #232b24;
+  overflow: clip;
+  --progress-bar-fill: #78b991;
+}
+
+.live-model-progress.is-low {
+  --progress-bar-fill: #dfa65d;
+}
+
+.live-model-progress.is-critical {
+  --progress-bar-fill: #d97767;
+}
+
+.live-model-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.live-model-progress::-webkit-progress-value {
+  background: var(--progress-bar-fill);
+  border-radius: 999px;
+  transition: inline-size 0.25s ease-out;
+}
+
+.live-model-progress::-moz-progress-bar {
+  background: var(--progress-bar-fill);
+  border-radius: 999px;
+  transition: inline-size 0.25s ease-out;
+}
+
+.live-models-empty {
+  margin: 0;
+  color: #889289;
+  font-family: var(--mono);
+  font-size: 10px;
+}

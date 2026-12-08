@@ -13,6 +13,11 @@ import {
   FocusPhaseHud,
   useFocusMode,
 } from "@/components/focus-mode";
+import {
+  deriveLiveModelUsage,
+  LiveModelTelemetry,
+  type LiveModelUsage,
+} from "@/components/model-usage-strip";
 
 interface DashboardRun { id: string; name: string; score: string; time: string; status: string; coverage: string; url: string; spec: string }
 interface ApiRun { run_id: string; target_url: string; spec: string; status: string; created_at: string }
@@ -130,6 +135,7 @@ export function Workspace() {
   const [runMode, setRunMode] = useState<"real" | "fixture">("real");
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [runDetail, setRunDetail] = useState<ApiRunDetail | null>(null);
+  const [initialModels, setInitialModels] = useState<LiveModelUsage[]>([]);
   const stream = useRunEvents(activeRunId);
   const [clockNow, setClockNow] = useState(() => Date.now());
   const streamDone = stream.status === "completed" || stream.status === "failed";
@@ -138,6 +144,48 @@ export function Workspace() {
     const timer = window.setInterval(() => setClockNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [activeRunId, streamDone]);
+  useEffect(() => {
+    if (screen !== "running") return;
+    const controller = new AbortController();
+    fetch(`${argusApiUrl}/v1/models`, { headers: apiHeaders(), signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const body = (await response.json()) as { data?: unknown[] };
+        if (Array.isArray(body.data)) {
+          setInitialModels(deriveLiveModelUsage(
+            body.data
+              .filter((row): row is Record<string, unknown> => Boolean(row && typeof row === "object"))
+              .map((row) => {
+                const model = typeof row.model === "string" ? row.model : String(row.id ?? "");
+                const provider = typeof row.provider === "string" ? row.provider : "model";
+                const tier = typeof row.tier === "string" ? row.tier : "model";
+                const rpmLimit = typeof row.rpm_limit === "number" && row.rpm_limit > 0 ? row.rpm_limit : 60;
+                return {
+                  id: `${provider.toLowerCase()}::${model}`,
+                  model,
+                  provider,
+                  tier,
+                  calls: 0,
+                  tokensUsed: 0,
+                  rpmUsed: 0,
+                  rpmLimit,
+                  rpmRemainingPct: 100,
+                  estimatedCostUsd: 0,
+                };
+              })
+              .filter((item) => item.model.length > 0),
+            [],
+            Date.now(),
+          ));
+        }
+      })
+      .catch(() => { /* fallback to run_started / budget_update / llm_call events */ });
+    return () => controller.abort();
+  }, [screen, activeRunId]);
+  const liveModels = useMemo(
+    () => deriveLiveModelUsage(initialModels, stream.events, clockNow),
+    [initialModels, stream.events, clockNow],
+  );
   const runTimeMs = runElapsedMs(stream.events, clockNow);
   const stages = useMemo(() => stageProgress(stream.events), [stream.events]);
   const workspaceRef = useRef<HTMLDivElement>(null);
@@ -415,6 +463,7 @@ export function Workspace() {
         <div className="run-overview"><div className="overview-title"><div><p className="eyebrow">{isLive ? "RUN IN PROGRESS" : "RUN REPORT"}</p><h1>{isLive ? "Exploring your app" : `${selectedRun?.name ?? "Run"} report`} <span className="sample-pill">{activeRunId ? "Backend run" : "Sample report"}</span></h1></div><span className="overview-url">◉ {selectedRun?.url ?? url}</span></div>
           <div className="metrics-row" style={isLive ? undefined : { gridTemplateColumns: "repeat(6, minmax(100px, 1fr))" }}>{isLive ? <><Metric label="RUN TIME" value={runTimeMs !== null ? formatDuration(runTimeMs) : "—"} caption={streamDone ? "total" : "elapsed"}/><Metric label="FINDINGS" value={String(visibleFindings.length)}/><Metric label="STATUS" value={stream.status.toUpperCase()}/><Metric label="COVERAGE" value={selectedRun?.coverage ?? "—"}/></> : <><Metric label="RUN TIME" value={runDetail?.summary?.metrics?.run_seconds ? formatDuration(runDetail.summary.metrics.run_seconds * 1000) : "—"} caption="total"/><Metric label="FINDINGS" value={String(visibleFindings.length)} caption="reported by backend"/><Metric label="JOURNEYS" value={String(runDetail?.summary?.test_cases?.length ?? "—")}/><Metric label="PASSED" value={String(runDetail?.summary?.test_results?.filter((result) => result.verdict === "PASS").length ?? "—")}/><Metric label="FAILED" value={String(runDetail?.summary?.test_results?.filter((result) => result.verdict === "FAIL").length ?? "—")}/><Metric label="COVERAGE" value={selectedRun?.coverage ?? "—"}/></>}</div>
         </div>
+        {isLive && !fullScreen && <LiveModelTelemetry models={liveModels} />}
 
         <div ref={workspaceRef} className={`workspace-layout ${isResults ? "results-layout" : ""} ${focusActive && isLive && focus.phase === "run_complete" ? "is-running-complete" : ""}`} style={{ gridTemplateRows: fullScreen ? "minmax(0, 1fr)" : `${topSplit}fr 10px ${100 - topSplit}fr` }}>
           <div ref={splitRef} className={`workspace-top ${fullScreen ? "is-fullscreen" : ""}`} style={{ gridTemplateColumns: fullScreen ? "1fr" : `${browserSplit}fr 10px ${100 - browserSplit}fr` }}>

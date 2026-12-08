@@ -14,6 +14,7 @@
 .floating-findings .finding-list{max-height:390px;overflow:auto}
 .floating-findings .text-action{padding:10px 2px 2px;text-align:left}
 .trace-ok{color:#82b997;font-weight:500}
+.dashboard-main .live-models-strip{margin:0 0 12px}
 .dashboard-shell[data-focus-mode="on"][data-focus-sidebar="collapsed"] .dashboard-rail{width:0;min-width:0;height:0;padding:0;border:0;overflow:hidden;opacity:0;pointer-events:none}
 .dashboard-shell[data-focus-mode="on"][data-focus-sidebar="collapsed"] .dashboard-main{left:0}
 .dashboard-shell[data-focus-mode="on"] .split-handle.vertical{display:none}

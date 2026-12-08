@@ -91,6 +91,16 @@ async def execute_case(session: BrowserSession, case: TestCase, layout: RunArtif
         )
     # D-07: one guard per run. Steps are checked below; the network layer also aborts
     # any top-level navigation off the allowed domains (link clicks, page redirects).
+    from argus.models import BudgetExceeded
+    from argus.safety.budget import (
+        CredentialStore,
+        get_run_budget,
+        get_run_credentials,
+    )
+
+    budget = get_run_budget(layout.run_dir.name)
+    credential_store = get_run_credentials(layout.run_dir.name) or CredentialStore.from_env()
+    recorder.redactor.secret_values.update(credential_store.values())
     guard = guard or get_run_guard(layout.run_dir.name, initial_url)
     await install_navigation_guard(session.context, guard)
     if record_replay:
@@ -131,6 +141,13 @@ async def execute_case(session: BrowserSession, case: TestCase, layout: RunArtif
         if is_cancelled(layout.run_dir.name):
             verdict, actual = "INCONCLUSIVE", "Run stopped by user before this step."
             break
+        if budget is not None:
+            try:
+                budget.record_step(phase="test")
+            except BudgetExceeded as exc:
+                verdict, actual = "INCONCLUSIVE", f"Stopped cleanly: {exc}"
+                failure_kind, failed_step_index = "setup", step_index
+                break
         decision = await _guard_step(guard, step, page.url)
         if not decision.allowed:
             verdict = "INCONCLUSIVE"
@@ -166,7 +183,13 @@ async def execute_case(session: BrowserSession, case: TestCase, layout: RunArtif
         await recorder.begin_step(
             step_index, _step_element(page, step),
             step=step,
-            sensitive=bool(step.value and step.value in recorder.redactor.secret_values),
+            sensitive=bool(
+                step.value
+                and (
+                    step.value in recorder.redactor.secret_values
+                    or CredentialStore.has_placeholder(step.value)
+                )
+            ),
         )
         try:
             # A wait step sleeps for its full timeout_ms, so give it a grace
@@ -177,6 +200,7 @@ async def execute_case(session: BrowserSession, case: TestCase, layout: RunArtif
                     page, step, cdp_session=session.cdp_session, session=session,
                     console_baseline=console_baseline, request_baseline=request_baseline,
                     missing_page_is_a_gap=not case.id.startswith("playbook-"),
+                    credential_store=credential_store,
                 )
         except TestStepInconclusive as exc:
             verdict, actual = "INCONCLUSIVE", str(exc)
@@ -422,7 +446,8 @@ def _assert_target(page: Page, step: Step):
 
 async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = None,
                     session: BrowserSession | None = None, console_baseline: int = 0,
-                    request_baseline: int = 0, missing_page_is_a_gap: bool = False) -> None:
+                    request_baseline: int = 0, missing_page_is_a_gap: bool = False,
+                    credential_store: Any = None) -> None:
     """``missing_page_is_a_gap``: a 404 on goto ends the case INCONCLUSIVE. On for
     model-written journeys; off for playbook probes, where a 404 can be the expected answer
     (e.g. a logged-out check of /account on an app that has no such page)."""
@@ -827,9 +852,18 @@ async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = 
         elif step.action == "double_click":
             await locator.dblclick(timeout=step.timeout_ms)
         elif step.action == "fill":
-            await locator.fill(step.value or "", timeout=step.timeout_ms)
+            fill_value = (
+                credential_store.resolve_for_fill(step.value or "")
+                if credential_store is not None
+                else (step.value or "")
+            )
+            await locator.fill(fill_value, timeout=step.timeout_ms)
         elif step.action == "type_text":
-            text = step.value or ""
+            text = (
+                credential_store.resolve_for_fill(step.value or "")
+                if credential_store is not None
+                else (step.value or "")
+            )
             if len(text) > _LONG_TEXT:
                 # Thousands of single keystrokes outlast the step timeout. Insert the text
                 # in one input event instead, like a paste; the browser still applies

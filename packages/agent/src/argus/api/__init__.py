@@ -37,6 +37,11 @@ from argus.cancellation import clear as clear_cancellation
 from argus.config import settings
 from argus.graph.build import run_supervisor
 from argus.run_store import RunStore
+from argus.safety.budget import (
+    configured_model_specs,
+    release_run_budget,
+    release_run_credentials,
+)
 from argus.safety.guard import release_run_guard
 from argus.supervisor.live_components import build_live_components
 
@@ -192,6 +197,8 @@ class RunService:
         finally:
             clear_cancellation(run_id)
             release_run_guard(run_id)
+            release_run_budget(run_id)
+            release_run_credentials(run_id)
             self.screencasts[run_id].close()
 
 
@@ -255,7 +262,7 @@ async def health() -> dict[str, str]:
 
 @app.get("/v1/models")
 async def list_models() -> dict[str, Any]:
-    return {"object": "list", "data": []}
+    return {"object": "list", "data": configured_model_specs()}
 
 
 @app.post("/runs", status_code=202, dependencies=[Depends(require_api_token)])
