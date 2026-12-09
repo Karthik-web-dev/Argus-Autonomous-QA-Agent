@@ -30,9 +30,11 @@ class BugRegistry:
 
 
 ALL_BUGS = ["HD-01", "HD-02", "HD-03", "HD-04", "HD-05", "HD-06", "HD-07", "HD-08",
-            "HD-09", "HD-10", "HD-11", "HD-12", "HD-13"]
+            "HD-09", "HD-10", "HD-11", "HD-12", "HD-13", "HD-14", "HD-15", "HD-16", "HD-17"]
 BUGS = BugRegistry(os.getenv("BUGS"))
 LOCK = threading.RLock()
+# A dotted domain is required: the browser alone lets "name@localhost" through.
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 PAGE_SIZE = 5
 SUBJECTS = [
     "Cannot reset my password", "Invoice shows the wrong VAT number", "Export to CSV times out",
@@ -215,8 +217,12 @@ class Handler(BaseHTTPRequestHandler):
                 # other non-Latin text is silently dropped ("Qa7 مرحبا" is saved as "Qa7").
                 subject = subject.encode("latin-1", "ignore").decode("latin-1").rstrip()
             email = str(data.get("email", "")).strip()
-            if not subject or "@" not in email:
+            if not subject or not EMAIL.match(email):
                 self._send(400, {"error": "A subject and a valid email are required."})
+                return
+            # HD-17 (planted): the description is labelled optional, but an empty one is refused.
+            if BUGS.bug("HD-17") and not str(data.get("description", "")).strip():
+                self._send(400, {"error": "Please describe the problem."})
                 return
             if BUGS.bug("HD-04"):
                 # Planted: ticket creation crashes server-side and the UI says nothing.

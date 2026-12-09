@@ -39,6 +39,22 @@
     {"id": "HD-10", "class": "security", "severity": "P1", "title": "A ticket's description runs as HTML in the ticket list (stored XSS)", "trigger": "Create a ticket whose description is <img src=x onerror=alert(1)>", "expected": "The preview is shown as text", "actual": "The preview injects the markup and the handler runs", "detected_by": "playbook security-stored-xss (assert_no_unsafe_markup)"},
     {"id": "HD-11", "class": "security", "severity": "P1", "title": "Signing out leaves the server session alive", "trigger": "Sign in, click Sign out, open /account with the old cookie", "expected": "The old cookie no longer signs anyone in", "actual": "/account still shows the signed-in email", "detected_by": "playbook security-session-expiry (assert_session_invalidated)"},
     {"id": "HD-12", "class": "input-validation", "severity": "P2", "title": "A ticket with a subject of only spaces is created", "trigger": "Type only spaces in Subject, a valid email, and click Submit ticket", "expected": "'A subject and a valid email are required.'", "actual": "A ticket with a blank subject is created", "detected_by": "playbook form-whitespace-only (assert_input_rejected)"},
-    {"id": "HD-13", "class": "input-validation", "severity": "P2", "title": "Arabic and Hebrew text is stripped from ticket subjects", "trigger": "Create a ticket with Subject 'Refund مرحبا بالعالم'", "expected": "The new ticket's subject reads 'Refund مرحبا بالعالم'", "actual": "The new ticket's subject reads 'Refund'", "detected_by": "playbook form-rtl-text (assert_text_preserved)"}
+    {"id": "HD-13", "class": "input-validation", "severity": "P2", "title": "Arabic and Hebrew text is stripped from ticket subjects", "trigger": "Create a ticket with Subject 'Refund مرحبا بالعالم'", "expected": "The new ticket's subject reads 'Refund مرحبا بالعالم'", "actual": "The new ticket's subject reads 'Refund'", "detected_by": "playbook form-rtl-text (assert_text_preserved)"},
+    {"id": "HD-14", "class": "form-flow", "severity": "P2", "title": "Refreshing the new-ticket form throws away the saved draft",
+     "trigger": "Open the home page; Type a subject in Open a new ticket ('Draft saved on this device.' appears); Refresh the page",
+     "expected": "The draft is restored ('Draft restored.')", "actual": "The form is empty and the draft is gone",
+     "detected_by": "playbook form-refresh-mid-flow"},
+    {"id": "HD-15", "class": "form-flow", "severity": "P2", "title": "A refused ticket clears every field, valid ones included",
+     "trigger": "Open the home page; Fill Subject and Description; Set Your email to name@localhost; Click Submit ticket",
+     "expected": "'A subject and a valid email are required.' with the subject and description still filled in", "actual": "The error shows and the whole form is emptied",
+     "detected_by": "playbook form-preserve-valid-input"},
+    {"id": "HD-16", "class": "form-flow", "severity": "P3", "title": "New-ticket form shows only the first missing field",
+     "trigger": "Open the home page; Leave Subject and Your email empty; Click Submit ticket",
+     "expected": "Both Subject and Your email are marked with an error", "actual": "Only Subject is marked; the email error appears after fixing it",
+     "detected_by": "playbook form-validation-order"},
+    {"id": "HD-17", "class": "form-flow", "severity": "P2", "title": "Ticket is refused when the optional description is empty",
+     "trigger": "Open the home page; Fill Subject and Your email; Leave Description (optional) empty; Click Submit ticket",
+     "expected": "'Ticket #… created.'", "actual": "'Please describe the problem.' and no ticket",
+     "detected_by": "playbook form-optional-fields"}
   ]
 }

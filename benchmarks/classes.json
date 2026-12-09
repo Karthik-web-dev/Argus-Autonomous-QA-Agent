@@ -561,16 +561,67 @@
       "description": "Leaving a form mid-edit silently throws away the user's changes.",
       "detector": "form-back-mid-flow",
       "planted_bugs": [
-        "BUG-FN-07"
+        "BUG-FN-07",
+        "HD-14",
+        "SH-16"
       ],
       "status": "built-unproven",
       "signals": [
         "assert_back_mid_flow",
         "assert_refresh_mid_flow",
+        "assert_draft_kept",
         "form-back-mid-flow",
         "form-refresh-mid-flow",
         "spec-assertion",
         "assert"
+      ]
+    },
+    {
+      "id": "valid-input-cleared",
+      "family": "form-flow",
+      "title": "Valid input cleared after a refused submit",
+      "description": "When one field is refused, the form also empties the fields that were filled in correctly.",
+      "detector": "form-preserve-valid-input",
+      "planted_bugs": [
+        "HD-15"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "form-preserve-valid-input",
+        "assert_inputs_kept",
+        "spec-assertion"
+      ]
+    },
+    {
+      "id": "validation-errors-incomplete",
+      "family": "input-validation",
+      "title": "Errors shown one at a time or on the wrong field",
+      "description": "Submitting a form with several problems marks only some of them, or marks a field that is fine.",
+      "detector": "form-validation-order",
+      "planted_bugs": [
+        "HD-16"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "form-validation-order",
+        "assert_all_errors_shown",
+        "spec-assertion"
+      ]
+    },
+    {
+      "id": "optional-field-blocks-submit",
+      "family": "form-flow",
+      "title": "Empty optional field blocks the form",
+      "description": "A field presented as optional must be filled in before the form will submit.",
+      "detector": "form-optional-fields",
+      "planted_bugs": [
+        "HD-17"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "form-optional-fields",
+        "assert_optional_submits",
+        "spec-assertion"
       ]
     },
     {
@@ -834,7 +885,9 @@
       "title": "Action cannot be done by keyboard",
       "description": "A form cannot be submitted, or a list navigated, with the keyboard alone.",
       "detector": "form-keyboard-submit",
-      "planted_bugs": [],
+      "planted_bugs": [
+        "SH-17"
+      ],
       "status": "built-unproven",
       "signals": [
         "form-keyboard-submit",

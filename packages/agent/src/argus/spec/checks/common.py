@@ -98,6 +98,12 @@ def define_check(
               and not element.state.get("readonly")) and
              (flow != "stored_payload" or _submit_for(elements, element) is not None) and
              (flow != "saved_text" or _shows_saved_text(elements, element)) and
+             (flow != "keep_on_error" or _submit_for(elements, element) is not None
+              and bool(_text_mates(elements, element))) and
+             (flow != "all_errors" or _submit_for(elements, element) is not None
+              and sum(1 for mate in elements if mate.form_group == element.form_group and mate.visible
+                      and mate.state.get("required") is True) >= 2) and
+             (flow != "optional" or _is_optional_field(elements, element)) and
              (flow != "filter_zero" or _is_search_field(element)) and
              (family != "submit" or any(word in element.name.casefold()
                                         for word in ("submit", "save", "create", "publish", "register", "comment", "post"))) and
@@ -202,6 +208,24 @@ def define_check(
                      Step(action="click", locator=submit.semantic_locator if submit is not None else ""),
                      Step(action="wait", timeout_ms=600),
                      Step(action="assert_text_preserved", value=value or "")]
+        elif flow == "keep_on_error":
+            # Valid values everywhere except the target, which holds a value the server
+            # (not the browser) should refuse; after the refusal the valid values must remain.
+            submit = _submit_for(elements, target)
+            steps = [*_sibling_fills(elements, target),
+                     Step(action="fill", locator=target.semantic_locator, value=value or ""),
+                     Step(action="assert_inputs_kept", locator=target.semantic_locator,
+                          value=submit.semantic_locator if submit is not None else None)]
+        elif flow == "all_errors":
+            submit = _submit_for(elements, target)
+            steps = [Step(action="assert_all_errors_shown", locator=target.semantic_locator,
+                          value=submit.semantic_locator if submit is not None else None)]
+        elif flow == "optional":
+            submit = _submit_for(elements, target)
+            steps = [*_sibling_fills(elements, target),
+                     Step(action="fill", locator=target.semantic_locator, value=""),
+                     Step(action="assert_optional_submits", locator=target.semantic_locator,
+                          value=submit.semantic_locator if submit is not None else None)]
         elif flow == "invalid":
             # Fill the other fields validly, so only the target can block the submission.
             steps = [*_sibling_fills(elements, target),
@@ -250,6 +274,8 @@ def define_check(
             steps = [Step(action="assert_double_submit", locator=target.semantic_locator)]
         elif flow in {"back", "refresh", "keyboard"}:
             steps = [Step(action="fill", locator=target.semantic_locator, value="Argus test input")]
+            if flow != "back":
+                steps = [Step(action="fill", locator=target.semantic_locator, value=_plausible_value(target))]
             if flow == "back":
                 steps.append(Step(action="assert_back_mid_flow", locator=target.semantic_locator,
                                    value="Argus test input"))
@@ -259,6 +285,10 @@ def define_check(
                                and element.form_group == target.form_group
                                and any(word in element.name.casefold()
                                        for word in ("submit", "save", "create", "publish", "register", "comment", "post"))), None)
+                # A page that says it saved a draft must still have it after a refresh.
+                steps = [*_sibling_fills(elements, target), *steps,
+                         Step(action="assert_draft_kept", locator=target.semantic_locator,
+                              value=_plausible_value(target))]
                 if submit is not None:
                     steps.append(Step(action="click", locator=submit.semantic_locator))
                 steps.append(Step(action="assert_refresh_mid_flow", locator=target.semantic_locator))
@@ -352,6 +382,39 @@ def _tabs_to_submit(elements: Sequence[ElementCatalogEntry], target: ElementCata
     return 0 if submit is None else submit - start
 
 
+def _plausible_value(element: ElementCatalogEntry) -> str:
+    """A value this field's type accepts, as the sibling fills use."""
+    field_type = str(element.state.get("field_type") or "text")
+    if element.role.casefold() == "spinbutton" or field_type == "number":
+        return str(element.state.get("min_value") or "1")
+    value = _SIBLING_VALUES.get(field_type, "Argus security check")
+    max_length = element.state.get("max_length")
+    if isinstance(max_length, int) and max_length > 0 and "{{" not in value:
+        value = value[:max_length]
+    return value
+
+
+def _text_mates(elements: Sequence[ElementCatalogEntry], target: ElementCatalogEntry) -> list[ElementCatalogEntry]:
+    """Other visible text fields (not passwords) in the target's form."""
+    if target.form_group is None:
+        return []
+    return [element for element in elements
+            if element is not target and element.form_group == target.form_group and element.visible
+            and element.role.casefold() in {"textbox", "searchbox"}
+            and str(element.state.get("field_type") or "text") not in {*_NON_FILLABLE_TYPES, "password"}]
+
+
+def _is_optional_field(elements: Sequence[ElementCatalogEntry], target: ElementCatalogEntry) -> bool:
+    """A text field the form does not require, in a form that has a submit button and
+    does require something else (so leaving it empty is a real choice)."""
+    return (target.role.casefold() == "textbox" and not target.state.get("required")
+            and not _is_search_field(target)
+            and str(target.state.get("field_type") or "text") not in {*_NON_FILLABLE_TYPES, "password"}
+            and _submit_for(elements, target) is not None
+            and any(element.form_group == target.form_group and element.visible
+                    and element.state.get("required") is True for element in elements))
+
+
 def _sibling_fills(elements: Sequence[ElementCatalogEntry], target: ElementCatalogEntry) -> list[Step]:
     """Fill the target's form-mates with plausible values (selects and checkboxes keep defaults)."""
     if target.form_group is None:
@@ -364,14 +427,7 @@ def _sibling_fills(elements: Sequence[ElementCatalogEntry], target: ElementCatal
                 or element.role.casefold() not in {"textbox", "searchbox", "spinbutton"}
                 or field_type in _NON_FILLABLE_TYPES):
             continue
-        if element.role.casefold() == "spinbutton" or field_type == "number":
-            value = str(element.state.get("min_value") or "1")
-        else:
-            value = _SIBLING_VALUES.get(field_type, "Argus security check")
-        max_length = element.state.get("max_length")
-        if isinstance(max_length, int) and max_length > 0 and "{{" not in value:
-            value = value[:max_length]
-        steps.append(Step(action="fill", locator=element.semantic_locator, value=value))
+        steps.append(Step(action="fill", locator=element.semantic_locator, value=_plausible_value(element)))
     return steps
 
 

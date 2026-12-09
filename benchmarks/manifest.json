@@ -351,6 +351,118 @@
       }
     },
     {
+      "id": "HD-14",
+      "app": "demo-helpdesk",
+      "class": "unsaved-changes-lost",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P2",
+      "title": "Refreshing the new-ticket form throws away the saved draft",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Open the home page",
+        "Type a subject in Open a new ticket ('Draft saved on this device.' appears)",
+        "Refresh the page"
+      ],
+      "expected": "The draft is restored ('Draft restored.')",
+      "actual": "The form is empty and the draft is gone",
+      "oracle": [
+        "form-refresh-mid-flow"
+      ],
+      "flag": "BUGS=HD-14",
+      "source": {
+        "file": "apps/demo-helpdesk/index.html",
+        "line": 175
+      }
+    },
+    {
+      "id": "HD-15",
+      "app": "demo-helpdesk",
+      "class": "valid-input-cleared",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P2",
+      "title": "A refused ticket clears every field, valid ones included",
+      "routes": [
+        "/",
+        "POST /api/tickets"
+      ],
+      "trigger_steps": [
+        "Open the home page",
+        "Fill Subject and Description",
+        "Set Your email to name@localhost",
+        "Click Submit ticket"
+      ],
+      "expected": "'A subject and a valid email are required.' with the subject and description still filled in",
+      "actual": "The error shows and the whole form is emptied",
+      "oracle": [
+        "form-preserve-valid-input"
+      ],
+      "flag": "BUGS=HD-15",
+      "source": {
+        "file": "apps/demo-helpdesk/index.html",
+        "line": 230
+      }
+    },
+    {
+      "id": "HD-16",
+      "app": "demo-helpdesk",
+      "class": "validation-errors-incomplete",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P3",
+      "title": "New-ticket form shows only the first missing field",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Open the home page",
+        "Leave Subject and Your email empty",
+        "Click Submit ticket"
+      ],
+      "expected": "Both Subject and Your email are marked with an error",
+      "actual": "Only Subject is marked; the email error appears after fixing it",
+      "oracle": [
+        "form-validation-order"
+      ],
+      "flag": "BUGS=HD-16",
+      "source": {
+        "file": "apps/demo-helpdesk/index.html",
+        "line": 200
+      }
+    },
+    {
+      "id": "HD-17",
+      "app": "demo-helpdesk",
+      "class": "optional-field-blocks-submit",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P2",
+      "title": "Ticket is refused when the optional description is empty",
+      "routes": [
+        "/",
+        "POST /api/tickets"
+      ],
+      "trigger_steps": [
+        "Open the home page",
+        "Fill Subject and Your email",
+        "Leave Description (optional) empty",
+        "Click Submit ticket"
+      ],
+      "expected": "'Ticket #… created.'",
+      "actual": "'Please describe the problem.' and no ticket",
+      "oracle": [
+        "form-optional-fields"
+      ],
+      "flag": "BUGS=HD-17",
+      "source": {
+        "file": "apps/demo-helpdesk/app.py",
+        "line": 224
+      }
+    },
+    {
       "id": "SH-01",
       "app": "demo-shop",
       "class": "broken-image",
@@ -748,6 +860,63 @@
       "source": {
         "file": "apps/demo-shop/app.py",
         "line": 244
+      }
+    },
+    {
+      "id": "SH-16",
+      "app": "demo-shop",
+      "class": "unsaved-changes-lost",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P2",
+      "title": "Going Back to the shop wipes the half-typed checkout details",
+      "routes": [
+        "/",
+        "/deals"
+      ],
+      "trigger_steps": [
+        "Open the home page",
+        "Type a name and email in Checkout",
+        "Open Today's deals",
+        "Press the browser's Back button"
+      ],
+      "expected": "The checkout still holds what was typed",
+      "actual": "Full name and Email are empty",
+      "oracle": [
+        "form-back-mid-flow"
+      ],
+      "flag": "BUGS=SH-16",
+      "source": {
+        "file": "apps/demo-shop/index.html",
+        "line": 184
+      }
+    },
+    {
+      "id": "SH-17",
+      "app": "demo-shop",
+      "class": "keyboard-unreachable-action",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P2",
+      "title": "Checkout cannot be submitted with the keyboard",
+      "routes": [
+        "/",
+        "POST /api/orders"
+      ],
+      "trigger_steps": [
+        "Open the home page",
+        "Fill Full name and Email",
+        "Tab to Submit order and press Enter (or press Enter in a field)"
+      ],
+      "expected": "The order is placed, as with a mouse click",
+      "actual": "Nothing happens; only a mouse click submits",
+      "oracle": [
+        "form-keyboard-submit"
+      ],
+      "flag": "BUGS=SH-17",
+      "source": {
+        "file": "apps/demo-shop/index.html",
+        "line": 190
       }
     },
     {

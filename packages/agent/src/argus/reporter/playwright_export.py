@@ -910,6 +910,50 @@ def _emit_step(step: Step) -> list[str]:
             f"  test.skip(!pageText.includes({_render_ts_string(marker)}), 'The saved text is not shown on the page.');",
             "  expect(pageText, 'Saved text must come back unchanged').toContain(savedText);",
         ]
+    if action == "assert_draft_kept" and target:
+        return [
+            "  const draftPromised = /\\bdraft\\b[^.\\n]{0,40}\\b(saved|kept|stored)\\b|\\b(saved|autosaved)\\b[^.\\n]{0,20}\\bdraft\\b/i",
+            "    .test(await page.locator('body').innerText());",
+            "  if (draftPromised) {",
+            f"    await page.reload({{ waitUntil: 'domcontentloaded', timeout: {timeout} }});",
+            f"    await expect({target}, 'The page said the draft was saved').toHaveValue({value_expr});",
+            "  }",
+        ]
+    if action in {"assert_inputs_kept", "assert_all_errors_shown", "assert_optional_submits"} and target:
+        submit = _render_locator(step.value, apply_first=True) if step.value else ""
+        trigger = (f"  await {submit}.click({{ timeout: {timeout} }});" if submit
+                   else f"  await {target}.press('Enter', {{ timeout: {timeout} }});")
+        if action == "assert_inputs_kept":
+            return [
+                f"  const formValues = () => {target}.evaluate((el) => [...(el.closest('form')?.querySelectorAll('input, textarea') ?? [])]",
+                "    .filter((f) => f !== el && !['password', 'hidden', 'checkbox', 'radio', 'submit', 'button', 'file'].includes((f as HTMLInputElement).type))",
+                "    .map((f) => (f as HTMLInputElement).value));",
+                "  const valuesBefore = await formValues();",
+                trigger,
+                "  await page.waitForTimeout(800);",
+                "  const valuesAfter = await formValues();",
+                "  expect(valuesBefore.filter((v, i) => v && !valuesAfter[i]), 'Valid fields were cleared after a refused submit').toEqual([]);",
+            ]
+        if action == "assert_all_errors_shown":
+            return [
+                trigger,
+                "  await page.waitForTimeout(400);",
+                f"  const unmarked = await {target}.evaluate((el) => [...(el.closest('form')?.querySelectorAll('input, textarea, select') ?? [])]",
+                "    .filter((f) => ((f as HTMLInputElement).required || f.getAttribute('aria-required') === 'true') && !(f as HTMLInputElement).value)",
+                "    .filter((f) => f.getAttribute('aria-invalid') !== 'true').map((f) => f.id));",
+                "  expect(unmarked, 'Every empty required field should be marked at once').toEqual([]);",
+            ]
+        return [
+            "  const savedWrites: string[] = [];",
+            "  const onSaved = (response: import('@playwright/test').Response) => {",
+            "    if (['POST', 'PUT', 'PATCH'].includes(response.request().method()) && response.ok()) savedWrites.push(response.url());",
+            "  };",
+            "  page.on('response', onSaved);",
+            trigger,
+            f"  await page.waitForLoadState('networkidle', {{ timeout: {min(timeout, 2000)} }}).catch(() => page.waitForTimeout(250));",
+            "  page.off('response', onSaved);",
+            "  expect(savedWrites.length, 'The form should submit with the optional field left empty').toBeGreaterThan(0);",
+        ]
     if action == "assert_keyboard_submit":
         return ["  expect(argusMutations.slice(argusRequestBaseline).length).toBeGreaterThan(0);"]
     if action == "assert_sort_stability" and target:
@@ -947,8 +991,18 @@ def _emit_step(step: Step) -> list[str]:
     if action == "assert_back_mid_flow" and target:
         return [
             "  const urlBeforeBack = page.url();",
-            f"  await page.goBack({{ timeout: {timeout} }});",
-            f"  await page.goForward({{ timeout: {timeout} }});",
+            "  if ((await page.evaluate(() => history.length)) >= 3) {",
+            f"    await page.goBack({{ timeout: {timeout} }});",
+            f"    await page.goForward({{ timeout: {timeout} }});",
+            "  } else {",
+            "    // No earlier page: leave for another page of the app, then press Back.",
+            "    const otherPage = await page.evaluate(() => [...document.querySelectorAll('a[href]')]",
+            "      .map((a) => (a as HTMLAnchorElement).href)",
+            "      .find((href) => new URL(href).origin === location.origin && new URL(href).pathname !== location.pathname));",
+            "    test.skip(!otherPage, 'No other page of the app to leave for.');",
+            f"    await page.goto(otherPage!, {{ timeout: {timeout} }});",
+            f"    await page.goBack({{ timeout: {timeout} }});",
+            "  }",
             "  expect(page.url()).toBe(urlBeforeBack);",
             f"  await expect({target}).toHaveValue({value_expr});",
         ]
