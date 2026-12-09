@@ -346,6 +346,28 @@ _DRAFT_SAVED = re.compile(
     re.IGNORECASE)
 # Requests a form submission makes; page assets loading do not count.
 _SUBMIT_RESOURCES = {"fetch", "xhr", "document"}
+# Text that tells the user their submission went through.
+_SUCCESS_TEXT = re.compile(
+    r"\b(saved|created|submitted|sent|placed|success(?:ful(?:ly)?)?|thank(?:s| you)|confirmed|subscribed)\b",
+    re.IGNORECASE)
+# How long the slow-network check holds back each write's response.
+_SLOW_RESPONSE_MS = 3000
+
+# Is the control on screen and the topmost thing at its centre (not clipped or covered)?
+_REACHABLE_JS = """el => {
+  // Scroll the page only: scrollIntoView would also scroll a clipping container sideways
+  // and bring a hidden button back into view.
+  const box = el.getBoundingClientRect();
+  window.scrollBy(0, box.top + box.height / 2 - innerHeight / 2);
+  const r = el.getBoundingClientRect();
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  if (!r.width || !r.height || x < 0 || y < 0 || x > innerWidth || y > innerHeight)
+    return {ok: false, why: 'is off-screen'};
+  const top = document.elementFromPoint(x, y);
+  if (!top || (top !== el && !el.contains(top)))
+    return {ok: false, why: top ? 'is covered by ' + (top.id ? '#' + top.id : top.tagName.toLowerCase()) : 'is clipped'};
+  return {ok: true, why: ''};
+}"""
 
 # Other text fields of the target's form, by label, with their current values.
 _FORM_VALUES_JS = """el => {
@@ -504,7 +526,7 @@ async def _point_at_link(page: Page, url: str) -> None:
 
 
 def _step_element(page: Page, step: Step):
-    if step.action in {"click", "double_click", "assert_double_submit", "assert_empty_action_rejected", "assert_input_rejected", "assert_inputs_kept", "assert_all_errors_shown", "assert_optional_submits", "assert_draft_kept", "assert_mobile_layout", "assert_back_mid_flow", "assert_refresh_mid_flow", "fill", "type_text", "hover", "press", "assert_invalid", "assert_password_masked", "assert_value_length", "assert_numeric_value", "assert_input_value", "assert_sort_stability", "assert_numeric_boundary"} and step.locator:
+    if step.action in {"click", "double_click", "assert_double_submit", "assert_empty_action_rejected", "assert_input_rejected", "assert_inputs_kept", "assert_all_errors_shown", "assert_optional_submits", "assert_draft_kept", "assert_offline_feedback", "assert_mobile_layout", "assert_back_mid_flow", "assert_refresh_mid_flow", "fill", "type_text", "hover", "press", "assert_invalid", "assert_password_masked", "assert_value_length", "assert_numeric_value", "assert_input_value", "assert_sort_stability", "assert_numeric_boundary"} and step.locator:
         return _semantic_locator(page, step.locator)
     if step.action == "assert":
         return _assert_target(page, step)
@@ -1012,6 +1034,76 @@ async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = 
         raise AssertionError(
             f"Leaving optional {_locator_name(step.locator)!r} empty blocked the form; "
             "it went through only once that field was filled in")
+    elif step.action == "assert_offline_feedback":
+        # The form is filled in. Lose the connection, submit, and read the page: it must not
+        # claim the submission went through when no write could reach the server.
+        if session is None:
+            raise TestStepInconclusive("Request telemetry is unavailable for an offline check.")
+        field = _semantic_locator(page, step.locator)
+        text_before = set((await page.locator("body").inner_text()).splitlines())
+        requests_before = len(session.requests)
+        await page.context.set_offline(True)
+        try:
+            if step.value:
+                await _semantic_locator(page, step.value).click(timeout=step.timeout_ms)
+            else:
+                await field.press("Enter", timeout=step.timeout_ms)
+            await page.wait_for_timeout(1200)
+            new_lines = [line.strip() for line in (await page.locator("body").inner_text()).splitlines()
+                         if line.strip() and line not in text_before]
+        finally:
+            await page.context.set_offline(False)
+        if not any(str(event.get("method", "")).upper() in _WRITE_METHODS
+                   for event in session.requests[requests_before:]):
+            raise TestStepInconclusive("The form sent nothing, so there was no request to lose.")
+        claimed = next((line for line in new_lines if _SUCCESS_TEXT.search(line)
+                        and not re.search(r"\b(not|n't|couldn|failed|offline|unable)\b", line, re.IGNORECASE)), None)
+        if claimed:
+            raise AssertionError(f"While offline the submission could not reach the server, yet the page says {claimed!r}")
+    elif step.action == "assert_slow_submit":
+        # Hold every write's response back for a few seconds, then click submit once: the
+        # form must send it once, and its submit button must work again afterwards.
+        if session is None:
+            raise TestStepInconclusive("Request telemetry is unavailable for a slow-network check.")
+        button = _semantic_locator(page, step.value) if step.value else None
+        if button is None:
+            raise TestStepInconclusive("The form has no submit button to watch.")
+
+        async def hold(route):
+            if route.request.method.upper() in _WRITE_METHODS:
+                await asyncio.sleep(_SLOW_RESPONSE_MS / 1000)
+            with suppress(PlaywrightError):
+                await route.continue_()
+
+        requests_before, responses_before = len(session.requests), len(session.responses)
+        await page.route("**/*", hold)
+        try:
+            await button.click(timeout=step.timeout_ms)
+            # Long enough for an impatient page to resend, then for every write to be answered.
+            await page.wait_for_timeout(_SLOW_RESPONSE_MS + 1500)
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + (_SLOW_RESPONSE_MS + 2000) / 1000
+            while loop.time() < deadline:
+                sent = sum(str(event.get("method", "")).upper() in _WRITE_METHODS
+                           for event in session.requests[requests_before:])
+                if len(session.responses) - responses_before >= sent:
+                    break
+                await page.wait_for_timeout(100)
+            await page.wait_for_timeout(300)
+        finally:
+            with suppress(PlaywrightError):
+                await page.unroute("**/*", hold)
+        writes = [(str(event.get("method", "")).upper(), str(event.get("url", "")))
+                  for event in session.requests[requests_before:]
+                  if str(event.get("method", "")).upper() in _WRITE_METHODS]
+        if not writes:
+            raise TestStepInconclusive("The form sent nothing, so there was no slow request to watch.")
+        repeated = next((write for write in set(writes) if writes.count(write) > 1), None)
+        if repeated:
+            raise AssertionError(
+                f"On a slow network one click sent {repeated[0]} {repeated[1]} {writes.count(repeated)} times")
+        if not await button.is_enabled():
+            raise AssertionError(f"{_locator_name(step.value)!r} stayed disabled after the slow response arrived")
     elif step.action == "assert_mobile_layout":
         layout = await _semantic_locator(page, step.locator).evaluate("""element => {
           const rect = element.getBoundingClientRect();
@@ -1021,6 +1113,12 @@ async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = 
         }""")
         if not layout["visible"] or not layout["withinViewport"] or layout["pageWidth"] > layout["width"] + 1:
             raise AssertionError("Form control is clipped or the page overflows horizontally at the mobile viewport")
+        if step.value:
+            # The form's submit button must be on screen and clickable, not clipped or covered.
+            reach = await _semantic_locator(page, step.value).evaluate(_REACHABLE_JS)
+            if not reach["ok"]:
+                raise AssertionError(
+                    f"At the mobile viewport {_locator_name(step.value)!r} {reach['why']}, so the form cannot be submitted")
     elif step.action == "assert_back_mid_flow":
         current_url = page.url
         field = _semantic_locator(page, step.locator)

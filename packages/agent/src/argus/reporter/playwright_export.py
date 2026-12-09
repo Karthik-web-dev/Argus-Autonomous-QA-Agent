@@ -987,6 +987,50 @@ def _emit_step(step: Step) -> list[str]:
             "    };",
             "  });",
             "  expect(mobileLayout.visible && mobileLayout.withinViewport && mobileLayout.pageWidth <= mobileLayout.width + 1).toBe(true);",
+            *([
+                f"  const submitReachable = await {_render_locator(step.value, apply_first=True)}.evaluate((el) => {{",
+                "    const box = el.getBoundingClientRect();",
+                "    window.scrollBy(0, box.top + box.height / 2 - innerHeight / 2);",
+                "    const r = el.getBoundingClientRect();",
+                "    const x = r.left + r.width / 2, y = r.top + r.height / 2;",
+                "    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return false;",
+                "    const top = document.elementFromPoint(x, y);",
+                "    return Boolean(top && (top === el || el.contains(top)));",
+                "  });",
+                "  expect(submitReachable, 'The submit button must be on screen and not covered').toBe(true);",
+            ] if step.value else []),
+        ]
+    if action == "assert_offline_feedback" and target:
+        submit = _render_locator(step.value, apply_first=True) if step.value else ""
+        trigger = (f"  await {submit}.click({{ timeout: {timeout} }});" if submit
+                   else f"  await {target}.press('Enter', {{ timeout: {timeout} }});")
+        return [
+            r"  const linesBeforeOffline = new Set((await page.locator('body').innerText()).split('\n'));",
+            "  await page.context().setOffline(true);",
+            trigger,
+            "  await page.waitForTimeout(1200);",
+            r"  const offlineLines = (await page.locator('body').innerText()).split('\n').filter((line) => line.trim() && !linesBeforeOffline.has(line));",
+            "  await page.context().setOffline(false);",
+            r"  const claimedSuccess = offlineLines.find((line) => /\b(saved|created|submitted|sent|placed|success|thank|confirmed|subscribed)/i.test(line)",
+            r"    && !/\b(not|n't|couldn|failed|offline|unable)\b/i.test(line));",
+            "  expect(claimedSuccess, 'Offline, the page must not claim the submission went through').toBeUndefined();",
+        ]
+    if action == "assert_slow_submit" and step.value:
+        submit = _render_locator(step.value, apply_first=True)
+        return [
+            "  const slowWrites: string[] = [];",
+            "  await page.route('**/*', async (route) => {",
+            "    if (['POST', 'PUT', 'PATCH'].includes(route.request().method())) {",
+            "      slowWrites.push(`${route.request().method()} ${route.request().url()}`);",
+            "      await new Promise((resolve) => setTimeout(resolve, 3000));",
+            "    }",
+            "    await route.continue();",
+            "  });",
+            f"  await {submit}.click({{ timeout: {timeout} }});",
+            "  await page.waitForTimeout(8000);",
+            "  await page.unrouteAll({ behavior: 'ignoreErrors' });",
+            "  expect(new Set(slowWrites).size, 'One click must send each write once').toBe(slowWrites.length);",
+            f"  await expect({submit}).toBeEnabled();",
         ]
     if action == "assert_back_mid_flow" and target:
         return [

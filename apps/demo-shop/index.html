@@ -198,7 +198,12 @@
       button.disabled = true;
       const note = $('#checkout-note');
       try {
-        const res = await fetch('/api/orders', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name: $('#full-name').value, email: $('#email').value})});
+        const send = () => fetch('/api/orders', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name: $('#full-name').value, email: $('#email').value})});
+        // SH-18 (planted): "retry if slow": with no answer after 1.5 s the order is sent
+        // again, so a slow network places it twice.
+        const res = bug('SH-18')
+          ? await Promise.race([send(), new Promise(resolve => setTimeout(resolve, 1500)).then(send)])
+          : await send();
         const data = await res.json();
         note.hidden = false;
         if (res.ok || bug('SH-03')) {

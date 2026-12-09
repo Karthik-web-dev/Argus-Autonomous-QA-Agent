@@ -30,7 +30,8 @@ class BugRegistry:
 
 
 ALL_BUGS = ["HD-01", "HD-02", "HD-03", "HD-04", "HD-05", "HD-06", "HD-07", "HD-08",
-            "HD-09", "HD-10", "HD-11", "HD-12", "HD-13", "HD-14", "HD-15", "HD-16", "HD-17"]
+            "HD-09", "HD-10", "HD-11", "HD-12", "HD-13", "HD-14", "HD-15", "HD-16", "HD-17",
+            "HD-18", "HD-19"]
 BUGS = BugRegistry(os.getenv("BUGS"))
 LOCK = threading.RLock()
 # A dotted domain is required: the browser alone lets "name@localhost" through.

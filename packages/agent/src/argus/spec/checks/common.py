@@ -300,25 +300,19 @@ def define_check(
                 steps.append(Step(action="press", value="Enter"))
                 steps.append(Step(action="assert_keyboard_submit"))
         elif flow == "mobile":
+            submit = _submit_for(elements, target)
             steps = [Step(action="set_viewport", value="375x667"),
                      Step(action="fill", locator=target.semantic_locator, value="Argus mobile test input"),
-                     Step(action="assert_mobile_layout", locator=target.semantic_locator)]
+                     Step(action="assert_mobile_layout", locator=target.semantic_locator,
+                          value=submit.semantic_locator if submit is not None else None)]
         elif flow in {"throttled", "offline"}:
-            submit = next((element for element in elements
-                           if element.visible and element.enabled and element.role.casefold() == "button"
-                           and element.form_group == target.form_group
-                           and any(word in element.name.casefold()
-                                   for word in ("submit", "save", "create", "publish", "register", "comment", "post"))), None)
+            submit = _submit_for(elements, target)
             if submit is not None:
-                setup = Step(action="throttle_network", value="3g") if flow == "throttled" else Step(action="set_offline", value="true")
-                steps = [Step(action="fill", locator=target.semantic_locator, value="Argus test input")]
-                if flow == "throttled":
-                    steps.extend((setup, Step(action="click", locator=submit.semantic_locator)))
-                else:
-                    steps.extend((setup, Step(action="click", locator=submit.semantic_locator),
-                                  Step(action="wait", timeout_ms=1000)))
-                if flow == "offline":
-                    steps.append(Step(action="set_offline", value="false"))
+                # Fill the whole form validly, so the submission really leaves the page.
+                steps = [*_sibling_fills(elements, target),
+                         Step(action="fill", locator=target.semantic_locator, value=_plausible_value(target)),
+                         Step(action="assert_slow_submit" if flow == "throttled" else "assert_offline_feedback",
+                              locator=target.semantic_locator, value=submit.semantic_locator)]
         return TestCase(
             id=f"playbook-{id}-{target.id}",
             journey=title,

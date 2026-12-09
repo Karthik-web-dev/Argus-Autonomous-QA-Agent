@@ -35,9 +35,9 @@ locators from that catalog and validate as shared `TestCase` contracts.
 | `form-back-mid-flow` | Back during a form flow | A text input is filled, then the user goes Back (or, with no earlier page, opens another page of the app and comes Back); the value must still be there. Password and `autocomplete=off` fields are skipped. |
 | `form-refresh-mid-flow` | Refresh during a form flow | The form is filled. If the page says a draft was saved, a refresh must bring it back (`assert_draft_kept`). Then submit and reload: the submission must not be sent again. |
 | `form-keyboard-submit` | Keyboard-only form submission | The form is filled with values its fields accept, Tab is pressed to the submit button, then Enter. Any request (a search's GET counts) means it submitted. |
-| `form-mobile-viewport` | Mobile viewport form layout | A text input is exercised after resizing to 375×667. |
-| `form-throttled-network` | Throttled network submission | A text input is filled and its form's submit control is clicked under a 3G profile. |
-| `form-offline-toggle` | Offline toggle during request | A text input is filled, connectivity is disabled before submission, then restored after the request window. |
+| `form-mobile-viewport` | Mobile viewport form layout | At 375×667 a text input is filled; it must stay on screen with no sideways overflow, and its form's submit button must be on screen and not clipped or covered. |
+| `form-throttled-network` | Throttled network submission | The form is filled validly, every write's response is held back 3 s, and submit is clicked once: each write must be sent once, and the button must work again afterwards (`assert_slow_submit`). |
+| `form-offline-toggle` | Offline toggle during request | The form is filled validly, the browser goes offline and submit is clicked: the page must not claim success ("saved", "created"…) for a write that never reached the server (`assert_offline_feedback`). |
 | `form-invalid-email` | Invalid email address | An email field; `not-an-email` is submitted and must be refused, or saved with a visible error (`assert_input_rejected`). |
 | `form-numeric-boundary` | Numeric boundary values | Text input exists; bounds are enforced without overflow. |
 | `form-duplicate-submit` | Rapid duplicate submit | Action control exists; repeated activation produces one operation. |

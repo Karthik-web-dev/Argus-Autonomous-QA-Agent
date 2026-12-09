@@ -463,6 +463,61 @@
       }
     },
     {
+      "id": "HD-18",
+      "app": "demo-helpdesk",
+      "class": "offline-no-feedback",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P1",
+      "title": "Offline ticket submit says 'Ticket saved' and loses the ticket",
+      "routes": [
+        "/",
+        "POST /api/tickets"
+      ],
+      "trigger_steps": [
+        "Open the home page",
+        "Fill Subject and Your email",
+        "Go offline",
+        "Click Submit ticket"
+      ],
+      "expected": "An error saying the ticket was not sent, with the text kept",
+      "actual": "'Ticket saved. We will email you shortly.' and the form is emptied; nothing reached the server",
+      "oracle": [
+        "form-offline-toggle"
+      ],
+      "flag": "BUGS=HD-18",
+      "source": {
+        "file": "apps/demo-helpdesk/index.html",
+        "line": 245
+      }
+    },
+    {
+      "id": "HD-19",
+      "app": "demo-helpdesk",
+      "class": "broken-mobile-layout",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P2",
+      "title": "On a phone, Submit ticket is pushed off the form and cannot be tapped",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Open the home page at 375px wide",
+        "Scroll to Open a new ticket"
+      ],
+      "expected": "Submit ticket is visible and tappable",
+      "actual": "The button sits past the form's right edge and is clipped away",
+      "oracle": [
+        "form-mobile-viewport"
+      ],
+      "flag": "BUGS=HD-19",
+      "source": {
+        "file": "apps/demo-helpdesk/index.html",
+        "line": 26
+      }
+    },
+    {
       "id": "SH-01",
       "app": "demo-shop",
       "class": "broken-image",
@@ -917,6 +972,34 @@
       "source": {
         "file": "apps/demo-shop/index.html",
         "line": 190
+      }
+    },
+    {
+      "id": "SH-18",
+      "app": "demo-shop",
+      "class": "slow-network-double-submit",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P1",
+      "title": "On a slow network, one checkout click places the order twice",
+      "routes": [
+        "/",
+        "POST /api/orders"
+      ],
+      "trigger_steps": [
+        "Open the home page on a slow connection",
+        "Fill Full name and Email",
+        "Click Submit order once"
+      ],
+      "expected": "One POST /api/orders",
+      "actual": "A second POST /api/orders is sent after 1.5 s without an answer",
+      "oracle": [
+        "form-throttled-network"
+      ],
+      "flag": "BUGS=SH-18",
+      "source": {
+        "file": "apps/demo-shop/index.html",
+        "line": 204
       }
     },
     {
