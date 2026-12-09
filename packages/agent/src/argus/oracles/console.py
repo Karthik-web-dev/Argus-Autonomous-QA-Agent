@@ -21,7 +21,7 @@ _FRAMEWORK_ERROR = re.compile(
 _NOISE = re.compile(
     r"(download the react devtools|resizeobserver loop limit exceeded|"
     r"third.party cookie will be blocked|was preloaded using link preload but not used|"
-    r"net::err_aborted)",
+    r"net::err_aborted|net::err_internet_disconnected)",  # offline is set by the check itself
     re.IGNORECASE,
 )
 
@@ -40,7 +40,8 @@ def _was_cancelled(failure: str | None) -> bool:
 
 # Steps where a 4xx is a correct answer: a guessed URL, or bad input the app should refuse.
 _EXPECTS_4XX = frozenset({"goto", "assert_input_rejected", "assert_empty_action_rejected",
-                          "assert_inputs_kept", "assert_all_errors_shown"})
+                          "assert_inputs_kept", "assert_all_errors_shown",
+                          "assert_offline_feedback", "assert_slow_submit"})
 
 
 def _is_typed_url_miss(evidence, step_index: int | None, message: str) -> bool:
@@ -92,6 +93,10 @@ class ConsoleOracle:
             if not event.failed or event.status is not None or is_ignored_resource(event.url):
                 continue
             if _was_cancelled(event.failure):
+                continue
+            # A check that takes the browser offline expects its own requests to fail.
+            if (event.step_index is not None and event.step_index < len(evidence.steps)
+                    and evidence.steps[event.step_index].action == "assert_offline_feedback"):
                 continue
             endpoint = normalize_endpoint(event.url)
             normalized = f"failed resource load {event.method.upper()} {endpoint}"

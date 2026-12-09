@@ -55,6 +55,14 @@
     {"id": "HD-17", "class": "form-flow", "severity": "P2", "title": "Ticket is refused when the optional description is empty",
      "trigger": "Open the home page; Fill Subject and Your email; Leave Description (optional) empty; Click Submit ticket",
      "expected": "'Ticket #… created.'", "actual": "'Please describe the problem.' and no ticket",
-     "detected_by": "playbook form-optional-fields"}
+     "detected_by": "playbook form-optional-fields"},
+    {"id": "HD-18", "class": "resilience", "severity": "P1", "title": "Offline ticket submit says 'Ticket saved' and loses the ticket",
+     "trigger": "Open the home page; Fill Subject and Your email; Go offline; Click Submit ticket",
+     "expected": "An error saying the ticket was not sent, with the text kept", "actual": "'Ticket saved. We will email you shortly.' and the form is emptied; nothing reached the server",
+     "detected_by": "playbook form-offline-toggle"},
+    {"id": "HD-19", "class": "visual", "severity": "P2", "title": "On a phone, Submit ticket is pushed off the form and cannot be tapped",
+     "trigger": "Open the home page at 375px wide; Scroll to Open a new ticket",
+     "expected": "Submit ticket is visible and tappable", "actual": "The button sits past the form's right edge and is clipped away",
+     "detected_by": "playbook form-mobile-viewport"}
   ]
 }

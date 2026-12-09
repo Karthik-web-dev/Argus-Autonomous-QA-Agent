@@ -858,11 +858,28 @@
       "title": "Lost or slow network handled silently",
       "description": "Going offline or a slow network mid-request leaves the user with no feedback or lost input.",
       "detector": "form-offline-toggle",
-      "planted_bugs": [],
+      "planted_bugs": [
+        "HD-18"
+      ],
       "status": "built-unproven",
       "signals": [
         "form-offline-toggle",
-        "form-throttled-network"
+        "assert_offline_feedback"
+      ]
+    },
+    {
+      "id": "slow-network-double-submit",
+      "family": "network",
+      "title": "Slow network breaks the submit",
+      "description": "When the server is slow to answer, one click sends the form twice, or the submit button never works again.",
+      "detector": "form-throttled-network",
+      "planted_bugs": [
+        "SH-18"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "form-throttled-network",
+        "assert_slow_submit"
       ]
     },
     {
@@ -901,7 +918,9 @@
       "title": "Layout breaks on a phone-sized screen",
       "description": "On a narrow viewport, content overflows, overlaps or becomes unusable.",
       "detector": "form-mobile-viewport",
-      "planted_bugs": [],
+      "planted_bugs": [
+        "HD-19"
+      ],
       "status": "built-unproven",
       "signals": [
         "form-mobile-viewport",

@@ -52,6 +52,10 @@
     {"id": "SH-17", "class": "a11y", "severity": "P2", "title": "Checkout cannot be submitted with the keyboard",
      "trigger": "Open the home page; Fill Full name and Email; Tab to Submit order and press Enter (or press Enter in a field)",
      "expected": "The order is placed, as with a mouse click", "actual": "Nothing happens; only a mouse click submits",
-     "detected_by": "playbook form-keyboard-submit"}
+     "detected_by": "playbook form-keyboard-submit"},
+    {"id": "SH-18", "class": "network", "severity": "P1", "title": "On a slow network, one checkout click places the order twice",
+     "trigger": "Open the home page on a slow connection; Fill Full name and Email; Click Submit order once",
+     "expected": "One POST /api/orders", "actual": "A second POST /api/orders is sent after 1.5 s without an answer",
+     "detected_by": "playbook form-throttled-network"}
   ]
 }

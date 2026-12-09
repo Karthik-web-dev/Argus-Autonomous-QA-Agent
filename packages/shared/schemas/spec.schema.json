@@ -117,7 +117,9 @@
             "assert_draft_kept",
             "assert_inputs_kept",
             "assert_all_errors_shown",
-            "assert_optional_submits"
+            "assert_optional_submits",
+            "assert_offline_feedback",
+            "assert_slow_submit"
           ],
           "title": "Action",
           "type": "string"
