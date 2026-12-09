@@ -7,7 +7,7 @@ recorder) and check consistency *between* responses:
 * ``pagination-duplicates``: an item never appears on two pages of the same list,
 * ``total-mismatch``: a paged response's ``total`` agrees with the items it returns,
 * ``round-trip``: what a create/update returned is what a later read shows,
-* ``cross-view``: numeric fields agree between a list item and its detail view,
+* ``cross-view``: numeric and status fields agree between a list item and its detail view,
 * ``line-item-sum``: a ``total`` equals the sum of its ``price * qty`` lines.
 
 Each rule is guarded against false positives. A rule fires only when it can tell
@@ -94,6 +94,10 @@ def _truncated(items: list[dict[str, Any]], env: dict[str, Any]) -> bool:
     )
 
 
+# Short state labels ("Open", "Shipped") that a list and a detail view both show verbatim.
+_STATE_KEYS = frozenset({"status", "state", "stage"})
+
+
 def _numeric_mismatch(first: dict[str, Any], second: dict[str, Any]) -> tuple[str, Any, Any] | None:
     for key in first.keys() & second.keys():
         if _VOLATILE.search(key):
@@ -101,6 +105,9 @@ def _numeric_mismatch(first: dict[str, Any], second: dict[str, Any]) -> tuple[st
         a, b = first[key], second[key]
         if _is_number(a) and _is_number(b) and a != b:
             return key, a, b
+        if (key.casefold() in _STATE_KEYS and isinstance(a, str) and isinstance(b, str)
+                and a.strip().casefold() != b.strip().casefold()):
+            return key, repr(a), repr(b)
     return None
 
 
@@ -327,7 +334,7 @@ class InvariantOracle:
                     key, a, b = mismatch
                     findings.append(self._finding(
                         execution, detail, "cross-view",
-                        "The same item must show the same numbers in a list and in its detail view.",
+                        "The same item must show the same numbers and status in a list and in its detail view.",
                         f"{key} is {a} in {read.label} but {b} in {detail.label} for {ident[0]} {ident[1]!r}, "
                         "with nothing changed in between.",
                     ))

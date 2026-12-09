@@ -64,6 +64,14 @@
     {"id": "SH-20", "class": "lists", "severity": "P2", "title": "A '%' in the product search returns HTTP 500",
      "trigger": "Open the home page; Search products for %zz[",
      "expected": "'No products match' and no error", "actual": "HTTP 500 and a console error",
-     "detected_by": "playbook list-malformed-filter"}
+     "detected_by": "playbook list-malformed-filter"},
+    {"id": "SH-21", "class": "data-integrity", "severity": "P3", "title": "Two elements share id bulk-product, so the Product label misses its select",
+     "trigger": "Open the home page",
+     "expected": "Every id is unique; the Product label names the select", "actual": "A hint and the select are both id=bulk-product",
+     "detected_by": "playbook page-duplicate-ids"},
+    {"id": "SH-22", "class": "data-integrity", "severity": "P2", "title": "The free-shipping banner never appears for orders over $50",
+     "trigger": "Add Wildflower Honey to the basket 5 times ($58.75)",
+     "expected": "'Free shipping unlocked!' shows in the basket", "actual": "No banner at any total",
+     "detected_by": "spec-assertion (spec: orders over $50 show a free-shipping banner)"}
   ]
 }

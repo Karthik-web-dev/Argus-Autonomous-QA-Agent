@@ -434,6 +434,27 @@ _FORM_RESTORE_JS = """(field, saved) => {
 }"""
 
 
+# Ids used more than once. For each: the tags sharing it and, when a <label for=id> exists
+# and a form field is among the later ones, that label's text and the field it misses.
+_DUPLICATE_IDS_JS = """() => {
+  const byId = new Map();
+  for (const el of document.querySelectorAll('[id]')) {
+    if (!el.id) continue;
+    (byId.get(el.id) || byId.set(el.id, []).get(el.id)).push(el);
+  }
+  const out = [];
+  for (const [id, els] of byId) {
+    if (els.length < 2) continue;
+    const label = [...document.querySelectorAll('label')].find(l => l.htmlFor === id);
+    const field = els.slice(1).find(e => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.tagName));
+    out.push({id, tags: els.map(e => e.tagName.toLowerCase()),
+              label: label && field ? label.textContent.trim().slice(0, 60) : '',
+              field: field ? field.tagName.toLowerCase() : ''});
+  }
+  return out;
+}"""
+
+
 _SEARCH_NAME = re.compile(r"search|filter|find", re.IGNORECASE)
 
 
@@ -1351,6 +1372,17 @@ async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = 
             f"{_row_action_name(step.locator)!r} on the first row was already done in another tab, "
             "yet doing it again here "
             f"succeeded ({method} {url} returned HTTP {status}) with no warning")
+    elif step.action == "assert_unique_ids":
+        # Two elements with one id break every reference to it: label for=, aria-labelledby,
+        # aria-describedby and getElementById all reach only the first.
+        duplicates = await page.evaluate(_DUPLICATE_IDS_JS)
+        if duplicates:
+            first = duplicates[0]
+            detail = (f"; the label {first['label']!r} points to the {first['tags'][0]}, not the {first['field']}"
+                      if first.get("label") else "")
+            raise AssertionError(
+                f"id {first['id']!r} is used by {len(first['tags'])} elements ({', '.join(first['tags'])}){detail}"
+                + (f" [seen: {len(duplicates) - 1} more duplicated ids]" if len(duplicates) > 1 else ""))
     elif step.action == "assert_long_name_layout":
         # A long name was just saved (fill + submit before this step); its row must stay usable.
         marker = (step.value or "").split(" ", 1)[0]

@@ -159,7 +159,11 @@
         }
         const td = document.createElement('td'); const pill = document.createElement('span');
         pill.className = 'pill'; pill.textContent = t.priority; td.append(pill); tr.append(td);
-        const actions = document.createElement('td'); const archive = document.createElement('button');
+        const actions = document.createElement('td');
+        const view = document.createElement('a'); view.className = 'row-action'; view.textContent = 'View';
+        view.href = '/tickets/' + t.id; view.setAttribute('aria-label', 'View ticket #' + t.id);
+        view.style.marginRight = '6px'; view.style.textDecoration = 'none'; actions.append(view);
+        const archive = document.createElement('button');
         archive.type = 'button'; archive.className = 'row-action'; archive.textContent = 'Archive';
         archive.setAttribute('aria-label', 'Archive ticket #' + t.id);
         archive.onclick = () => archiveTicket(t.id);

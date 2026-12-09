@@ -91,6 +91,10 @@
     {"id": "HD-26", "class": "lists", "severity": "P3", "title": "A long ticket subject pushes Archive out of the list panel",
      "trigger": "Open the home page; Create a ticket with a 120-character subject",
      "expected": "The subject wraps and Archive stays visible", "actual": "The subject runs on one line and Archive is clipped off the panel",
-     "detected_by": "playbook list-long-item-name"}
+     "detected_by": "playbook list-long-item-name"},
+    {"id": "HD-27", "class": "data-integrity", "severity": "P2", "title": "A ticket's page shows Closed while the list shows Open",
+     "trigger": "Open the home page; Click View on any ticket",
+     "expected": "The ticket page shows the same status as its row", "actual": "The ticket page says Closed",
+     "detected_by": "invariant cross-view (playbook data-list-detail-agree)"}
   ]
 }
