@@ -14,6 +14,7 @@ The benchmark measures how many planted bugs Argus finds and how much noise it r
 | `benchmarks/scripts/matching.py` | The matching rule and every metric, as pure functions. |
 | `benchmarks/scripts/score.py` | Command-line scorer: a run's `bug_reports.json` in, metrics out. |
 | `benchmarks/scripts/classes_report.py` | Prints the class claim table and the proven / built-unproven / planned counts. |
+| `benchmarks/scripts/mutation_check.py` | PR-08: runs exported tests on clean and on each planted bug and reports "Tests catch N of M". |
 
 ## Manifest entries
 
@@ -196,6 +197,21 @@ python benchmarks/scripts/score.py --app demo-shop --clean --reports <clean run>
 ```
 
 `--split held-out --manifest <private manifest>` scores the held-out split.
+
+## Mutation check for exported tests
+
+`benchmarks/scripts/mutation_check.py` shows whether the Playwright tests Argus exports actually catch bugs. It runs the exported suite once on the clean app, then once for each planted bug with only that bug's flag on. A bug is **caught** when at least one test that passed on clean fails with the bug on. A test that already fails on clean never counts as a catch.
+
+```
+cd artifacts/runs/<run_id>/tests && npm install && npx playwright install chromium
+python benchmarks/scripts/mutation_check.py --suite artifacts/runs/<run_id>/tests
+python benchmarks/scripts/mutation_check.py --suite <exported project> --bugs all
+```
+
+- By default the check covers the nine `BUG-FN-*` bugs of `sample-realworld` (PR-02, `buggy-v1`). `--bugs all` includes every dev bug of `--app`, and `--bugs BUG-FN-01,BUG-NW-01` picks bugs by ID.
+- Each run starts `apps/<app>/app.py` on a free port with `BUGS=<flag>` (`BUGS=none` for clean). Tests run with one worker and no retries, so in-memory state and flakes don't skew the count.
+- The results are written to `benchmarks/runs/mutation-check/mutation_check.{json,md}`; `--output` changes the folder. The headline is **"Tests catch N of M dev bugs"**. Catches are split between journey tests (`tests/generated`) and bug repro tests (`tests/repro`), because a repro test is written to fail on its own bug.
+- Exit code: `0` means clean is fully green, `1` means clean is not fully green, and `2` means the check could not run (no `npx`, no suite, the app did not start, or no report). A bug whose run errored is reported as `ERROR`, not as missed.
 
 ## Sign-off
 
