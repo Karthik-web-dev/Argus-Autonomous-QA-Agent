@@ -80,6 +80,7 @@ _BROWSER_DEVICES: dict[str, tuple[str, str]] = {
 }
 
 _MUTATION_STEPS = frozenset({
+    "assert_csrf_protected",
     "assert_keyboard_submit",
     "assert_empty_action_rejected",
     "assert_double_submit",
@@ -511,16 +512,121 @@ def _emit_telemetry_setup(
         ])
     if track_mutations:
         lines.extend([
-            "  const argusMutations: Array<{ method: string; url: string }> = [];",
+            "  const argusMutations: Array<{ method: string; url: string; body?: string; contentType?: string }> = [];",
             "  page.on('request', (request) => {",
             "    const method = request.method().toUpperCase();",
             "    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {",
-            "      argusMutations.push({ method, url: request.url() });",
+            "      argusMutations.push({ method, url: request.url(), body: request.postData() ?? undefined,",
+            "        contentType: request.headers()['content-type'] ?? '' });",
             "    }",
             "  });",
             "  const argusRequestBaseline = argusMutations.length;",
         ])
     return lines
+
+
+# Bug-01 security probes. Each mirrors argus/agents/security_probes.py; Node's own fetch
+# sends the cookie-less (or old-cookie) requests, so no extra package is needed.
+_IDOR_TS = [
+    "  {",
+    "    const origin = new URL(page.url()).origin;",
+    "    const cookie = (await page.context().cookies(origin)).map((c) => `${c.name}=${c.value}`).join('; ');",
+    "    const collections: string[] = await page.evaluate(() => [...new Set(performance.getEntriesByType('resource')",
+    "      .map((entry) => new URL(entry.name)).filter((url) => url.origin === location.origin)",
+    "      .map((url) => url.pathname.replace(/\\/$/, '')).filter((path) => /\\/api\\/(?:[\\w-]+\\/)*[A-Za-z][\\w-]*$/.test(path)))]);",
+    "    const privateKeys = ['owner', 'email', 'user', 'user_id', 'userid', 'customer', 'requester', 'account', 'account_id'];",
+    "    const firstIds = (node: any): string[] => {",
+    "      const queue = [node];",
+    "      while (queue.length) {",
+    "        const item = queue.shift();",
+    "        if (Array.isArray(item)) {",
+    "          const ids = item.filter((o) => o && typeof o === 'object' && ['number', 'string'].includes(typeof o.id)).map((o) => String(o.id));",
+    "          if (ids.length) return ids.slice(0, 3);",
+    "          queue.push(...item);",
+    "        } else if (item && typeof item === 'object') queue.push(...Object.values(item));",
+    "      }",
+    "      return [];",
+    "    };",
+    "    const ownerOf = (node: any, id: string): string | undefined => {",
+    "      const queue = [node];",
+    "      while (queue.length) {",
+    "        const item = queue.shift();",
+    "        if (Array.isArray(item)) queue.push(...item);",
+    "        else if (item && typeof item === 'object') {",
+    "          if (String(item.id) === id) { const key = Object.keys(item).find((k) => privateKeys.includes(k.toLowerCase())); if (key) return key; }",
+    "          queue.push(...Object.values(item));",
+    "        }",
+    "      }",
+    "      return undefined;",
+    "    };",
+    "    const exposed: string[] = [];",
+    "    for (const path of collections.slice(0, 5)) {",
+    "      const listing = await fetch(origin + path, { headers: { cookie } }).then((r) => r.json()).catch(() => null);",
+    "      for (const id of firstIds(listing)) {",
+    "        const answer = await fetch(`${origin}${path}/${id}`);",
+    "        if (answer.ok && ownerOf(await answer.json().catch(() => null), id)) exposed.push(`${path}/${id}`);",
+    "      }",
+    "    }",
+    "    expect(exposed, 'Private objects must not be readable without their owner\\'s session').toEqual([]);",
+    "  }",
+]
+_OPEN_REDIRECT_TS = [
+    "  {",
+    "    const origin = new URL(page.url()).origin;",
+    "    const offsite: string[] = [];",
+    "    const onRequest = (request: import('@playwright/test').Request) => {",
+    "      if (request.isNavigationRequest() && new URL(request.url()).hostname === 'example.invalid') offsite.push(request.url());",
+    "    };",
+    "    page.on('request', onRequest);",
+    "    const probe = 'https://example.invalid/argus-redirect-probe';",
+    "    const query = new URLSearchParams(['next', 'redirect', 'redirect_uri', 'return_to', 'returnTo', 'returnUrl', 'continue', 'url']",
+    "      .map((name) => [name, probe])).toString();",
+    "    for (const path of ['/login', '/signin', '/sign-in', '/logout', '/auth/login']) {",
+    "      await page.goto(`${origin}${path}?${query}`, { waitUntil: 'domcontentloaded' }).catch(() => null);",
+    "      if (offsite.length) break;",
+    "    }",
+    "    page.off('request', onRequest);",
+    "    expect(offsite, 'Sign-in and sign-out routes must not follow an untrusted redirect').toEqual([]);",
+    "  }",
+]
+_CSRF_TS = [
+    "  {",
+    "    const origin = new URL(page.url()).origin;",
+    "    const mutation = argusMutations.slice(argusRequestBaseline).find((m) => new URL(m.url).origin === origin);",
+    "    expect(mutation, 'The action should send a state-changing request').toBeTruthy();",
+    "    const headers: Record<string, string> = { origin: 'https://example.invalid', referer: 'https://example.invalid/', 'sec-fetch-site': 'cross-site' };",
+    "    if (mutation!.contentType) headers['content-type'] = mutation!.contentType;",
+    "    const replay = await page.request.fetch(mutation!.url, { method: mutation!.method, data: mutation!.body, headers });",
+    "    expect(replay.status(), 'A state-changing request sent from another site must be refused').toBeGreaterThanOrEqual(400);",
+    "  }",
+]
+_SESSION_TS = [
+    "  {",
+    "    const origin = new URL(page.url()).origin;",
+    "    const sessionCookies = (await page.context().cookies(origin)).filter((c) => /sess|token|auth|jwt|login/i.test(c.name));",
+    "    expect(sessionCookies.length, 'Signing in should set a session cookie').toBeGreaterThan(0);",
+    "    const token = sessionCookies.map((c) => `${c.name}=${c.value}`).join('; ');",
+    "    const get = (url: string, cookie?: string) =>",
+    "      fetch(url, { headers: cookie ? { cookie } : {} }).then(async (r) => ({ status: r.status, body: await r.text() }));",
+    "    const links: string[] = await page.locator('a[href]').evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href));",
+    "    const privatePath = /\\/(account|accounts|dashboard|settings|profile|admin|billing|orders|my[-_][\\w-]+|me)(?:\\/|$)/i;",
+    "    const candidates = [...new Set([",
+    "      ...links.filter((href) => href.startsWith(origin) && privatePath.test(new URL(href).pathname)).map((href) => new URL(href).pathname),",
+    "      '/account', '/profile', '/settings', '/me', '/dashboard', '/api/me', '/api/session', '/api/user', '/api/account'])];",
+    "    let probe: { path: string; body: string } | undefined;",
+    "    for (const path of candidates) {",
+    "      const signedIn = await get(origin + path, token);",
+    "      if (signedIn.status !== 200) continue;",
+    "      if (signedIn.body !== (await get(origin + path)).body) { probe = { path, body: signedIn.body }; break; }",
+    "    }",
+    "    expect(probe, 'Some page should show different content once signed in').toBeTruthy();",
+    "    const signOut = /\\b(?:sign|log)\\s*-?\\s*out\\b|\\blogout\\b/i;",
+    "    await page.getByRole('button', { name: signOut }).or(page.getByRole('link', { name: signOut })).first().click();",
+    "    await page.waitForLoadState('networkidle').catch(() => {});",
+    "    const after = await get(origin + probe!.path, token);",
+    "    expect(after.status === 200 && after.body === probe!.body, 'The old session cookie must stop working after sign-out').toBe(false);",
+    "  }",
+]
 
 
 def _emit_step(step: Step) -> list[str]:
@@ -744,7 +850,13 @@ def _emit_step(step: Step) -> list[str]:
             "  }",
         ]
     if action == "assert_idor_isolation":
-        return ["  test.skip(true, 'IDOR check requires two authenticated accounts and an owned resource ID.');"]
+        return _IDOR_TS
+    if action == "assert_no_open_redirect":
+        return _OPEN_REDIRECT_TS
+    if action == "assert_csrf_protected":
+        return _CSRF_TS
+    if action == "assert_session_invalidated":
+        return _SESSION_TS
     if action == "assert_empty_action_rejected" and target:
         return [
             "  const beforeEmptyAction = argusMutations.length;",

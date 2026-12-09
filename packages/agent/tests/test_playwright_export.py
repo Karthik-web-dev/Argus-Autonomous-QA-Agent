@@ -454,3 +454,23 @@ def test_exported_suite_runs_standalone_with_npx_playwright_test(tmp_path: Path)
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_security_probe_steps_export_real_checks_not_skips():
+    steps = [
+        Step(action="goto", value="/"),
+        Step(action="click", locator='role=button[name="Favorite"]'),
+        Step(action="assert_csrf_protected"),
+        Step(action="assert_idor_isolation"),
+        Step(action="assert_no_open_redirect"),
+        Step(action="assert_session_invalidated"),
+    ]
+    code = playwright_codegen(steps, title="Security probes", claim_id="C-SEC", claim_text="Probes export.")
+    assert "test.skip" not in code and "// Unsupported step action:" not in code
+    # CSRF replays the recorded mutation, with its body, from a foreign origin.
+    assert "body: request.postData() ?? undefined" in code
+    assert "origin: 'https://example.invalid'" in code and "toBeGreaterThanOrEqual(400)" in code
+    # IDOR asks for detail routes with no cookie; redirect watches for the off-site hop; sign-out reuses the old cookie.
+    assert "await fetch(`${origin}${path}/${id}`)" in code
+    assert "hostname === 'example.invalid'" in code
+    assert "The old session cookie must stop working after sign-out" in code

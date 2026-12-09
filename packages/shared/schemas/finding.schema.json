@@ -64,7 +64,10 @@
             "assert_back_mid_flow",
             "assert_refresh_mid_flow",
             "assert_keyboard_submit",
-            "assert_empty_action_rejected"
+            "assert_empty_action_rejected",
+            "assert_no_open_redirect",
+            "assert_csrf_protected",
+            "assert_session_invalidated"
           ],
           "title": "Action",
           "type": "string"

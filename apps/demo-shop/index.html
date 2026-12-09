@@ -28,7 +28,7 @@
 <body>
   <header>
     <a class="brand" href="/">Pantry</a>
-    <nav aria-label="Main"><a href="/">Shop</a><a href="/deals">Today's deals</a><a href="/help">Help</a></nav>
+    <nav aria-label="Main"><a href="/">Shop</a><a href="/deals">Today's deals</a><a href="/help">Help</a><a href="/orders">My orders</a></nav>
   </header>
   <main>
     <section>
@@ -38,6 +38,7 @@
         <input id="search" type="search" aria-label="Search products" placeholder="Search products">
         <button class="btn">Search</button>
       </form>
+      <p id="results-for" class="lede" hidden></p>
       <div id="products" class="grid" aria-live="polite"></div>
     </section>
     <aside>
@@ -122,10 +123,25 @@
       $('#cart-total').textContent = 'Total: ' + money(cart.total);
     }
 
+    async function search(q) {
+      const res = await fetch('/api/products?q=' + encodeURIComponent(q));
+      if (!res.ok) { renderProducts([]); return; }
+      renderProducts((await res.json()).products);
+    }
+
+    function showResultsFor(q) {
+      const line = $('#results-for');
+      line.hidden = !q;
+      // SH-10: the planted build writes the ?q= value from the address bar as HTML.
+      if (bug('SH-10')) line.innerHTML = 'Results for “' + q + '”';
+      else line.textContent = 'Results for “' + q + '”';
+    }
+
     $('#search-form').onsubmit = e => {
       e.preventDefault();
-      const q = $('#search').value.trim().toLowerCase();
-      renderProducts(products.filter(p => p.name.toLowerCase().includes(q)));
+      const q = $('#search').value.trim();
+      $('#results-for').hidden = true;
+      search(q);
     };
 
     $('#coupon-form').onsubmit = async e => {
@@ -185,7 +201,10 @@
 
     (async () => {
       products = (await fetch('/api/products').then(r => r.json())).products;
-      renderProducts(products);
+      // A shared search link (/?q=oat) opens with that search already run.
+      const shared = new URLSearchParams(location.search).get('q');
+      if (shared) { $('#search').value = shared; showResultsFor(shared); await search(shared); }
+      else renderProducts(products);
       renderCart(await fetch('/api/cart').then(r => r.json()));
     })();
   </script>

@@ -193,7 +193,7 @@ class LivePlaybook:
     # checks are skipped in live runs; they stay available to offline benchmarks.
     SKIPPED_IN_LIVE: ClassVar[frozenset[str]] = frozenset({
         "form-max-length-1024", "form-max-length-10000", "form-throttled-network",
-        "form-offline-toggle", "security-idor",
+        "form-offline-toggle",
         # Tabs a fixed count and presses Enter with other required fields empty, so a
         # correctly validating form "fails"; a reproducible false positive.
         "form-keyboard-submit",

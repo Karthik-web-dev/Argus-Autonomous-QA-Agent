@@ -77,16 +77,16 @@ locators from that catalog and validate as shared `TestCase` contracts.
 | --- | --- | --- |
 | `security-logged-out-protected` | Logged-out protected route | Opens `/account` once in a fresh context and requires a redirect or explicit sign-in/denial feedback. An error status (e.g. 404) counts as nothing exposed. |
 | `security-protected-link` | Logged-out private link | A link named like "My account", "Settings", "Profile", "Admin", "Billing" or "Orders" exists; following it while logged out must ask to sign in or refuse, never show private data. |
-| `security-idor` | Cross-account object access | Marked inconclusive unless the run has two authenticated users and a known owned-resource ID; no unsafe guess is made. |
+| `security-idor` | Cross-account object access | Runs once per page. For each same-origin `GET /api/<collection>` the page made, lists it with the page's cookies, then asks for the first few `/api/<collection>/<id>` with **no** session. A 2xx answer carrying an owner-like field (`owner`, `email`, `user`, `customer`, `requester`, `account`, ...) fails. Inconclusive when the page uses no collection API or no detail route answers. |
 | `security-reflected-xss` | Reflected XSS input | Text input exists; reflected markup cannot execute. |
 | `security-reflected-xss-url` | Reflected XSS in query parameters | Runs once per page: opens it with an URL-encoded markup payload in `q`, `search`, `query` and `s`; the page must not render it as executable markup. |
 | `security-stored-xss` | Stored XSS input | A free-text field in a form with a submit-like button exists; the other fields are filled with plausible data, the form is submitted, the page reloaded, and the saved markup must not execute (a clean rejection is fine). |
+| `security-session-expiry` | Session ends on sign-out | A password field exists. Signs in (sibling fields filled), finds a page or API (protected links first, then `/account`, `/profile`, `/me`, `/api/me`, ...) whose signed-in body differs from the anonymous one, clicks Sign out / Log out, and re-requests it with the **old** session cookie. The same signed-in content fails. Inconclusive with no session cookie, no such page, or no sign-out control. |
+| `security-open-redirect` | Untrusted redirect target | Runs once per page. Opens `/login`, `/signin`, `/sign-in`, `/logout` and `/auth/login` with `next`, `redirect`, `return_to`, `returnUrl`, `continue`, `url` (and similar) set to `https://example.invalid/...`. A server or script redirect to that host fails; routes the app does not have are skipped (inconclusive if it has none). The navigation guard blocks the off-site hop, so nothing leaves the test. |
+| `security-csrf-state-change` | Cross-site state change | A button named like Favorite, Like, Bookmark, Follow, Save or Add exists. Clicks it, then replays the first same-origin POST/PUT/PATCH/DELETE it sent with `Origin: https://example.invalid` and `Sec-Fetch-Site: cross-site`. Any answer below 400 fails. Inconclusive if the click sends no state-changing request. |
 | `security-sql-injection` | SQL-shaped input reaching the server | A free-text field exists; an SQL-shaped string is submitted (submit button, else Enter). A server error on that request is reported by the HTTP oracle; a clean rejection is fine. |
 
 Every case from these checks is emitted with `source=playbook` and `category=security`. Expected-behaviour text avoids HTTP status codes on purpose, because the HTTP oracle treats codes written in an expectation as expected. Checks that may be refused legitimately say "rejected", which lets a 4xx pass while a 5xx is still reported.
-| `security-session-expiry` | Expired session | Action control exists; expired sessions clear private data safely. |
-| `security-open-redirect` | Untrusted redirect target | Text input exists; untrusted destinations cannot redirect off-site. |
-| `security-csrf-state-change` | Cross-site state change | Action control exists; state changes require same-site protections. |
 
 Environment setup actions (viewport, offline state, and Chromium 3G throttling)
 are represented directly in the shared `Step` contract and handled by the

@@ -22,6 +22,7 @@ class Step(ContractModel):
         "assert_idor_isolation", "assert_sort_stability", "assert_numeric_boundary",
         "assert_double_submit", "assert_mobile_layout", "assert_back_mid_flow",
         "assert_refresh_mid_flow", "assert_keyboard_submit", "assert_empty_action_rejected",
+        "assert_no_open_redirect", "assert_csrf_protected", "assert_session_invalidated",
     ]
     locator: str = ""
     value: str | None = None

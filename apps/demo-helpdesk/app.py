@@ -29,7 +29,8 @@ class BugRegistry:
         return [bug_id for bug_id in ALL_BUGS if self.bug(bug_id)]
 
 
-ALL_BUGS = ["HD-01", "HD-02", "HD-03", "HD-04", "HD-05", "HD-06", "HD-07", "HD-08"]
+ALL_BUGS = ["HD-01", "HD-02", "HD-03", "HD-04", "HD-05", "HD-06", "HD-07", "HD-08",
+            "HD-09", "HD-10", "HD-11"]
 BUGS = BugRegistry(os.getenv("BUGS"))
 LOCK = threading.RLock()
 PAGE_SIZE = 5
@@ -39,9 +40,11 @@ SUBJECTS = [
     "Webhook retries flood our endpoint", "Mobile app crashes on upload", "Need to change billing email",
     "SSO login loops back to start", "Search ignores archived tickets", "Request: keyboard shortcuts list",
 ]
+CUSTOMERS = ["priya.nair@relay.test", "sam.okafor@relay.test", "lena.berg@relay.test"]
 INITIAL_TICKETS = [
     {"id": 2040 + i, "subject": subject, "status": ["Open", "Pending", "Solved"][i % 3],
-     "priority": ["Normal", "High", "Low", "Urgent"][i % 4]}
+     "priority": ["Normal", "High", "Low", "Urgent"][i % 4], "owner": CUSTOMERS[i % 3],
+     "description": f"Reported by {CUSTOMERS[i % 3]}. Account reference RL-{7310 + i}."}
     for i, subject in enumerate(SUBJECTS)
 ]
 POPULAR = [
@@ -66,16 +69,31 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 </head><body><p><a href="/">← Back to Relay Support</a></p><h1>{title}</h1>{body}</body></html>"""
 
 
+def _summary(ticket: dict) -> dict:
+    """What the public ticket list shows: no owner, and only the start of the description."""
+    return {key: ticket[key] for key in ("id", "subject", "status", "priority")} | {
+        "preview": str(ticket.get("description", ""))[:140]}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "RelayDemo/1.0"
 
     def log_message(self, fmt: str, *args: object) -> None:
         print(f"{self.log_date_time_string()} {fmt % args}")
 
-    def _session_user(self) -> str | None:
+    def _session_token(self) -> str | None:
         match = re.search(r"(?:^|;\s*)relay_session=([a-f0-9]+)", self.headers.get("Cookie", ""))
+        return match.group(1) if match else None
+
+    def _session_user(self) -> str | None:
+        token = self._session_token()
         with LOCK:
-            return sessions.get(match.group(1)) if match else None
+            return sessions.get(token) if token else None
+
+    def _cross_site(self) -> bool:
+        """A state-changing request whose Origin is another site (a forged cross-site request)."""
+        origin = self.headers.get("Origin")
+        return bool(origin) and urlparse(origin).netloc != self.headers.get("Host", "")
 
     def _send(self, status: int, body: object = None, content_type: str = "application/json; charset=utf-8",
               cookie: str | None = None) -> None:
@@ -129,11 +147,28 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 page = 1
             with LOCK:
-                matched = [t for t in tickets if q in t["subject"].lower()]
+                matched = [_summary(t) for t in tickets if q in t["subject"].lower()]
             pages = max(1, -(-len(matched) // PAGE_SIZE))
             page = min(page, pages)
             start = (page - 1) * PAGE_SIZE
             self._send(200, {"tickets": matched[start:start + PAGE_SIZE], "page": page, "pages": pages, "total": len(matched)})
+        elif match := re.fullmatch(r"/api/tickets/(\d+)", path):
+            with LOCK:
+                ticket = next((dict(t) for t in tickets if t["id"] == int(match.group(1))), None)
+            user = self._session_user()
+            if BUGS.bug("HD-09"):
+                # Planted: the detail route never checks who is asking, so any visitor (and any
+                # signed-in customer) can read every other customer's ticket by its number.
+                pass
+            elif user is None:
+                self._send(401, {"error": "Sign in to view this ticket."})
+                return
+            elif ticket is not None and ticket["owner"] != user:
+                ticket = None  # someone else's ticket: answer as if it did not exist
+            if ticket is None:
+                self._send(404, {"error": "Ticket not found"})
+            else:
+                self._send(200, {"ticket": ticket})
         elif path == "/api/kb/popular":
             if BUGS.bug("HD-08"):
                 self._send(500, {"error": "Search index is rebuilding"})
@@ -150,6 +185,17 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/__test/reset":
             reset_state()
             self._send(204)
+        elif self._cross_site():
+            self._send(403, {"error": "Cross-site request refused"})
+        elif path == "/api/session/logout":
+            token = self._session_token()
+            if token and not BUGS.bug("HD-11"):
+                with LOCK:
+                    sessions.pop(token, None)
+            # HD-11 (planted): only the browser's cookie is cleared; the server keeps the
+            # session, so anyone holding the old token is still signed in.
+            self._send(200, {"signed_out": True},
+                       cookie="relay_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")
         elif path == "/api/session":
             email = str(data.get("email", "")).strip()
             password = str(data.get("password", ""))
@@ -172,9 +218,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             with LOCK:
                 ticket = {"id": max(t["id"] for t in tickets) + 1, "subject": subject, "status": "Open",
-                          "priority": str(data.get("priority", "Normal"))}
+                          "priority": str(data.get("priority", "Normal")), "owner": email,
+                          "description": str(data.get("description", "")).strip()[:2000]}
                 tickets.insert(0, ticket)
-            self._send(201, {"ticket": ticket})
+            self._send(201, {"ticket": _summary(ticket)})
         else:
             self._send(404, {"error": "Not found"})
 
