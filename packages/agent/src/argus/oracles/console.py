@@ -39,7 +39,8 @@ def _was_cancelled(failure: str | None) -> bool:
 
 
 # Steps where a 4xx is a correct answer: a guessed URL, or bad input the app should refuse.
-_EXPECTS_4XX = frozenset({"goto", "assert_input_rejected", "assert_empty_action_rejected"})
+_EXPECTS_4XX = frozenset({"goto", "assert_input_rejected", "assert_empty_action_rejected",
+                          "assert_inputs_kept", "assert_all_errors_shown"})
 
 
 def _is_typed_url_miss(evidence, step_index: int | None, message: str) -> bool:

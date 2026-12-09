@@ -7,7 +7,7 @@ CHECK = define_check(
     family="form",
     action="fill",
     value=None,
-    expected="Refreshing mid-flow leaves the application in a consistent state.",
+    expected="Refreshing mid-flow keeps any draft the page says it saved, and does not resend a submission.",
     flow="refresh",
 )
 

@@ -470,7 +470,11 @@
             "assert_csrf_protected",
             "assert_session_invalidated",
             "assert_input_rejected",
-            "assert_text_preserved"
+            "assert_text_preserved",
+            "assert_draft_kept",
+            "assert_inputs_kept",
+            "assert_all_errors_shown",
+            "assert_optional_submits"
           ],
           "title": "Action",
           "type": "string"

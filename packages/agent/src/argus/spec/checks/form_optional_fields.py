@@ -8,5 +8,6 @@ CHECK = define_check(
     action="fill",
     value="",
     expected="Optional fields may be omitted without blocking a valid submission.",
+    flow="optional",
 )
 

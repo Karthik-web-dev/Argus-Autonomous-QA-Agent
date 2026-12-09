@@ -4,9 +4,10 @@ CHECK = define_check(
     id="form-validation-order",
     title="Multiple field validation",
     category="forms",
-    family="form",
+    family="required",
     action="fill",
-    value="invalid value",
-    expected="Validation identifies the relevant field and does not hide other errors.",
+    value=None,
+    expected="Submitting with several required fields empty marks every one of them at once, and only them.",
+    flow="all_errors",
 )
 

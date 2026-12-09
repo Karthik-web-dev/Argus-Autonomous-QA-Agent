@@ -32,19 +32,19 @@ locators from that catalog and validate as shared `TestCase` contracts.
 | `form-sql-payload` | SQL-shaped input | Text input exists; SQL-shaped text is treated as ordinary input. |
 | `form-double-submit` | Double submission | A submit control exists; it receives one rapid double-click to check for duplicate mutations. |
 | `form-empty-action` | Action on an empty state | A save or submit control exists and the page shows an empty basket or list; the action should be disabled or refused. Whether it must be is the app's own rule, so findings go to the Red Team. |
-| `form-back-mid-flow` | Back during a form flow | A text input is filled before browser back navigation. |
-| `form-refresh-mid-flow` | Refresh during a form flow | A text input is filled, the associated submit control is clicked when available, then the page is reloaded. |
-| `form-keyboard-submit` | Keyboard-only form submission | A text input is filled, Tab is pressed through catalogued controls, then Enter is pressed. |
+| `form-back-mid-flow` | Back during a form flow | A text input is filled, then the user goes Back (or, with no earlier page, opens another page of the app and comes Back); the value must still be there. Password and `autocomplete=off` fields are skipped. |
+| `form-refresh-mid-flow` | Refresh during a form flow | The form is filled. If the page says a draft was saved, a refresh must bring it back (`assert_draft_kept`). Then submit and reload: the submission must not be sent again. |
+| `form-keyboard-submit` | Keyboard-only form submission | The form is filled with values its fields accept, Tab is pressed to the submit button, then Enter. Any request (a search's GET counts) means it submitted. |
 | `form-mobile-viewport` | Mobile viewport form layout | A text input is exercised after resizing to 375×667. |
 | `form-throttled-network` | Throttled network submission | A text input is filled and its form's submit control is clicked under a 3G profile. |
 | `form-offline-toggle` | Offline toggle during request | A text input is filled, connectivity is disabled before submission, then restored after the request window. |
 | `form-invalid-email` | Invalid email address | An email field; `not-an-email` is submitted and must be refused, or saved with a visible error (`assert_input_rejected`). |
 | `form-numeric-boundary` | Numeric boundary values | Text input exists; bounds are enforced without overflow. |
 | `form-duplicate-submit` | Rapid duplicate submit | Action control exists; repeated activation produces one operation. |
-| `form-preserve-valid-input` | Preserve input after validation error | Text input exists; valid fields retain values after another field fails. |
+| `form-preserve-valid-input` | Preserve input after validation error | An email field with other text fields in its form: the others are filled, the email gets `argus@localhost` (passes the browser, usually refused by the server). If the form is refused with an error, the valid fields must keep their values (`assert_inputs_kept`). |
 | `form-password-masking` | Password field privacy | Text input exists; password remains masked in rendered text. |
-| `form-validation-order` | Multiple field validation | Text input exists; relevant errors remain visible and attributable. |
-| `form-optional-fields` | Omitted optional fields | Text input exists; omitting optional fields does not block valid submission. |
+| `form-validation-order` | Multiple field validation | A form with two or more required fields is submitted empty. If the form marks fields itself (`aria-invalid`), every empty required field must be marked, and no valid one (`assert_all_errors_shown`). Forms using the browser's own messages are inconclusive. |
+| `form-optional-fields` | Omitted optional fields | An optional text field in a form that requires something else: everything else is filled, it is left empty, and the form is submitted. A refusal is a failure only if filling the field in then lets it through (`assert_optional_submits`). |
 
 ## Lists and navigation
 

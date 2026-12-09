@@ -179,8 +179,20 @@
       note.className = data.valid ? 'note' : 'note error';
     };
 
+    // SH-16 (planted): the checkout clears itself whenever the page is shown, meant for after
+    // an order, so coming Back to the page wipes an address the shopper was typing.
+    window.addEventListener('pageshow', () => { if (bug('SH-16')) $('#checkout-form').reset(); });
+
+    // SH-17 (planted): checkout only goes through from a pointer press on the button, so
+    // pressing Enter (in a field or on the focused button) does nothing.
+    let pointerSubmit = false;
+    $('#submit-order').addEventListener('pointerdown', () => { pointerSubmit = true; });
+
     $('#checkout-form').onsubmit = async e => {
       e.preventDefault();
+      const fromPointer = pointerSubmit;
+      pointerSubmit = false;
+      if (bug('SH-17') && !fromPointer) return;
       const button = $('#submit-order');
       if (button.disabled) return;
       button.disabled = true;

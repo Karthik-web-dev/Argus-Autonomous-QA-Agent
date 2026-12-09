@@ -340,6 +340,55 @@ _EMPTY_STATE = re.compile(
 # Above this many characters, type_text inserts the text at once instead of key by key.
 _LONG_TEXT = 500
 _WRITE_METHODS = {"POST", "PUT", "PATCH"}
+# A page telling the user their unfinished input is kept ("Draft saved", "Autosaved draft").
+_DRAFT_SAVED = re.compile(
+    r"\bdraft\b[^.\n]{0,40}\b(saved|kept|stored)\b|\b(saved|autosaved)\b[^.\n]{0,20}\bdraft\b",
+    re.IGNORECASE)
+# Requests a form submission makes; page assets loading do not count.
+_SUBMIT_RESOURCES = {"fetch", "xhr", "document"}
+
+# Other text fields of the target's form, by label, with their current values.
+_FORM_VALUES_JS = """el => {
+  const form = el.closest('form');
+  if (!form) return null;
+  const skip = ['password', 'hidden', 'checkbox', 'radio', 'submit', 'button', 'file', 'reset', 'image'];
+  const label = f => (f.labels && f.labels[0] ? f.labels[0].innerText.trim()
+    : (f.getAttribute('aria-label') || f.name || f.id));
+  return [...form.querySelectorAll('input, textarea')]
+    .filter(f => f !== el && !skip.includes((f.type || '').toLowerCase()) && f.getClientRects().length)
+    .map(f => ({name: label(f), value: f.value}));
+}"""
+
+# Which required fields of the target's form are empty, and which fields are marked invalid.
+_FORM_ERRORS_JS = """el => {
+  const form = el.closest('form');
+  if (!form) return null;
+  const fields = [...form.querySelectorAll('input, textarea, select')].filter(f =>
+    f.getClientRects().length && !['hidden', 'submit', 'button', 'reset', 'image'].includes((f.type || '').toLowerCase()));
+  const label = f => (f.labels && f.labels[0] ? f.labels[0].innerText.trim()
+    : (f.getAttribute('aria-label') || f.name || f.id));
+  const required = f => f.required || f.getAttribute('aria-required') === 'true';
+  const flagged = f => f.getAttribute('aria-invalid') === 'true';
+  const missing = fields.filter(f => required(f) && !f.value);
+  return {
+    missing: missing.map(label),
+    unflagged: missing.filter(f => !flagged(f)).map(label),
+    wrong: fields.filter(f => flagged(f) && f.value && f.checkValidity()).map(label),
+    flagged: fields.filter(flagged).length,
+  };
+}"""
+
+# A same-origin page to leave for, so Back has somewhere to come back from.
+_OTHER_PAGES_JS = """() => {
+  const here = location.pathname;
+  return [...new Set([...document.querySelectorAll('a[href]')].map(a => a.href))].filter(href => {
+    try {
+      const url = new URL(href);
+      return url.origin === location.origin && url.pathname !== here
+        && !/log\\s*-?out|sign\\s*-?out|delete|remove/i.test(href);
+    } catch { return false; }
+  });
+}"""
 
 
 def _locator_name(locator: str) -> str:
@@ -455,7 +504,7 @@ async def _point_at_link(page: Page, url: str) -> None:
 
 
 def _step_element(page: Page, step: Step):
-    if step.action in {"click", "double_click", "assert_double_submit", "assert_empty_action_rejected", "assert_input_rejected", "assert_mobile_layout", "assert_back_mid_flow", "assert_refresh_mid_flow", "fill", "type_text", "hover", "press", "assert_invalid", "assert_password_masked", "assert_value_length", "assert_numeric_value", "assert_input_value", "assert_sort_stability", "assert_numeric_boundary"} and step.locator:
+    if step.action in {"click", "double_click", "assert_double_submit", "assert_empty_action_rejected", "assert_input_rejected", "assert_inputs_kept", "assert_all_errors_shown", "assert_optional_submits", "assert_draft_kept", "assert_mobile_layout", "assert_back_mid_flow", "assert_refresh_mid_flow", "fill", "type_text", "hover", "press", "assert_invalid", "assert_password_masked", "assert_value_length", "assert_numeric_value", "assert_input_value", "assert_sort_stability", "assert_numeric_boundary"} and step.locator:
         return _semantic_locator(page, step.locator)
     if step.action == "assert":
         return _assert_target(page, step)
@@ -724,8 +773,10 @@ async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = 
         if session is None:
             raise TestStepInconclusive("Request telemetry is unavailable for a keyboard-submit check.")
         mutation_methods = {"POST", "PUT", "PATCH", "DELETE"}
+        await page.wait_for_timeout(300)
         submissions = [event for event in session.requests[request_baseline:]
-                       if event.get("method", "").upper() in mutation_methods]
+                       if event.get("method", "").upper() in mutation_methods
+                       or event.get("resource_type") in _SUBMIT_RESOURCES]
         if not submissions:
             raise AssertionError("Pressing Enter from the keyboard did not submit the form.")
     elif step.action == "assert_sort_stability":
@@ -871,6 +922,96 @@ async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = 
         if not seen_marker:
             raise TestStepInconclusive("The saved text is not shown on the page, so it cannot be compared.")
         raise AssertionError(f"Saved {expected!r} but the page shows {seen_marker!r}")
+    elif step.action == "assert_draft_kept":
+        # Only a page that says it saved a draft has promised anything: then a refresh must
+        # bring the text back. Pages that make no such promise pass this step untouched.
+        field = _semantic_locator(page, step.locator)
+        promised = False
+        for _ in range(15):
+            if _DRAFT_SAVED.search(await page.locator("body").inner_text()):
+                promised = True
+                break
+            await page.wait_for_timeout(100)
+        if not promised:
+            return
+        await page.reload(wait_until="domcontentloaded", timeout=step.timeout_ms)
+        with suppress(PlaywrightTimeoutError):
+            await page.wait_for_load_state("networkidle", timeout=min(step.timeout_ms, 2000))
+        kept = await field.input_value(timeout=step.timeout_ms)
+        if kept != (step.value or ""):
+            raise AssertionError(
+                f"The page said the draft was saved, but after a refresh {_locator_name(step.locator)!r} "
+                f"holds {kept!r} instead of {step.value!r}")
+    elif step.action == "assert_inputs_kept":
+        # The target holds a value the app should refuse; its form-mates hold valid values.
+        # Submit: if the app refuses with an error, the valid values must still be there.
+        if session is None:
+            raise TestStepInconclusive("Request telemetry is unavailable for an input-preservation check.")
+        field = _semantic_locator(page, step.locator)
+        before = await field.evaluate(_FORM_VALUES_JS)
+        if not before or not any(item["value"] for item in before):
+            raise TestStepInconclusive("No other filled-in field in this form to compare.")
+        requests_before, responses_before = len(session.requests), len(session.responses)
+        if step.value:
+            await _semantic_locator(page, step.value).click(timeout=step.timeout_ms)
+        else:
+            await field.press("Enter", timeout=step.timeout_ms)
+        accepted = await _answered_writes(page, session, requests_before, responses_before, step.timeout_ms)
+        if accepted or not await _shows_error(page):
+            raise TestStepInconclusive("The form was not refused with an error, so there is no failed submission to judge.")
+        after = await field.evaluate(_FORM_VALUES_JS) or []
+        lost = [old["name"] for old, new in zip(before, after) if old["value"] and not new["value"]]
+        if lost:
+            raise AssertionError(
+                f"The form was refused because of {_locator_name(step.locator)!r}, and the valid "
+                f"fields {', '.join(repr(name) for name in lost)} were cleared too")
+    elif step.action == "assert_all_errors_shown":
+        # Submit the form with its required fields empty: every one should be marked at once,
+        # and no correctly filled field should be marked.
+        field = _semantic_locator(page, step.locator)
+        if step.value:
+            await _semantic_locator(page, step.value).click(timeout=step.timeout_ms)
+        else:
+            await field.press("Enter", timeout=step.timeout_ms)
+        await page.wait_for_timeout(400)
+        report = await field.evaluate(_FORM_ERRORS_JS)
+        if not report or len(report["missing"]) < 2:
+            raise TestStepInconclusive("Fewer than two required fields are empty, so there is no order to check.")
+        if report["flagged"] == 0:
+            raise TestStepInconclusive(
+                "The form marks no field invalid itself (it may use the browser's one-at-a-time messages).")
+        if report["unflagged"]:
+            raise AssertionError(
+                "Submitting with required fields empty marked only some of them; not marked: "
+                + ", ".join(repr(name) for name in report["unflagged"]))
+        if report["wrong"]:
+            raise AssertionError("A correctly filled field was marked invalid: "
+                                 + ", ".join(repr(name) for name in report["wrong"]))
+    elif step.action == "assert_optional_submits":
+        # The optional target is empty, everything else is filled in. Submitting must work.
+        # A refusal counts only if filling in the optional field then makes it go through.
+        if session is None:
+            raise TestStepInconclusive("Request telemetry is unavailable for an optional-field check.")
+        field = _semantic_locator(page, step.locator)
+
+        async def submit() -> list[tuple[str, str, int]]:
+            requests_before, responses_before = len(session.requests), len(session.responses)
+            if step.value:
+                await _semantic_locator(page, step.value).click(timeout=step.timeout_ms)
+            else:
+                await field.press("Enter", timeout=step.timeout_ms)
+            return await _answered_writes(page, session, requests_before, responses_before, step.timeout_ms)
+
+        if await submit():
+            return
+        if not (await field.get_attribute("aria-invalid") == "true" or await _shows_error(page)):
+            raise TestStepInconclusive("The form neither saved nor showed an error.")
+        await field.fill("Argus optional text", timeout=step.timeout_ms)
+        if not await submit():
+            raise TestStepInconclusive("The form is refused even with the optional field filled in.")
+        raise AssertionError(
+            f"Leaving optional {_locator_name(step.locator)!r} empty blocked the form; "
+            "it went through only once that field was filled in")
     elif step.action == "assert_mobile_layout":
         layout = await _semantic_locator(page, step.locator).evaluate("""element => {
           const rect = element.getBoundingClientRect();
@@ -882,15 +1023,39 @@ async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = 
             raise AssertionError("Form control is clipped or the page overflows horizontally at the mobile viewport")
     elif step.action == "assert_back_mid_flow":
         current_url = page.url
+        field = _semantic_locator(page, step.locator)
+        restorable = await field.evaluate("""el => {
+          const off = v => (v || '').toLowerCase() === 'off';
+          return (el.type || '').toLowerCase() !== 'password'
+            && !off(el.getAttribute('autocomplete')) && !(el.form && off(el.form.getAttribute('autocomplete')));
+        }""")
+        if not restorable:
+            raise TestStepInconclusive("Browsers deliberately do not restore password or autocomplete=off fields.")
         history_length = await page.evaluate("history.length")
-        if history_length < 3:
-            raise TestStepInconclusive("A prior in-app page is needed to exercise back navigation mid-flow.")
-        await page.go_back(timeout=step.timeout_ms)
-        if page.url in {current_url, "about:blank"}:
-            raise TestStepInconclusive("Browser back did not reach a previous application page.")
-        await page.go_forward(timeout=step.timeout_ms)
-        if page.url != current_url:
-            raise AssertionError("Browser forward did not return to the in-progress form")
+        if history_length >= 3:
+            await page.go_back(timeout=step.timeout_ms)
+            if page.url in {current_url, "about:blank"}:
+                raise TestStepInconclusive("Browser back did not reach a previous application page.")
+            await page.go_forward(timeout=step.timeout_ms)
+            if page.url != current_url:
+                raise AssertionError("Browser forward did not return to the in-progress form")
+        else:
+            # No earlier page: leave for another page of the app mid-form, then press Back.
+            # Only pages that load cleanly, so the detour itself logs no errors.
+            other = None
+            for href in (await page.evaluate(_OTHER_PAGES_JS))[:6]:
+                with suppress(PlaywrightError):
+                    if (await page.request.get(href, timeout=step.timeout_ms)).ok:
+                        other = href
+                        break
+            if other is None:
+                raise TestStepInconclusive("No other page of the app to leave for and come back from.")
+            await page.goto(other, wait_until="domcontentloaded", timeout=step.timeout_ms)
+            await page.go_back(wait_until="load", timeout=step.timeout_ms)
+            if page.url != current_url:
+                raise TestStepInconclusive("Browser back did not return to the form.")
+            with suppress(PlaywrightTimeoutError):
+                await page.wait_for_load_state("networkidle", timeout=min(step.timeout_ms, 2000))
         actual_value = await _semantic_locator(page, step.locator).input_value()
         if actual_value != (step.value or ""):
             raise AssertionError("Form input was not preserved after back/forward navigation")
