@@ -52,25 +52,25 @@ locators from that catalog and validate as shared `TestCase` contracts.
 | --- | --- | --- |
 | `data-repeat-add` | Add the same item twice | An "Add …" button (not "Add comment" and the like) is clicked twice, so quantities pass one and the invariant oracle's `line-item-sum` rule can check that totals count quantity. |
 | `list-pagination-boundary` | Pagination boundaries | Button, link, or option exists; first/last page controls are correct. |
-| `list-sort-stability` | Sort stability | A sort control inside a table header is exercised only when duplicate keys exist; tied-row order must survive a full direction cycle, otherwise the check is inconclusive. |
+| `list-sort-stability` | Sort stability | A sortable table header (tied rows must keep their order through a direction cycle), or a "Sort" select: each option is applied three times across reloads and must give the same order every time (`assert_sort_repeatable`). |
 | `list-zero-result-filter` | Zero-result filter | A text filter is submitted with an unlikely match and the empty-state message is asserted. |
 | `list-malformed-filter` | Malformed filter | Malformed filter text is submitted and new browser errors are rejected. |
-| `list-long-item-name` | Long item names | Rendered long list text is checked for horizontal overflow; skipped when no long item is present. |
+| `list-long-item-name` | Long item names | A text field whose saved value shows in a list: a long name is saved, then its row must not make the page scroll sideways and every control in the row must be on screen and not covered (`assert_long_name_layout`). |
 | `list-broken-links` | Broken links | Action control exists; links lead to intended in-app destinations. |
 | `list-broken-images` | Broken images | Action control exists; missing images have a useful fallback. |
 | `list-console-errors` | List console errors | Action control exists; interaction has no uncaught console errors. |
 | `list-accessible-names` | Accessible list action names | Interactive controls are checked for missing accessible names. |
-| `list-no-duplicate-pages` | Duplicate entries across pages | Action control exists; adjacent pages do not repeat items. |
+| `list-no-duplicate-pages` | Duplicate entries across pages | A Next control exists: the list's items before and after clicking it must not overlap (`assert_pages_distinct`). |
 | `list-empty-state` | Empty list state | Submits an unlikely filter query, then requires a recognizable empty-state message. |
-| `list-filter-resets-page` | Filter resets pagination | Action control exists; filter changes return to a valid page. |
-| `list-sort-direction` | Sort direction toggle | Action control exists; repeated sort toggles predictably. |
+| `list-filter-resets-page` | Filter resets pagination | A search field and a Next control: go two pages in, search for a word from page 1's first item; the match must be shown (`assert_filter_resets_page`). |
+| `list-sort-direction` | Sort direction toggle | A "Sort" select: each option naming a direction (newest/oldest, A–Z, low to high…) must put the rows in that order, read from dates, #numbers, prices or text (`assert_sort_order`). |
 | `list-whitespace-filter` | Whitespace-only filter | Action control exists; whitespace is normalized. |
 | `list-keyboard-navigation` | Keyboard list navigation | Action control exists; list controls support keyboard use. |
-| `list-page-after-last` | Page beyond final result | Action control exists; invalid pages are not exposed. |
-| `list-stale-row-action` | Action on stale list item | Action control exists; stale actions fail safely and refresh state. |
+| `list-page-after-last` | Page beyond final result | A Next control exists: the page is reopened with `?page=999`; it must show items or say there is nothing there, not a blank list (`assert_page_beyond_last`). |
+| `list-stale-row-action` | Action on stale list item | A row action repeated down the list (Archive, Delete…): a second tab does it to the first row, then this tab, still showing that row, does it too; succeeding again with no warning fails (`assert_stale_row_action`). |
 | `list-stable-item-identity` | Stable identity after sorting | Action control exists; sorting does not retarget row actions. |
 | `list-refresh` | Refresh list state | Action control exists; reload returns consistent data and selection. |
-| `list-large-page` | Large result page | Action control exists; large pages remain responsive and complete. |
+| `list-large-page` | Large result page | A list request seen with a page-size parameter (limit, per_page, …) is re-sent asking for 500: it must not return 5xx or take over 8 s (`assert_large_page`). |
 
 ## Cross-cutting security checks
 

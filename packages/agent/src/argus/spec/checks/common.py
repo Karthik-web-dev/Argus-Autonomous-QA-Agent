@@ -39,6 +39,8 @@ _ROLES = {
     "add_button": {"button"},
     # Free-text inputs, where injected markup or SQL-shaped text would be stored or echoed.
     "text_input": {"textbox", "searchbox"},
+    # Sort controls: a "Sort by" select, or a sortable column header.
+    "sort": {"combobox", "button", "link"},
     "any": None,
 }
 _SUBMIT_WORDS = ("submit", "save", "create", "publish", "register", "comment", "post")
@@ -88,7 +90,6 @@ def define_check(
              (id != "form-decimal-integer"
               or element.state.get("field_type") == "number"
               and element.state.get("step_value", "1") == "1") and
-             (id != "list-sort-stability" or element.state.get("sort_control") is True) and
              (family != "private_link" or bool(_PRIVATE_LINK.search(element.name))) and
              (flow != "csrf" or (element.role.casefold() == "button"
                                  and bool(_STATE_CHANGE.search(element.name)))) and
@@ -104,6 +105,7 @@ def define_check(
               and sum(1 for mate in elements if mate.form_group == element.form_group and mate.visible
                       and mate.state.get("required") is True) >= 2) and
              (flow != "optional" or _is_optional_field(elements, element)) and
+             _list_check_fits(id, flow, elements, element) and
              (flow != "filter_zero" or _is_search_field(element)) and
              (family != "submit" or any(word in element.name.casefold()
                                         for word in ("submit", "save", "create", "publish", "register", "comment", "post"))) and
@@ -132,7 +134,9 @@ def define_check(
     def targets(elements: Sequence[ElementCatalogEntry]) -> list[ElementCatalogEntry]:
         found = candidates(elements)
         # Page-level checks run once, whatever element anchors them.
-        if action in _PAGE_CHECKS or action == "assert_named_control" or flow in {"protected_route", "query_payload", "repeat_add"}:
+        if action in _PAGE_CHECKS or action == "assert_named_control" or flow in {
+                "protected_route", "query_payload", "repeat_add", "page_beyond_last", "large_page",
+                "stale_row", "sort_order", "pages_distinct", "filter_resets_page"}:
             return found[:1]
         return _spread_across_forms(found)
 
@@ -182,7 +186,7 @@ def define_check(
                      Step(action="click", locator=target.semantic_locator), Step(action="wait", timeout_ms=500)]
         elif flow == "empty_action":
             steps = [Step(action="assert_empty_action_rejected", locator=target.semantic_locator)]
-        elif flow == "sort_stability":
+        elif flow == "sort_stability" and target.role.casefold() != "combobox":
             steps = [Step(action="assert_sort_stability", locator=target.semantic_locator)]
         elif flow == "filter_zero":
             steps = [Step(action="fill", locator=target.semantic_locator, value=value or ""),
@@ -208,6 +212,33 @@ def define_check(
                      Step(action="click", locator=submit.semantic_locator if submit is not None else ""),
                      Step(action="wait", timeout_ms=600),
                      Step(action="assert_text_preserved", value=value or "")]
+        elif flow == "sort_order":
+            steps = [Step(action="assert_sort_order", locator=target.semantic_locator)]
+        elif flow == "sort_stability" and target.role.casefold() == "combobox":
+            steps = [Step(action="assert_sort_repeatable", locator=target.semantic_locator)]
+        elif flow == "page_beyond_last":
+            steps = [Step(action="assert_page_beyond_last")]
+        elif flow == "pages_distinct":
+            steps = [Step(action="assert_pages_distinct", locator=target.semantic_locator)]
+        elif flow == "large_page":
+            steps = [Step(action="assert_large_page")]
+        elif flow == "filter_resets_page":
+            next_page = next(element for element in elements if _is_next_page(element))
+            steps = [Step(action="assert_filter_resets_page", locator=target.semantic_locator,
+                          value=next_page.semantic_locator)]
+        elif flow == "stale_row":
+            steps = [Step(action="assert_stale_row_action", locator=target.semantic_locator)]
+        elif flow == "long_name":
+            submit = _submit_for(elements, target)
+            long_name = ("Qa7long " + "Argus long item name " * 10).strip()
+            max_length = target.state.get("max_length")
+            if isinstance(max_length, int) and max_length > 0:
+                long_name = long_name[:max_length].rstrip()
+            steps = [*_sibling_fills(elements, target),
+                     Step(action="fill", locator=target.semantic_locator, value=long_name),
+                     Step(action="click", locator=submit.semantic_locator if submit is not None else ""),
+                     Step(action="wait", timeout_ms=800),
+                     Step(action="assert_long_name_layout", value=long_name)]
         elif flow == "keep_on_error":
             # Valid values everywhere except the target, which holds a value the server
             # (not the browser) should refuse; after the refusal the valid values must remain.
@@ -374,6 +405,39 @@ def _tabs_to_submit(elements: Sequence[ElementCatalogEntry], target: ElementCata
                    and any(word in element.name.casefold() for word in _SUBMIT_WORDS + ("continue", "sign in", "log in", "send"))),
                   None)
     return 0 if submit is None else submit - start
+
+
+_NEXT_PAGE = re.compile(r"^(next|next page|older|more|›|»|>)\b|^(›|»|>)$", re.IGNORECASE)
+_SORT_NAME = re.compile(r"\b(sort|order)\b", re.IGNORECASE)
+_ROW_ACTION = re.compile(r"^(archive|delete|remove|close|resolve)\b", re.IGNORECASE)
+
+
+def _is_next_page(element: ElementCatalogEntry) -> bool:
+    return (element.visible and element.enabled and element.role.casefold() in {"button", "link"}
+            and bool(_NEXT_PAGE.search(element.name.strip())))
+
+
+def _list_check_fits(id: str, flow: str | None, elements: Sequence[ElementCatalogEntry],
+                     element: ElementCatalogEntry) -> bool:
+    """Extra conditions for the list checks: each needs the list feature it exercises."""
+    if flow == "sort_order":
+        return element.role.casefold() == "combobox" and bool(_SORT_NAME.search(element.name))
+    if flow == "sort_stability":
+        return (element.state.get("sort_control") is True
+                or element.role.casefold() == "combobox" and bool(_SORT_NAME.search(element.name)))
+    if flow in {"page_beyond_last", "pages_distinct"}:
+        return _is_next_page(element)
+    if flow == "filter_resets_page":
+        return _is_search_field(element) and any(_is_next_page(other) for other in elements)
+    if flow == "stale_row":
+        # A row action repeated down the list ("Archive #1", "Archive #2", ...).
+        match = _ROW_ACTION.search(element.name)
+        return (element.role.casefold() == "button" and match is not None
+                and sum(1 for other in elements if other.role.casefold() == "button"
+                        and other.name.casefold().startswith(match.group(1).casefold())) >= 2)
+    if flow == "long_name":
+        return _shows_saved_text(elements, element)
+    return True
 
 
 def _plausible_value(element: ElementCatalogEntry) -> str:

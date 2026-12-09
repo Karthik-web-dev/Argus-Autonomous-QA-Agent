@@ -144,7 +144,7 @@
     }
 
     async function search(q) {
-      const res = await fetch('/api/products?q=' + encodeURIComponent(q));
+      const res = await fetch('/api/products?q=' + encodeURIComponent(q) + '&limit=24');
       if (!res.ok) { renderProducts([]); return; }
       renderProducts((await res.json()).products);
     }
@@ -199,10 +199,10 @@
       const note = $('#checkout-note');
       try {
         const send = () => fetch('/api/orders', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name: $('#full-name').value, email: $('#email').value})});
-        // SH-18 (planted): "retry if slow": with no answer after 1.5 s the order is sent
+        // SH-18 (planted): "retry if slow": with no answer after 2.5 s the order is sent
         // again, so a slow network places it twice.
         const res = bug('SH-18')
-          ? await Promise.race([send(), new Promise(resolve => setTimeout(resolve, 1500)).then(send)])
+          ? await Promise.race([send(), new Promise(resolve => setTimeout(resolve, 2500)).then(send)])
           : await send();
         const data = await res.json();
         note.hidden = false;
@@ -268,7 +268,7 @@
     };
 
     (async () => {
-      products = (await fetch('/api/products').then(r => r.json())).products;
+      products = (await fetch('/api/products?limit=24').then(r => r.json())).products;
       // A shared search link (/?q=oat) opens with that search already run.
       const shared = new URLSearchParams(location.search).get('q');
       if (shared) { $('#search').value = shared; showResultsFor(shared); await search(shared); }

@@ -31,7 +31,7 @@ class BugRegistry:
 
 
 ALL_BUGS = ["SH-01", "SH-02", "SH-03", "SH-04", "SH-05", "SH-06", "SH-07", "SH-08", "SH-09",
-            "SH-10", "SH-11", "SH-12", "SH-13", "SH-14", "SH-15", "SH-16", "SH-17", "SH-18"]
+            "SH-10", "SH-11", "SH-12", "SH-13", "SH-14", "SH-15", "SH-16", "SH-17", "SH-18", "SH-19", "SH-20"]
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 newsletter: list[str] = []
 BUGS = BugRegistry(os.getenv("BUGS"))
@@ -157,7 +157,22 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._send(200, product_svg(product), "image/svg+xml")
         elif path == "/api/products":
-            q = parse_qs(parsed.query).get("q", [""])[0].strip().lower()
+            query = parse_qs(parsed.query)
+            q = query.get("q", [""])[0].strip().lower()
+            try:
+                limit = int(query.get("limit", ["24"])[0])
+            except ValueError:
+                limit = 24
+            if limit > 100 and BUGS.bug("SH-19"):
+                # SH-19 (planted): the page size is used to pre-allocate a render buffer, and a
+                # big one (?limit=500) crashes the request instead of being capped at 100.
+                self._send(500, {"error": "MemoryError: cannot allocate product page buffer"})
+                return
+            limit = min(max(1, limit), 100)
+            if BUGS.bug("SH-20") and "%" in q:
+                # SH-20 (planted): the term goes through %-formatting, so a "%" in a search crashes it.
+                self._send(500, {"error": "ValueError: unsupported format character 'z' (0x7a)"})
+                return
             if BUGS.bug("SH-11") and "'" in q:
                 # Planted: the search term is pasted into a SQL string, so a quote breaks it.
                 self._send(500, {"error": "sqlite3.OperationalError: unrecognized token: \"'\" (near the search term)"})
@@ -170,7 +185,7 @@ class Handler(BaseHTTPRequestHandler):
                 if BUGS.bug("SH-01") and product["slug"] == "sourdough-loaf":
                     image = "/static/img/sourdough-loaf.png"  # Planted: asset was never uploaded.
                 products.append({**{k: product[k] for k in ("slug", "name", "price")}, "image": image})
-            self._send(200, {"products": products})
+            self._send(200, {"products": products[:limit]})
         elif path == "/api/cart":
             self._send(200, cart_view(self._sid()[0]))
         elif path == "/api/health":

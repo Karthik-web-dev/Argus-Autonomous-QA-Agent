@@ -5,8 +5,9 @@ CHECK = define_check(
     title="Action on stale list item",
     category="lists",
     family="list",
-    action="click",
+    action="assert_stale_row_action",
     value=None,
-    expected="An action on an item removed since loading fails safely and refreshes state.",
+    expected="Acting on an item another tab already changed is refused or refreshed, not reported as done again.",
+    flow="stale_row",
 )
 

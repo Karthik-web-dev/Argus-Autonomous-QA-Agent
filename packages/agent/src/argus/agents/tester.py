@@ -8,12 +8,12 @@ import weakref
 from collections.abc import Callable
 from contextlib import suppress
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 from uuid import uuid4
 
 from argus_contracts.artifacts import RunArtifactLayout
 from argus_contracts.models import Evidence, RunEvent
-from playwright.async_api import CDPSession, Page
+from playwright.async_api import CDPSession, Locator, Page
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
@@ -350,6 +350,155 @@ _SUBMIT_RESOURCES = {"fetch", "xhr", "document"}
 _SUCCESS_TEXT = re.compile(
     r"\b(saved|created|submitted|sent|placed|success(?:ful(?:ly)?)?|thank(?:s| you)|confirmed|subscribed)\b",
     re.IGNORECASE)
+# Query parameters that set how many items one list page holds.
+_PAGE_SIZE_PARAMS = ("limit", "per_page", "page_size", "pagesize", "pageSize", "size", "count", "take")
+# Text a list shows when a page has nothing on it ("No matches", "Page 9 does not exist").
+_NOTHING_HERE = re.compile(
+    r"\b(no (?:matches|results|items|tickets|products|entries|records)|nothing (?:here|found)|"
+    r"does(?:n't| not) exist|out of range|not found|no such page|page \d+ of \d+ is empty)\b",
+    re.IGNORECASE)
+# A sort option's direction: newest/latest first is descending, oldest first ascending.
+_SORT_DIRECTION = (
+    (re.compile(r"\b(newest|latest|most recent|high(?:est)? to low|z\s*[-–]\s*a|descending)\b", re.IGNORECASE), "desc"),
+    (re.compile(r"\b(oldest|earliest|low(?:est)? to high|a\s*[-–]\s*z|ascending)\b", re.IGNORECASE), "asc"),
+)
+
+# The page's main list: the visible container with the most visible items. Returns a CSS
+# selector for it (so it can be found again once it is empty) and the items' text.
+_FIND_LIST_JS = """() => {
+  const shown = el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
+  const path = el => {
+    if (el.id) return '#' + CSS.escape(el.id);
+    const parts = [];
+    for (let node = el; node && node !== document.body; node = node.parentElement) {
+      if (node.id) { parts.unshift('#' + CSS.escape(node.id)); break; }
+      const same = [...node.parentElement.children].filter(c => c.tagName === node.tagName);
+      parts.unshift(node.tagName.toLowerCase() + (same.length > 1 ? `:nth-of-type(${same.indexOf(node) + 1})` : ''));
+    }
+    return parts.join(' > ');
+  };
+  let best = null;
+  for (const box of document.querySelectorAll('tbody, ul, ol, [role=list], [role=rowgroup], [role=grid], .grid, [class*=list]')) {
+    if (!shown(box) || box.closest('nav, header, footer, form')) continue;
+    const items = [...box.children].filter(c => shown(c) && c.innerText.trim());
+    if (items.length >= 2 && (!best || items.length > best.items.length)) best = {box, items};
+  }
+  if (!best) return null;
+  return {selector: path(best.box), rows: best.items.map(i => i.innerText.replace(/\\s+/g, ' ').trim())};
+}"""
+_LIST_ROWS_JS = """selector => {
+  const box = document.querySelector(selector);
+  if (!box) return [];
+  return [...box.children].filter(c => c.getClientRects().length && c.innerText.trim())
+    .map(c => c.innerText.replace(/\\s+/g, ' ').trim());
+}"""
+# Is the row holding ``marker`` laid out sanely: no sideways page overflow, and every
+# control in the row on screen and not covered?
+_LONG_ROW_JS = """marker => {
+  // The element whose own text holds the marker (a cell may also hold other elements).
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let hit = null;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeValue.includes(marker) && node.parentElement.getClientRects().length) { hit = node.parentElement; break; }
+  }
+  if (!hit) return null;
+  const row = hit.closest('tr, li, article, [role=row], [role=listitem]') || hit.parentElement;
+  if (document.documentElement.scrollWidth > innerWidth + 1) return {ok: false, why: 'makes the page scroll sideways'};
+  window.scrollBy(0, row.getBoundingClientRect().top - innerHeight / 3);
+  for (const control of row.querySelectorAll('button, a[href], [role=button]')) {
+    const r = control.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const top = x >= 0 && x <= innerWidth && y >= 0 && y <= innerHeight ? document.elementFromPoint(x, y) : null;
+    if (!top || (top !== control && !control.contains(top)))
+      return {ok: false, why: `pushes '${(control.innerText || control.getAttribute('aria-label') || 'a control').trim()}' out of reach`};
+  }
+  return {ok: true, why: ''};
+}"""
+
+
+# Read (arg null) or restore (arg = what was read) the values of the field's form-mates.
+# Only fields that are now empty are restored, with input events so frameworks notice.
+_FORM_RESTORE_JS = """(field, saved) => {
+  const form = field.form || field.closest('form') || document;
+  const fields = [...form.querySelectorAll('input, textarea, select')]
+    .filter(el => el !== field && !['hidden', 'submit', 'button', 'checkbox', 'radio', 'file'].includes(el.type));
+  if (saved === null) return fields.map(el => el.value);
+  fields.forEach((el, index) => {
+    if (saved[index] && !el.value) {
+      el.value = saved[index];
+      el.dispatchEvent(new Event('input', {bubbles: true}));
+      el.dispatchEvent(new Event('change', {bubbles: true}));
+    }
+  });
+  return null;
+}"""
+
+
+_SEARCH_NAME = re.compile(r"search|filter|find", re.IGNORECASE)
+
+
+async def _search_list_for(page: Page, term: str, timeout_ms: int) -> bool:
+    """Type ``term`` into the page's search box and submit it. False if there is none."""
+    box = page.locator("input[type=search], [role=searchbox]").or_(
+        page.get_by_role("textbox", name=_SEARCH_NAME)).first
+    try:
+        if not await box.is_visible():
+            return False
+        await box.fill(term, timeout=timeout_ms)
+        await box.press("Enter", timeout=timeout_ms)
+    except PlaywrightError:
+        return False
+    with suppress(PlaywrightTimeoutError):
+        await page.wait_for_load_state("networkidle", timeout=min(timeout_ms, 3000))
+    await page.wait_for_timeout(300)
+    return True
+
+
+def _row_action_name(locator: str) -> str:
+    """'Archive ticket #2040' -> 'Archive ticket': the action, without the row it was found on."""
+    name = _locator_name(locator)
+    return re.sub(r"\s*(?:#\s*)?\d[\w-]*\s*$", "", name).strip() or name
+
+
+def _first_row_action(page: Page, locator: str) -> Locator:
+    """The row action on whichever row is first now. The row it was found on may be gone
+    (archived by an earlier run), so a replay acts on the current first row instead."""
+    name, action = _locator_name(locator), _row_action_name(locator)
+    role = re.match(r"role=(\w+)", locator or "")
+    if action == name or role is None:
+        return _semantic_locator(page, locator)
+    return page.get_by_role(role.group(1), name=re.compile("^" + re.escape(action))).first  # type: ignore[arg-type]
+
+
+def _sort_key(row: str, direction_words: str) -> float | str | None:
+    """What a sort option orders by, read from one row: a date or number for
+    newest/oldest and price-style options, otherwise the row's leading text."""
+    if re.search(r"newest|latest|recent|oldest|earliest", direction_words, re.IGNORECASE):
+        found = re.search(r"\d{4}-\d{2}-\d{2}", row) or re.search(r"#\s?(\d+)", row)
+        if found:
+            return found.group(1) if found.re.groups else found.group(0)
+        return None
+    if re.search(r"low|high|price|cheap", direction_words, re.IGNORECASE):
+        number = re.search(r"(\d+(?:[.,]\d+)?)", row.replace(",", ""))
+        return float(number.group(1)) if number else None
+    return row.casefold()
+
+
+async def _sort_options(page: Page, select) -> list[str]:
+    return [label.strip() for label in await select.evaluate(
+        "el => [...el.options].map(o => o.label || o.textContent)")]
+
+
+async def _list_snapshot(page: Page, selector: str | None) -> tuple[str | None, list[str]]:
+    with suppress(PlaywrightTimeoutError):
+        await page.wait_for_load_state("networkidle", timeout=2000)
+    await page.wait_for_timeout(150)
+    if selector:
+        return selector, await page.evaluate(_LIST_ROWS_JS, selector)
+    found = await page.evaluate(_FIND_LIST_JS)
+    return (found["selector"], found["rows"]) if found else (None, [])
+
+
 # How long the slow-network check holds back each write's response.
 _SLOW_RESPONSE_MS = 3000
 
@@ -526,7 +675,7 @@ async def _point_at_link(page: Page, url: str) -> None:
 
 
 def _step_element(page: Page, step: Step):
-    if step.action in {"click", "double_click", "assert_double_submit", "assert_empty_action_rejected", "assert_input_rejected", "assert_inputs_kept", "assert_all_errors_shown", "assert_optional_submits", "assert_draft_kept", "assert_offline_feedback", "assert_mobile_layout", "assert_back_mid_flow", "assert_refresh_mid_flow", "fill", "type_text", "hover", "press", "assert_invalid", "assert_password_masked", "assert_value_length", "assert_numeric_value", "assert_input_value", "assert_sort_stability", "assert_numeric_boundary"} and step.locator:
+    if step.action in {"click", "double_click", "assert_double_submit", "assert_empty_action_rejected", "assert_input_rejected", "assert_inputs_kept", "assert_all_errors_shown", "assert_optional_submits", "assert_draft_kept", "assert_sort_order", "assert_sort_repeatable", "assert_pages_distinct", "assert_filter_resets_page", "assert_stale_row_action", "assert_offline_feedback", "assert_mobile_layout", "assert_back_mid_flow", "assert_refresh_mid_flow", "fill", "type_text", "hover", "press", "assert_invalid", "assert_password_masked", "assert_value_length", "assert_numeric_value", "assert_input_value", "assert_sort_stability", "assert_numeric_boundary"} and step.locator:
         return _semantic_locator(page, step.locator)
     if step.action == "assert":
         return _assert_target(page, step)
@@ -941,6 +1090,14 @@ async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = 
             if marker and marker in text:
                 start = text.index(marker)
                 seen_marker = text[start:start + len(expected) + 20].split("\n", 1)[0]
+        if not seen_marker and marker and await _search_list_for(page, marker, step.timeout_ms):
+            # Not on the first page (another sort, or many items): find it as a user would.
+            text = unicodedata.normalize("NFC", await page.locator("body").inner_text())
+            if expected in text:
+                return
+            if marker in text:
+                start = text.index(marker)
+                seen_marker = text[start:start + len(expected) + 20].split("\n", 1)[0]
         if not seen_marker:
             raise TestStepInconclusive("The saved text is not shown on the page, so it cannot be compared.")
         raise AssertionError(f"Saved {expected!r} but the page shows {seen_marker!r}")
@@ -1024,16 +1181,186 @@ async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = 
                 await field.press("Enter", timeout=step.timeout_ms)
             return await _answered_writes(page, session, requests_before, responses_before, step.timeout_ms)
 
+        filled = await field.evaluate(_FORM_RESTORE_JS, None)
         if await submit():
             return
         if not (await field.get_attribute("aria-invalid") == "true" or await _shows_error(page)):
             raise TestStepInconclusive("The form neither saved nor showed an error.")
+        # Some apps empty the whole form on a refusal (a separate bug); put the other values
+        # back so the retry differs from the first try only in the optional field.
+        await page.wait_for_timeout(300)  # let the app finish handling the refusal first
+        await field.evaluate(_FORM_RESTORE_JS, filled)
         await field.fill("Argus optional text", timeout=step.timeout_ms)
         if not await submit():
             raise TestStepInconclusive("The form is refused even with the optional field filled in.")
         raise AssertionError(
             f"Leaving optional {_locator_name(step.locator)!r} empty blocked the form; "
             "it went through only once that field was filled in")
+    elif step.action == "assert_sort_order":
+        # Pick each sort option that names a direction and check the list follows it.
+        select = _semantic_locator(page, step.locator)
+        checked = 0
+        for option in await _sort_options(page, select):
+            direction = next((word for pattern, word in _SORT_DIRECTION if pattern.search(option)), None)
+            if direction is None:
+                continue
+            selector, _ = await _list_snapshot(page, None)
+            await select.select_option(label=option, timeout=step.timeout_ms)
+            selector, rows = await _list_snapshot(page, selector)
+            keys = [_sort_key(row, option) for row in rows]
+            if len(rows) < 2 or any(key is None for key in keys):
+                continue
+            keys = [float(key) if isinstance(key, str) and key.replace(".", "").isdigit() else key for key in keys]
+            checked += 1
+            expected = sorted(keys, reverse=direction == "desc")
+            if keys != expected:
+                raise AssertionError(
+                    f"Sorted by {option!r}, but the list is not in that order [seen: "
+                    + " / ".join(rows[index][:40] for index in range(min(3, len(rows)))) + "]")
+        if not checked:
+            raise TestStepInconclusive("No sort option with a direction whose order could be read from the rows.")
+    elif step.action == "assert_sort_repeatable":
+        # The same sort on the same data must give the same order every time (ties included).
+        select = _semantic_locator(page, step.locator)
+        compared = 0
+        for option in await _sort_options(page, select):
+            orders = []
+            for attempt in range(3):
+                if attempt:
+                    await page.reload(wait_until="domcontentloaded", timeout=step.timeout_ms)
+                await select.select_option(label=option, timeout=step.timeout_ms)
+                _, rows = await _list_snapshot(page, None)
+                orders.append(rows)
+            if len(orders[0]) < 2:
+                continue
+            compared += 1
+            if any(order != orders[0] for order in orders[1:]):
+                changed = next(order for order in orders[1:] if order != orders[0])
+                raise AssertionError(
+                    f"Sorting by {option!r} twice gave different orders for the same items "
+                    f"[seen: {orders[0][0][:40]!r} first, then {changed[0][:40]!r} first]")
+        if not compared:
+            raise TestStepInconclusive("No sort option produced a list of two or more items.")
+    elif step.action == "assert_page_beyond_last":
+        # Ask for a page far past the end. Showing a valid page or saying there is nothing
+        # there is fine; an empty list with no word of explanation is not.
+        selector, rows = await _list_snapshot(page, None)
+        if selector is None or not rows:
+            raise TestStepInconclusive("No list with items on this page.")
+        split = urlsplit(page.url)
+        query = [(key, value) for key, value in parse_qsl(split.query) if key != "page"] + [("page", "999")]
+        await page.goto(urlunsplit(split._replace(query=urlencode(query))), wait_until="domcontentloaded",
+                        timeout=step.timeout_ms)
+        _, beyond = await _list_snapshot(page, selector)
+        if beyond:
+            return
+        if _NOTHING_HERE.search(await page.locator("body").inner_text()):
+            return
+        raise AssertionError("?page=999 shows an empty list with no message saying there is nothing on that page")
+    elif step.action == "assert_pages_distinct":
+        # Page through once: no item may appear on two adjacent pages.
+        selector, first = await _list_snapshot(page, None)
+        if selector is None or len(first) < 2:
+            raise TestStepInconclusive("No list with items on this page.")
+        await _semantic_locator(page, step.locator).click(timeout=step.timeout_ms)
+        _, second = await _list_snapshot(page, selector)
+        if not second or second == first:
+            raise TestStepInconclusive("The next-page control did not show a different page.")
+        repeated = [row for row in second if row in first]
+        if repeated:
+            raise AssertionError(f"{repeated[0][:60]!r} is on both the first and the next page")
+    elif step.action == "assert_large_page":
+        # Re-request the list's own API with a very large page size: it must answer, not
+        # crash or hang. Only lists whose requests carry a page-size parameter are tried.
+        if session is None:
+            raise TestStepInconclusive("Request telemetry is unavailable for a large-page check.")
+        listing = None
+        for event in session.requests:
+            if event.get("resource_type") not in {"fetch", "xhr"} or str(event.get("method", "")).upper() != "GET":
+                continue
+            split = urlsplit(str(event.get("url", "")))
+            params = parse_qsl(split.query, keep_blank_values=True)
+            if any(key in _PAGE_SIZE_PARAMS for key, _ in params):
+                listing = split._replace(query=urlencode(
+                    [(key, "500" if key in _PAGE_SIZE_PARAMS else value) for key, value in params]))
+                break
+        if listing is None:
+            raise TestStepInconclusive("No list request with a page-size parameter was seen.")
+        url = urlunsplit(listing)
+        started = asyncio.get_running_loop().time()
+        try:
+            response = await page.request.get(url, timeout=10_000)
+        except PlaywrightTimeoutError as exc:
+            raise AssertionError(f"Asking for 500 items ({url}) did not answer within 10 s") from exc
+        elapsed = asyncio.get_running_loop().time() - started
+        if response.status >= 500:
+            raise AssertionError(f"Asking for 500 items returned HTTP {response.status}: GET {url}")
+        if elapsed > 8:
+            raise AssertionError(f"Asking for 500 items took {elapsed:.1f} s: GET {url}")
+    elif step.action == "assert_filter_resets_page":
+        # Go a couple of pages in, then filter for something that is on page 1: the
+        # results must show it (the filter starts again from page 1).
+        selector, first = await _list_snapshot(page, None)
+        if selector is None or not first:
+            raise TestStepInconclusive("No list with items on this page.")
+        words = sorted((word for word in re.findall(r"[A-Za-z]{5,}", first[0])), key=len, reverse=True)
+        if not words or not step.value:
+            raise TestStepInconclusive("No filter term or next-page control to use.")
+        term = words[0]
+        moved = 0
+        for _ in range(2):
+            control = _semantic_locator(page, step.value)
+            if not await control.is_enabled():
+                break
+            await control.click(timeout=step.timeout_ms)
+            await _list_snapshot(page, selector)
+            moved += 1
+        if not moved:
+            raise TestStepInconclusive("The list has only one page.")
+        field = _semantic_locator(page, step.locator)
+        await field.fill(term, timeout=step.timeout_ms)
+        await field.press("Enter", timeout=step.timeout_ms)
+        _, rows = await _list_snapshot(page, selector)
+        if not any(term.casefold() in row.casefold() for row in rows):
+            raise AssertionError(
+                f"Filtering for a word from page 1 while on page {moved + 1} shows no match: "
+                f"the filter kept the old page [seen: searched {term!r}]")
+    elif step.action == "assert_stale_row_action":
+        # Another tab acts on the first row; this tab, still showing it, then does the same.
+        # The app must say the item is gone (or refresh); saying it worked again is a bug.
+        if session is None:
+            raise TestStepInconclusive("Request telemetry is unavailable for a stale-row check.")
+        other = await page.context.new_page()
+        try:
+            await other.goto(page.url, wait_until="domcontentloaded", timeout=step.timeout_ms)
+            with suppress(PlaywrightTimeoutError):
+                await other.wait_for_load_state("networkidle", timeout=2000)
+            await _first_row_action(other, step.locator).click(timeout=step.timeout_ms)
+            await other.wait_for_timeout(500)
+        finally:
+            await other.close()
+        requests_before, responses_before = len(session.requests), len(session.responses)
+        await _first_row_action(page, step.locator).click(timeout=step.timeout_ms)
+        accepted = await _answered_writes(page, session, requests_before, responses_before, step.timeout_ms)
+        if not accepted:
+            return
+        if await _shows_error(page):
+            return
+        method, url, status = accepted[0]
+        raise AssertionError(
+            f"{_row_action_name(step.locator)!r} on the first row was already done in another tab, "
+            "yet doing it again here "
+            f"succeeded ({method} {url} returned HTTP {status}) with no warning")
+    elif step.action == "assert_long_name_layout":
+        # A long name was just saved (fill + submit before this step); its row must stay usable.
+        marker = (step.value or "").split(" ", 1)[0]
+        report = await page.evaluate(_LONG_ROW_JS, marker) if marker else None
+        if report is None and marker and await _search_list_for(page, marker, step.timeout_ms):
+            report = await page.evaluate(_LONG_ROW_JS, marker)
+        if report is None:
+            raise TestStepInconclusive("The saved name is not shown in a list on this page.")
+        if not report["ok"]:
+            raise AssertionError(f"A long item name {report['why']}")
     elif step.action == "assert_offline_feedback":
         # The form is filled in. Lose the connection, submit, and read the page: it must not
         # claim the submission went through when no write could reach the server.

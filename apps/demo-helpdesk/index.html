@@ -18,14 +18,20 @@
     .search{display:flex;gap:8px}.search .btn{margin-top:0}
     table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:9px 6px;border-bottom:1px solid #eef0f6}th{color:#5b6075;font-weight:600}
     .pill{font-size:12px;padding:2px 8px;border-radius:12px;background:#eef0fb;color:#4b4fd8}
-    .pager{display:flex;gap:6px;align-items:center;margin-top:12px;font-size:13px;color:#5b6075}.pager button{border:1px solid #d5d8e6;background:#fff;border-radius:6px;padding:5px 10px}.pager button:disabled{opacity:.45;cursor:default}
+    .pager{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px;font-size:13px;color:#5b6075}.pager button{border:1px solid #d5d8e6;background:#fff;border-radius:6px;padding:5px 10px}.pager button:disabled{opacity:.45;cursor:default}
     .note{font-size:13px;margin:10px 0 0;padding:8px 10px;border-radius:6px;background:#eef0fb;color:#3a3db0}.note.error{background:#fdecea;color:#9b2c1f}.field-error{font-size:12px;color:#9b2c1f;margin:2px 0 6px}.draft-status{font-size:12px;color:#6b7080;margin:6px 0 0}
     /* HD-19 (planted): on phones the ticket form clips its content and the button is
        pushed past the form's right edge, so Submit ticket cannot be tapped. */
     body.bug-hd-19 #ticket-form{overflow:hidden}
+    .row-action{font:inherit;font-size:12px;padding:3px 8px;border:1px solid #d6d9e4;border-radius:6px;background:#fff;cursor:pointer}
+    .list-tools{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;margin-top:12px;font-size:13px}
+    /* HD-26 (planted): subjects never wrap, so a long one stretches the table and pushes
+       the row's Archive button out of the panel. */
+    body.bug-hd-26 .panel{overflow:hidden}
+    body.bug-hd-26 #ticket-rows td:nth-child(2){white-space:nowrap}
     @media (max-width:420px){body.bug-hd-19 #submit-ticket{margin-left:110%}}
     .muted{color:#5b6075;font-size:13px}ul{padding-left:18px;margin:0}li{margin:4px 0;font-size:14px}
-    @media(max-width:800px){main{grid-template-columns:1fr}}
+    @media(max-width:800px){main{grid-template-columns:minmax(0,1fr)}}
   </style>
 </head>
 <body>
@@ -45,12 +51,23 @@
           <input id="search" type="search" aria-label="Search tickets" placeholder="Search tickets by subject">
           <button class="btn">Search</button>
         </form>
+        <div class="list-tools">
+          <label for="sort">Sort tickets</label>
+          <select id="sort">
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="priority">Priority, urgent first</option>
+          </select>
+        </div>
         <h2 id="results-heading" style="margin-top:16px">All tickets</h2>
+        <div class="table-scroll" style="overflow-x:auto">
         <table aria-labelledby="results-heading">
-          <thead><tr><th>#</th><th>Subject</th><th>Status</th><th>Priority</th></tr></thead>
+          <thead><tr><th>#</th><th>Subject</th><th>Status</th><th>Priority</th><th>Actions</th></tr></thead>
           <tbody id="ticket-rows"></tbody>
         </table>
+        </div>
         <p id="empty" class="muted" hidden>No matches found. Try a different search.</p>
+        <p id="list-note" class="note" role="status" hidden></p>
         <div class="pager" aria-label="Pagination">
           <button id="first-page" type="button">First</button>
           <button id="prev-page" type="button">Previous</button>
@@ -102,15 +119,27 @@
     const BUGS = new Set(/*BUGS*/[]);
     const bug = id => BUGS.has(id);
     if (bug('HD-19')) document.body.classList.add('bug-hd-19');
+    if (bug('HD-26')) document.body.classList.add('bug-hd-26');
     const $ = s => document.querySelector(s);
-    let state = {q: '', page: 1, pages: 1};
+    // A link can open a given page of the list: /?page=2.
+    const startPage = parseInt(new URLSearchParams(location.search).get('page') || '1', 10);
+    let state = {q: '', page: Number.isFinite(startPage) && startPage > 0 ? startPage : 1, pages: 1, sort: 'newest'};
 
     // HD-06: the clean build names the icon-only notifications button.
     if (!bug('HD-06')) $('#notifications').setAttribute('aria-label', 'Notifications');
 
-    async function loadTickets() {
-      const data = await fetch('/api/tickets?q=' + encodeURIComponent(state.q) + '&page=' + state.page).then(r => r.json());
+    async function loadTickets(fromSearch = false) {
+      const data = await fetch('/api/tickets?q=' + encodeURIComponent(state.q) + '&page=' + state.page
+        + '&sort=' + state.sort).then(r => r.json());
       state.page = data.page; state.pages = data.pages;
+      // Past the last page (an old link, or the list shrank): show the last real page.
+      // HD-22 (planted): skipped, so ?page=999 is a blank list (and the "no matches" line
+      // stays hidden). HD-24 (planted): skipped after a search, see the search form below.
+      if (!data.tickets.length && data.total && data.page > data.pages
+          && !bug('HD-22') && !(bug('HD-24') && fromSearch)) {
+        state.page = data.pages;
+        return loadTickets();
+      }
       const heading = $('#results-heading');
       if (!state.q) heading.textContent = 'All tickets';
       else if (bug('HD-01')) heading.innerHTML = 'Results for “' + state.q + '”';  // Planted: reflected markup.
@@ -130,9 +159,14 @@
         }
         const td = document.createElement('td'); const pill = document.createElement('span');
         pill.className = 'pill'; pill.textContent = t.priority; td.append(pill); tr.append(td);
+        const actions = document.createElement('td'); const archive = document.createElement('button');
+        archive.type = 'button'; archive.className = 'row-action'; archive.textContent = 'Archive';
+        archive.setAttribute('aria-label', 'Archive ticket #' + t.id);
+        archive.onclick = () => archiveTicket(t.id);
+        actions.append(archive); tr.append(actions);
         rows.append(tr);
       }
-      $('#empty').hidden = data.tickets.length > 0;
+      $('#empty').hidden = data.tickets.length > 0 || bug('HD-22');
       updatePager();
     }
 
@@ -149,11 +183,29 @@
     $('#prev-page').onclick = () => go(state.page - 1);
     $('#next-page').onclick = () => go(state.page + 1);
     $('#last-page').onclick = () => go(state.pages);
-    $('#search-form').onsubmit = e => { e.preventDefault(); state.q = $('#search').value.trim(); state.page = 1; loadTickets(); };
+    // HD-24 (planted): a new search keeps the current page, so searching from page 3 for a
+    // ticket that is on page 1 shows "No matches found".
+    $('#search-form').onsubmit = e => {
+      e.preventDefault(); state.q = $('#search').value.trim();
+      if (!bug('HD-24')) state.page = 1;
+      loadTickets(true);
+    };
+    $('#sort').onchange = () => { state.sort = $('#sort').value; state.page = 1; loadTickets(); };
+
+    async function archiveTicket(id) {
+      const res = await fetch('/api/tickets/' + id + '/archive', {method: 'POST'});
+      const data = await res.json();
+      const note = $('#list-note');
+      note.hidden = false;
+      note.className = res.ok ? 'note' : 'note error';
+      note.setAttribute('role', res.ok ? 'status' : 'alert');
+      note.textContent = res.ok ? 'Ticket #' + id + ' archived.' : data.error;
+      loadTickets();
+    }
 
     $('#subject').addEventListener('input', e => {
-      // HD-02: the planted build silently cuts subjects to 60 characters despite maxlength=120.
-      if (bug('HD-02') && e.target.value.length > 60) e.target.value = e.target.value.slice(0, 60);
+      // HD-02: the planted build silently cuts subjects to 100 characters despite maxlength=120.
+      if (bug('HD-02') && e.target.value.length > 100) e.target.value = e.target.value.slice(0, 100);
     });
 
     $('#password').addEventListener('input', e => {
@@ -228,13 +280,13 @@
           note.textContent = 'Ticket #' + data.ticket.id + ' created. We will email you shortly.';
           e.target.reset(); state.q = ''; state.page = 1; loadTickets();
           localStorage.removeItem(DRAFT_KEY); $('#draft-status').hidden = true;
-        } else if (!bug('HD-04')) {
+        } else if (!(bug('HD-04') && res.status >= 500)) {
           note.hidden = false; note.className = 'note error';
           note.textContent = data.error || 'We could not create your ticket. Please try again.';
           // HD-15 (planted): a refused ticket clears the whole form, valid fields included.
           if (bug('HD-15')) e.target.reset();
         }
-        // HD-04: the planted build shows nothing at all when creation fails.
+        // HD-04: the planted build shows nothing at all when the server crashes (5xx).
       } catch (error) {
         // The request never reached the server (offline, connection dropped).
         note.hidden = false;

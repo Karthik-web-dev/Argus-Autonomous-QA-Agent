@@ -4,9 +4,10 @@ CHECK = define_check(
     id="list-long-item-name",
     title="Long item names",
     category="lists",
-    family="list",
-    action="assert_no_text_overflow",
+    family="form",
+    action="assert_long_name_layout",
     value=None,
-    expected="Long labels remain readable and do not overlap adjacent controls.",
+    expected="A long item name wraps or truncates; it never pushes the row's actions out of reach.",
+    flow="long_name",
 )
 

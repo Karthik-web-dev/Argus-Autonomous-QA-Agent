@@ -5,8 +5,9 @@ CHECK = define_check(
     title="Duplicate entries across pages",
     category="lists",
     family="list",
-    action="click",
+    action="assert_pages_distinct",
     value=None,
     expected="Paginated results do not repeat the same item across adjacent pages.",
+    flow="pages_distinct",
 )
 

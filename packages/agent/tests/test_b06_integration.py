@@ -87,6 +87,9 @@ CHECKOUT = [_click("Add Oat Milk to basket"), _fill("Full name", "Ada Lovelace")
             _fill("Email", "ada@example.test"), _click("Submit order")]
 NEW_TICKET = [_fill("Subject", "Printer on fire"), _fill("Your email", "ada@example.test"),
               _click("Submit ticket")]
+# HD-04 crashes on an apostrophe in the subject.
+APOSTROPHE_TICKET = [_fill("Subject", "Printer's on fire"), _fill("Your email", "ada@example.test"),
+                     _click("Submit ticket")]
 
 
 # ------------------------------------------------- PR-04 planted bug: SH-03 (500 behind a success toast)
@@ -145,7 +148,7 @@ def test_clean_shop_basket_total_equals_its_lines(tmp_path):
 
 def test_hd04_ticket_creation_fails_silently(tmp_path):
     with demo_app("demo-helpdesk", "HD-04") as url:
-        [finding] = new_findings(run_case(url, NEW_TICKET, tmp_path, "hd04"))
+        [finding] = new_findings(run_case(url, APOSTROPHE_TICKET, tmp_path, "hd04"))
     assert finding.oracle_id == "correlation" and "gave no feedback" in finding.actual
     assert "POST /api/tickets returned HTTP 500" in finding.actual
 

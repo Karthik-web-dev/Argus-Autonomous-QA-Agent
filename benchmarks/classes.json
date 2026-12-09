@@ -631,12 +631,14 @@
       "description": "The same item appears on two pages of a list.",
       "detector": "pagination-duplicates",
       "planted_bugs": [
-        "BUG-FN-05"
+        "BUG-FN-05",
+        "HD-23"
       ],
       "status": "built-unproven",
       "signals": [
         "pagination-duplicates",
-        "list-no-duplicate-pages"
+        "list-no-duplicate-pages",
+        "assert_pages_distinct"
       ]
     },
     {
@@ -888,12 +890,121 @@
       "title": "Sorting is unstable or reversed",
       "description": "Sorting reorders equal items between loads or toggles in the wrong direction.",
       "detector": "list-sort-stability",
-      "planted_bugs": [],
+      "planted_bugs": [
+        "HD-21"
+      ],
       "status": "built-unproven",
       "signals": [
         "list-sort-stability",
+        "assert_sort_stability",
+        "assert_sort_repeatable"
+      ]
+    },
+    {
+      "id": "wrong-sort-order",
+      "family": "lists",
+      "title": "List not in the chosen sort order",
+      "description": "Choosing a sort option such as \"Newest first\" leaves the list in another order.",
+      "detector": "list-sort-direction",
+      "planted_bugs": [
+        "HD-20"
+      ],
+      "status": "built-unproven",
+      "signals": [
         "list-sort-direction",
-        "assert_sort_stability"
+        "assert_sort_order"
+      ]
+    },
+    {
+      "id": "page-after-last-blank",
+      "family": "lists",
+      "title": "Page past the end is blank",
+      "description": "A page number past the last page shows an empty list with no explanation.",
+      "detector": "list-page-after-last",
+      "planted_bugs": [
+        "HD-22"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "list-page-after-last",
+        "assert_page_beyond_last"
+      ]
+    },
+    {
+      "id": "large-page-breaks",
+      "family": "lists",
+      "title": "Large page size breaks the list",
+      "description": "Asking a list for a very large page fails or hangs instead of being capped.",
+      "detector": "list-large-page",
+      "planted_bugs": [
+        "SH-19"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "list-large-page",
+        "assert_large_page"
+      ]
+    },
+    {
+      "id": "filter-keeps-stale-page",
+      "family": "lists",
+      "title": "Filter keeps the old page",
+      "description": "Changing a filter keeps the current page number, so existing matches are not shown.",
+      "detector": "list-filter-resets-page",
+      "planted_bugs": [
+        "HD-24"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "list-filter-resets-page",
+        "assert_filter_resets_page"
+      ]
+    },
+    {
+      "id": "bad-filter-input",
+      "family": "lists",
+      "title": "Odd characters in a filter break it",
+      "description": "A filter containing % or other special characters errors, or matches everything.",
+      "detector": "list-malformed-filter",
+      "planted_bugs": [
+        "SH-20"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "list-malformed-filter",
+        "list-whitespace-filter",
+        "assert_no_new_console_errors"
+      ]
+    },
+    {
+      "id": "stale-row-action",
+      "family": "lists",
+      "title": "Action on a stale row reported as done",
+      "description": "Acting on an item another tab already changed claims success, or hits the wrong item.",
+      "detector": "list-stale-row-action",
+      "planted_bugs": [
+        "HD-25"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "list-stale-row-action",
+        "list-stable-item-identity",
+        "assert_stale_row_action"
+      ]
+    },
+    {
+      "id": "long-name-breaks-layout",
+      "family": "lists",
+      "title": "Long item name breaks the row",
+      "description": "A long item name overflows its row and hides or covers the row's actions.",
+      "detector": "list-long-item-name",
+      "planted_bugs": [
+        "HD-26"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "list-long-item-name",
+        "assert_long_name_layout"
       ]
     },
     {

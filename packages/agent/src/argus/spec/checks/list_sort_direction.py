@@ -4,9 +4,10 @@ CHECK = define_check(
     id="list-sort-direction",
     title="Sort direction toggle",
     category="lists",
-    family="list",
-    action="click",
+    family="sort",
+    action="assert_sort_order",
     value=None,
-    expected="Repeated sort activation toggles direction predictably.",
+    expected='Choosing a sort option such as "Newest first" puts the list in that order.',
+    flow="sort_order",
 )
 

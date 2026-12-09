@@ -31,12 +31,14 @@ class BugRegistry:
 
 ALL_BUGS = ["HD-01", "HD-02", "HD-03", "HD-04", "HD-05", "HD-06", "HD-07", "HD-08",
             "HD-09", "HD-10", "HD-11", "HD-12", "HD-13", "HD-14", "HD-15", "HD-16", "HD-17",
-            "HD-18", "HD-19"]
+            "HD-18", "HD-19", "HD-20", "HD-21", "HD-22", "HD-23", "HD-24", "HD-25", "HD-26"]
 BUGS = BugRegistry(os.getenv("BUGS"))
 LOCK = threading.RLock()
 # A dotted domain is required: the browser alone lets "name@localhost" through.
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 PAGE_SIZE = 5
+PRIORITY_RANK = {"Urgent": 0, "High": 1, "Normal": 2, "Low": 3}
+_priority_sorts = [0]  # how many priority-sorted lists have been served (HD-21 alternates on it)
 SUBJECTS = [
     "Cannot reset my password", "Invoice shows the wrong VAT number", "Export to CSV times out",
     "Two-factor code never arrives", "Team member cannot see shared board", "Dark mode resets on reload",
@@ -149,11 +151,25 @@ class Handler(BaseHTTPRequestHandler):
                 page = max(1, int(query.get("page", ["1"])[0]))
             except ValueError:
                 page = 1
+            sort = query.get("sort", ["newest"])[0]
             with LOCK:
                 matched = [_summary(t) for t in tickets if q in t["subject"].lower()]
+                if sort == "priority":
+                    _priority_sorts[0] += 1
+                flip = _priority_sorts[0] % 2 == 1
+            # HD-20 (planted): "Newest first" sorts oldest first.
+            matched.sort(key=lambda t: t["id"], reverse=sort == "newest" and not BUGS.bug("HD-20"))
+            if sort == "priority":
+                # Ties keep newest first. HD-21 (planted): ties come back in a different order
+                # on every other request, so equal tickets swap places on each reload.
+                tie = (lambda t: t["id"]) if BUGS.bug("HD-21") and flip else (lambda t: -t["id"])
+                matched.sort(key=lambda t: (PRIORITY_RANK.get(t["priority"], 9), tie(t)))
             pages = max(1, -(-len(matched) // PAGE_SIZE))
-            page = min(page, pages)
+            # A page past the end comes back empty with the real page count; the page
+            # moves to the last real page itself.
             start = (page - 1) * PAGE_SIZE
+            if BUGS.bug("HD-23") and page > 1:
+                start -= 1  # HD-23 (planted): off by one, so page 2 repeats page 1's last ticket.
             self._send(200, {"tickets": matched[start:start + PAGE_SIZE], "page": page, "pages": pages, "total": len(matched)})
         elif match := re.fullmatch(r"/api/tickets/(\d+)", path):
             with LOCK:
@@ -216,7 +232,8 @@ class Handler(BaseHTTPRequestHandler):
             if BUGS.bug("HD-13"):
                 # Planted: the subject goes through a Latin-1 column, so Arabic, Hebrew and
                 # other non-Latin text is silently dropped ("Qa7 مرحبا" is saved as "Qa7").
-                subject = subject.encode("latin-1", "ignore").decode("latin-1").rstrip()
+                kept = subject.encode("latin-1", "ignore").decode("latin-1")
+                subject = kept.rstrip() if kept != subject else subject
             email = str(data.get("email", "")).strip()
             if not subject or not EMAIL.match(email):
                 self._send(400, {"error": "A subject and a valid email are required."})
@@ -225,8 +242,10 @@ class Handler(BaseHTTPRequestHandler):
             if BUGS.bug("HD-17") and not str(data.get("description", "")).strip():
                 self._send(400, {"error": "Please describe the problem."})
                 return
-            if BUGS.bug("HD-04"):
-                # Planted: ticket creation crashes server-side and the UI says nothing.
+            if BUGS.bug("HD-04") and "'" in subject:
+                # Planted: auto-triage builds its agent lookup by pasting the subject into a
+                # query, so an apostrophe ("Printer's on fire") crashes it and the UI says
+                # nothing. Other tickets still save, so the form's other planted bugs stay reachable.
                 self._send(500, {"error": "NoneType object has no attribute 'assign_agent'"})
                 return
             with LOCK:
@@ -235,6 +254,17 @@ class Handler(BaseHTTPRequestHandler):
                           "description": str(data.get("description", "")).strip()[:2000]}
                 tickets.insert(0, ticket)
             self._send(201, {"ticket": _summary(ticket)})
+        elif match := re.fullmatch(r"/api/tickets/(\d+)/archive", path):
+            ticket_id = int(match.group(1))
+            with LOCK:
+                found = next((t for t in tickets if t["id"] == ticket_id), None)
+                if found is not None:
+                    tickets.remove(found)
+            if found is None and not BUGS.bug("HD-25"):
+                self._send(404, {"error": f"Ticket #{ticket_id} was already archived. The list has been refreshed."})
+                return
+            # HD-25 (planted): archiving a ticket that is already gone still says it worked.
+            self._send(200, {"archived": ticket_id})
         else:
             self._send(404, {"error": "Not found"})
 

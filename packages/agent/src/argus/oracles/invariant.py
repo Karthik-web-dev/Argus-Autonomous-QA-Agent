@@ -39,6 +39,8 @@ from .signals import (
 )
 
 _PAGING_KEYS = frozenset({"page", "limit", "offset", "per_page", "page_size", "pagesize", "size"})
+# Ordering parameters change the order of a list, never which items are in it.
+_SORT_KEYS = frozenset({"sort", "sort_by", "sortby", "order", "order_by", "orderby", "dir", "direction"})
 _TOTAL_KEYS = ("total", "count", "totalCount", "total_count")
 _PAGING_FIELDS = ("page", "pages", "per_page", "page_size", "limit", "offset", "total_pages")
 _VOLATILE = re.compile(r"(time|date|updated|created|_at$|seq|version|etag)", re.IGNORECASE)
@@ -78,7 +80,7 @@ def _total(exchange: _Exchange) -> int | None:
 def _is_plain_read(exchange: _Exchange) -> bool:
     """An unfiltered first-page read: its content must reflect everything created so far."""
     params = query_params(exchange.event.url)
-    return set(params) <= _PAGING_KEYS and params.get("page", "1") == "1"
+    return set(params) <= _PAGING_KEYS | _SORT_KEYS and params.get("page", "1") == "1"
 
 
 def _truncated(items: list[dict[str, Any]], env: dict[str, Any]) -> bool:

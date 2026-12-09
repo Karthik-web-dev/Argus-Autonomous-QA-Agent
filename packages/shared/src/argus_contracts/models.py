@@ -26,6 +26,8 @@ class Step(ContractModel):
         "assert_input_rejected", "assert_text_preserved",
         "assert_draft_kept", "assert_inputs_kept", "assert_all_errors_shown", "assert_optional_submits",
         "assert_offline_feedback", "assert_slow_submit",
+        "assert_sort_order", "assert_sort_repeatable", "assert_page_beyond_last", "assert_pages_distinct",
+        "assert_large_page", "assert_filter_resets_page", "assert_stale_row_action", "assert_long_name_layout",
     ]
     locator: str = ""
     value: str | None = None
