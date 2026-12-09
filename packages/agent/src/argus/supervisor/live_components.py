@@ -203,7 +203,7 @@ class LivePlaybook:
         "list-broken-images", "list-broken-links", "list-console-errors", "list-accessible-names",
         "security-logged-out-protected", "security-protected-link", "list-pagination-boundary",
         "list-zero-result-filter", "form-empty-required", "form-xss-payload", "security-reflected-xss",
-        "security-stored-xss", "security-sql-injection", "security-reflected-xss-url", "form-double-submit",
+        "security-stored-xss", "security-sql-injection", "security-reflected-xss-url", "form-double-submit", "data-repeat-add",
         "form-password-masking", "form-max-length",
     )
 

@@ -35,6 +35,8 @@ _ROLES = {
     "list": {"button", "link", "option"},
     # Links whose name suggests private content ("My account", "Settings", ...).
     "private_link": {"link"},
+    # Buttons that add an item ("Add to basket", "Add Oat Milk to cart", "Add").
+    "add_button": {"button"},
     # Free-text inputs, where injected markup or SQL-shaped text would be stored or echoed.
     "text_input": {"textbox", "searchbox"},
     "any": None,
@@ -42,6 +44,12 @@ _ROLES = {
 _SUBMIT_WORDS = ("submit", "save", "create", "publish", "register", "comment", "post")
 _PRIVATE_LINK = re.compile(
     r"\b(my\s+\w+|account|profile|settings|dashboard|admin|billing|orders?)\b", re.IGNORECASE)
+# Signs that an app has accounts at all; without one, guessing /account is noise.
+_ACCOUNT_HINT = re.compile(
+    r"\b(sign\s*in|log\s*in|login|sign\s*up|register|log\s*out|sign\s*out|my\s+\w+|account|profile)\b",
+    re.IGNORECASE)
+_ADD_BUTTON = re.compile(r"^\s*(\+\s*)?add\b(?!.*\b(comment|note|filter|field|row|column|user|member|tag)\b)",
+                         re.IGNORECASE)
 _TEXT_FIELD_TYPES = {"text", "textarea", "search"}
 # Plausible values for the other fields of a form, so the browser lets it submit.
 _SIBLING_VALUES = {"email": "argus+{{unique}}@example.test", "password": "Argus-Test-Passw0rd!",
@@ -84,6 +92,7 @@ def define_check(
              (family != "private_link" or bool(_PRIVATE_LINK.search(element.name))) and
              (flow != "csrf" or (element.role.casefold() == "button"
                                  and bool(_STATE_CHANGE.search(element.name)))) and
+             (family != "add_button" or bool(_ADD_BUTTON.search(element.name))) and
              (family != "text_input" or (element.state.get("field_type") in _TEXT_FIELD_TYPES
                                          or "field_type" not in element.state)
               and not element.state.get("readonly")) and
@@ -106,12 +115,17 @@ def define_check(
             has_first = any("first" in name for name in names)
             has_last = any("last" in name for name in names)
             return has_first and has_last and bool(candidates(elements))
+        if flow == "protected_route" and not any(
+                element.visible and (_ACCOUNT_HINT.search(element.name)
+                                     or element.state.get("field_type") == "password")
+                for element in elements):
+            return False
         return bool(candidates(elements))
 
     def targets(elements: Sequence[ElementCatalogEntry]) -> list[ElementCatalogEntry]:
         found = candidates(elements)
         # Page-level checks run once, whatever element anchors them.
-        if action in _PAGE_CHECKS or action == "assert_named_control" or flow in {"protected_route", "query_payload"}:
+        if action in _PAGE_CHECKS or action == "assert_named_control" or flow in {"protected_route", "query_payload", "repeat_add"}:
             return found[:1]
         return _spread_across_forms(found)
 
@@ -156,6 +170,9 @@ def define_check(
                 # Stored means it survives a reload and is rendered again from the server.
                 steps += [Step(action="reload"), Step(action="wait", timeout_ms=400),
                           Step(action="assert_no_unsafe_markup")]
+        elif flow == "repeat_add":
+            steps = [Step(action="click", locator=target.semantic_locator), Step(action="wait", timeout_ms=400),
+                     Step(action="click", locator=target.semantic_locator), Step(action="wait", timeout_ms=500)]
         elif flow == "empty_action":
             steps = [Step(action="assert_empty_action_rejected", locator=target.semantic_locator)]
         elif flow == "sort_stability":
@@ -258,7 +275,9 @@ def define_check(
         return TestCase(
             id=f"playbook-{id}-{target.id}",
             journey=title,
-            description=f"Check {title.lower()} for {target.role} {target.name!r}.",
+            description=(f"Open {value or '/account'} while logged out and check no private content is shown."
+                         if flow == "protected_route"
+                         else f"Check {title.lower()} for {target.role} {target.name!r}."),
             steps=steps,
             expected=expected,
             category="security" if category == "security" else "edge_case",

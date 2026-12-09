@@ -50,6 +50,7 @@ locators from that catalog and validate as shared `TestCase` contracts.
 
 | ID | Check | Condition and expected behavior |
 | --- | --- | --- |
+| `data-repeat-add` | Add the same item twice | An "Add …" button (not "Add comment" and the like) is clicked twice, so quantities pass one and the invariant oracle's `line-item-sum` rule can check that totals count quantity. |
 | `list-pagination-boundary` | Pagination boundaries | Button, link, or option exists; first/last page controls are correct. |
 | `list-sort-stability` | Sort stability | A sort control inside a table header is exercised only when duplicate keys exist; tied-row order must survive a full direction cycle, otherwise the check is inconclusive. |
 | `list-zero-result-filter` | Zero-result filter | A text filter is submitted with an unlikely match and the empty-state message is asserted. |
