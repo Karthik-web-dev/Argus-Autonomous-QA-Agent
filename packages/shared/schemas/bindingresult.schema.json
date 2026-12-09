@@ -45,7 +45,9 @@
             "assert_empty_action_rejected",
             "assert_no_open_redirect",
             "assert_csrf_protected",
-            "assert_session_invalidated"
+            "assert_session_invalidated",
+            "assert_input_rejected",
+            "assert_text_preserved"
           ],
           "title": "Action",
           "type": "string"

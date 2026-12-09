@@ -6,7 +6,7 @@ CHECK = define_check(
     category="lists",
     family="form",
     action="fill",
-    value="   ",
+    value="{{whitespace}}",  # a literal "   " would be trimmed to "" when the case is built
     expected="Whitespace filters are normalized and do not cause unexpected results.",
     flow="whitespace_filter",
 )

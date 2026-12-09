@@ -507,11 +507,13 @@
       "description": "A malformed email address is accepted as valid.",
       "detector": "form-invalid-email",
       "planted_bugs": [
-        "BUG-FN-02"
+        "BUG-FN-02",
+        "SH-14"
       ],
       "status": "built-unproven",
       "signals": [
         "assert_invalid",
+        "assert_input_rejected",
         "form-invalid-email",
         "spec-assertion"
       ]
@@ -665,7 +667,9 @@
       "title": "Out-of-range number accepted",
       "description": "A numeric field accepts a value it should reject. Zero, negative, negative-zero and decimal-in-integer are variants of this one class.",
       "detector": "form-numeric-boundary",
-      "planted_bugs": [],
+      "planted_bugs": [
+        "SH-13"
+      ],
       "status": "built-unproven",
       "signals": [
         "form-numeric-boundary",
@@ -674,7 +678,56 @@
         "form-negative-zero",
         "form-decimal-integer",
         "assert_numeric_boundary",
-        "assert_numeric_value"
+        "assert_numeric_value",
+        "assert_input_rejected"
+      ]
+    },
+    {
+      "id": "whitespace-only-accepted",
+      "family": "input-validation",
+      "title": "Whitespace-only input accepted as filled in",
+      "description": "A required field holding only spaces passes validation and is saved as if it had content.",
+      "detector": "form-whitespace-only",
+      "planted_bugs": [
+        "HD-12"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "form-whitespace-only",
+        "assert_input_rejected",
+        "spec-assertion"
+      ]
+    },
+    {
+      "id": "unicode-corrupted",
+      "family": "input-validation",
+      "title": "Unicode text corrupted on save",
+      "description": "Text with accents, CJK or emoji is saved or shown back with encoding loss (mojibake, question marks, dropped characters).",
+      "detector": "form-unicode",
+      "planted_bugs": [
+        "SH-15"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "form-unicode",
+        "assert_text_preserved",
+        "spec-assertion"
+      ]
+    },
+    {
+      "id": "rtl-text-broken",
+      "family": "input-validation",
+      "title": "Right-to-left text broken on save",
+      "description": "Arabic or Hebrew text is reversed, clipped or stripped when saved or shown back.",
+      "detector": "form-rtl-text",
+      "planted_bugs": [
+        "HD-13"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "form-rtl-text",
+        "assert_text_preserved",
+        "spec-assertion"
       ]
     },
     {

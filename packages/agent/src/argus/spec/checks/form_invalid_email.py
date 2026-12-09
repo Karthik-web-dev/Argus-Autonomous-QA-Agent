@@ -8,6 +8,6 @@ CHECK = define_check(
     action="fill",
     value="not-an-email",
     expected="Invalid email input is rejected with an accessible validation message.",
-    flow="invalid",
+    flow="rejected",
 )
 

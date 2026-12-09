@@ -38,15 +38,20 @@ def _was_cancelled(failure: str | None) -> bool:
     return bool(failure) and bool(_CANCELLED.search(failure))
 
 
+# Steps where a 4xx is a correct answer: a guessed URL, or bad input the app should refuse.
+_EXPECTS_4XX = frozenset({"goto", "assert_input_rejected", "assert_empty_action_rejected"})
+
+
 def _is_typed_url_miss(evidence, step_index: int | None, message: str) -> bool:
     """A 4xx logged while a ``goto`` step opens a URL is that page's own status, not an app error.
 
     Tests open guessed URLs on purpose (e.g. probing /account while logged out). Whether
     that page should exist is judged by the step's own assertion; dead links are the
     broken-links check's job. Chrome logs the document 4xx as a console error, so skip it.
+    The same holds for a request refused during a step that submits bad input on purpose.
     """
     return (step_index is not None and step_index < len(evidence.steps)
-            and evidence.steps[step_index].action == "goto" and bool(_DOCUMENT_4XX.search(message)))
+            and evidence.steps[step_index].action in _EXPECTS_4XX and bool(_DOCUMENT_4XX.search(message)))
 
 
 class ConsoleOracle:

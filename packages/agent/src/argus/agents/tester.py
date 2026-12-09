@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import math
 import re
+import unicodedata
 import weakref
 from collections.abc import Callable
 from contextlib import suppress
@@ -338,6 +339,47 @@ _EMPTY_STATE = re.compile(
     re.IGNORECASE)
 # Above this many characters, type_text inserts the text at once instead of key by key.
 _LONG_TEXT = 500
+_WRITE_METHODS = {"POST", "PUT", "PATCH"}
+
+
+def _locator_name(locator: str) -> str:
+    """The accessible name inside ``role=x[name="..."]``, or the locator itself."""
+    return locator.split('name="', 1)[-1].split('"', 1)[0] if 'name="' in locator else locator
+
+
+async def _answered_writes(page: Page, session: BrowserSession, requests_before: int,
+                           responses_before: int, timeout_ms: int) -> list[tuple[str, str, int]]:
+    """Writes sent since the baselines that succeeded, as (method, url, status).
+
+    "networkidle" resolves at once on a page that was already idle, so it does not wait
+    for a request a click just started; wait for the writes' own responses instead."""
+    await page.wait_for_timeout(150)
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + min(timeout_ms, 3000) / 1000
+    while True:
+        writes = {str(event.get("url")): str(event.get("method", "")).upper()
+                  for event in session.requests[requests_before:]
+                  if str(event.get("method", "")).upper() in _WRITE_METHODS}
+        answered = {str(event.get("url")) for event in session.responses[responses_before:]}
+        if set(writes) <= answered or loop.time() >= deadline:
+            break
+        await page.wait_for_timeout(50)
+    await page.wait_for_timeout(150)  # let the page render its reaction (an error note)
+    return [(writes[str(event.get("url"))], str(event.get("url")), event["status"])
+            for event in session.responses[responses_before:]
+            if str(event.get("url")) in writes and isinstance(event.get("status"), int)
+            and 200 <= event["status"] < 300]
+
+
+async def _shows_error(page: Page) -> bool:
+    """A visible error the user can read: an alert or error note with text, or a field
+    marked invalid. Hidden, empty alert containers (common in dialogs) do not count."""
+    return bool(await page.evaluate("""() => [...document.querySelectorAll(
+        '[role=alert], .error, .note.error, .field-error, [aria-invalid=true]')].some(el => {
+          const box = el.getBoundingClientRect();
+          const shown = box.width > 0 && box.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+          return shown && (el.getAttribute('aria-invalid') === 'true' || el.textContent.trim().length > 0);
+        })"""))
 
 
 _MOUSE_POSITIONS: weakref.WeakKeyDictionary[Page, tuple[float, float]] = weakref.WeakKeyDictionary()
@@ -413,7 +455,7 @@ async def _point_at_link(page: Page, url: str) -> None:
 
 
 def _step_element(page: Page, step: Step):
-    if step.action in {"click", "double_click", "assert_double_submit", "assert_empty_action_rejected", "assert_mobile_layout", "assert_back_mid_flow", "assert_refresh_mid_flow", "fill", "type_text", "hover", "press", "assert_invalid", "assert_password_masked", "assert_value_length", "assert_numeric_value", "assert_input_value", "assert_sort_stability", "assert_numeric_boundary"} and step.locator:
+    if step.action in {"click", "double_click", "assert_double_submit", "assert_empty_action_rejected", "assert_input_rejected", "assert_mobile_layout", "assert_back_mid_flow", "assert_refresh_mid_flow", "fill", "type_text", "hover", "press", "assert_invalid", "assert_password_masked", "assert_value_length", "assert_numeric_value", "assert_input_value", "assert_sort_stability", "assert_numeric_boundary"} and step.locator:
         return _semantic_locator(page, step.locator)
     if step.action == "assert":
         return _assert_target(page, step)
@@ -785,6 +827,50 @@ async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = 
         raise AssertionError(
             f"With an empty state, \"{name}\" was accepted: {method} {url} returned HTTP {status} "
             "and no error was shown")
+    elif step.action == "assert_input_rejected":
+        # The field already holds a bad value (fill steps before this one). Submit it and
+        # watch what happens: refused by the browser or the server, or saved with an error
+        # shown, is fine; saved (2xx) with no error shown means the app accepted it.
+        if session is None:
+            raise TestStepInconclusive("Request telemetry is unavailable for an input-rejection check.")
+        field = _semantic_locator(page, step.locator)
+        entered = await field.input_value()
+        requests_before, responses_before = len(session.requests), len(session.responses)
+        if step.value:
+            await _semantic_locator(page, step.value).click(timeout=step.timeout_ms)
+        else:
+            await field.press("Enter", timeout=step.timeout_ms)
+        accepted = await _answered_writes(page, session, requests_before, responses_before, step.timeout_ms)
+        if not accepted:
+            return  # Nothing was saved: blocked by validation or refused by the server.
+        if await _shows_error(page):
+            return
+        method, url, status = accepted[0]
+        raise AssertionError(
+            f"{_locator_name(step.locator)!r} accepted {entered!r}: {method} {url} returned HTTP {status} "
+            "and no error was shown")
+    elif step.action == "assert_text_preserved":
+        # Text was just saved (fill + submit before this step). It must come back exactly,
+        # right away or after a reload. The first word is a plain-ASCII marker: if it shows
+        # but the full text does not, the app mangled what it saved. If even the marker is
+        # missing, the app does not display this field, so there is nothing to judge.
+        expected = unicodedata.normalize("NFC", step.value or "")
+        marker = expected.split(" ", 1)[0]
+        seen_marker = ""
+        for attempt in range(2):
+            if attempt:
+                await page.reload(wait_until="domcontentloaded")
+                with suppress(PlaywrightTimeoutError):
+                    await page.wait_for_load_state("networkidle", timeout=min(step.timeout_ms, 3000))
+            text = unicodedata.normalize("NFC", await page.locator("body").inner_text())
+            if expected in text:
+                return
+            if marker and marker in text:
+                start = text.index(marker)
+                seen_marker = text[start:start + len(expected) + 20].split("\n", 1)[0]
+        if not seen_marker:
+            raise TestStepInconclusive("The saved text is not shown on the page, so it cannot be compared.")
+        raise AssertionError(f"Saved {expected!r} but the page shows {seen_marker!r}")
     elif step.action == "assert_mobile_layout":
         layout = await _semantic_locator(page, step.locator).evaluate("""element => {
           const rect = element.getBoundingClientRect();

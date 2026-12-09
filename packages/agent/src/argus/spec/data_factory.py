@@ -32,7 +32,9 @@ class TestDataFactory:
     """Expand explicit data placeholders into collision-resistant values.
 
     Supported placeholders are ``{{unique}}``, ``{{token}}``, ``{{email}}``,
-    ``{{username}}`` and ``{{display_name}}``. Fixed boundary-test payloads are
+    ``{{username}}``, ``{{display_name}}`` and ``{{whitespace}}`` (only spaces and a
+    tab: step values are trimmed when a case is built, so spaces can only arrive this
+    way). Fixed boundary-test payloads are
     left untouched. An optional reset hook runs once per prepared case and may
     be synchronous or asynchronous.
     """
@@ -50,6 +52,7 @@ class TestDataFactory:
             "email": f"argus+{token}@example.test",
             "username": f"argus-{token}",
             "display_name": f"Argus {token}",
+            "whitespace": "   \t  ",
         }
 
         def expand(value: str | None) -> str | None:
