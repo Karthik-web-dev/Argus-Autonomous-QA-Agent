@@ -9,10 +9,11 @@ The benchmark measures how many planted bugs Argus finds and how much noise it r
 | `benchmarks/manifest.schema.json` | JSON Schema for a manifest (draft 2020-12). |
 | `benchmarks/manifest.json` | The **dev** split: 40 planted bugs, with source locations. |
 | Private held-out manifest (not in this repo) | The **held-out** split, same schema, **no `source` field** (the schema rejects one). Kept by the benchmark lead. |
-| `benchmarks/classes.json` | The bug classes Argus claims and the signals that identify each one. |
+| `benchmarks/classes.json` | The bug classes Argus claims: for each, its detector, planted bugs, claim status and the signals that identify it. |
 | `benchmarks/overrides.json` | Human decisions that beat the matching rule. |
 | `benchmarks/scripts/matching.py` | The matching rule and every metric, as pure functions. |
 | `benchmarks/scripts/score.py` | Command-line scorer: a run's `bug_reports.json` in, metrics out. |
+| `benchmarks/scripts/classes_report.py` | Prints the class claim table and the proven / built-unproven / planned counts. |
 
 ## Manifest entries
 
@@ -25,6 +26,44 @@ Each bug has: `id`, `app`, `class`, `split` (`dev` / `held-out`), `layer` (`FE` 
 `class` must be an id from `benchmarks/classes.json`. The schema checks only the id's shape, not a fixed list, so **adding a class means adding one entry to `classes.json`** — no schema, scorer or test change. Each class has a `family` (security, input-validation, form-flow, resilience, lists, data-integrity, network, a11y, temporal, visual, performance) and a list of `signals`.
 
 Variants of one symptom are one class. "Accepts -3", "accepts 0" and "accepts 2.5" are all *bad number accepted*. A class is claimed (**proven**) only when at least one of its planted bugs is **found** (below).
+
+### Bug-class catalog and claim rules
+
+`classes.json` is the one source of truth for which bug classes Argus claims, and for the evidence behind each claim. Every class has:
+
+| Field | Meaning |
+|---|---|
+| `id` | Class id that manifest bugs name in `class`. |
+| `family` | One of the families listed above. |
+| `title`, `description` | The symptom, in a few words and in a sentence. |
+| `detector` | The main playbook check id or oracle rule id that catches this class. It is one of the class's `signals`, and `null` only for a `planned` class. |
+| `planted_bugs` | Every manifest bug of this class. It must equal the manifest, and `classes_report.py --check` enforces that. |
+| `status` | `proven`, `built-unproven` or `planned` (below). |
+| `proven_by` | For a `proven` class only: the planted bug(s) that were found. |
+| `signals` | Everything that counts as this symptom in the matching rule. |
+
+**Status:**
+
+- **`proven`**: at least one planted bug of the class was **found**, meaning it was matched and reproduced in at least 4 of 5 replays. `proven_by` names that bug.
+- **`built-unproven`**: the detector exists, but no planted bug has been found with it yet. Either no bug is planted, or the planted bug is not yet caught at 4 of 5.
+- **`planned`**: no detector yet. `detector` is `null`.
+
+A class moves to `proven` only on a scored run's evidence. When `classes_report.py` shows "found in latest run: can be marked proven", set `status` and `proven_by` by hand. When a proven class is "not found in latest run", look into the regression before the claim is repeated.
+
+**Merging variants.** Two symptoms are one class when a user would describe them as the same failure, even if different inputs or detectors trigger them. Merge them, and list every detector that catches a variant in `signals`. For example, zero, negative, negative-zero and decimal-in-integer are all **bad number accepted** (`bad-number-accepted`, with `form-numeric-boundary`, `form-zero-number`, `form-negative-number`, `form-negative-zero` and `form-decimal-integer` as signals).
+
+Keep classes apart when the user-visible failure differs. For example, `reflected-xss` (input echoed straight back) and `stored-xss` (saved input shown to others later) stay separate, as do `focus-dialog` and `focus-lost`, which have different triggers and fixes. Never split one class just to raise the class count.
+
+**Printing the claims:**
+
+```
+python benchmarks/scripts/score.py --app demo-shop --reports <run>/reports/bug_reports.json > benchmarks/runs/score-demo-shop.json
+python benchmarks/scripts/classes_report.py                    # newest scored run under benchmarks/runs/
+python benchmarks/scripts/classes_report.py --scored a.json --scored b.json --format markdown
+python benchmarks/scripts/classes_report.py --check            # exit 1 if the catalog breaks a rule above
+```
+
+The report prints the proven, built-unproven and planned counts, a row per class with its latest-run evidence (`found/bugs`), and the counts per family.
 
 ## The 40 dev bugs
 

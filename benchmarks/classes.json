@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.0",
-  "description": "Bug classes Argus claims to detect. A manifest bug names one class; a report matches it only if the report shows one of the class's signals. To add a class, append an entry: nothing else changes. Signals are oracle ids, playbook check ids, step actions (assert_*) or derived tags (http-5xx, console-error).",
+  "schema_version": "1.1",
+  "description": "Bug classes Argus claims to detect, and the evidence behind each claim. A manifest bug names one class; a report matches it only if the report shows one of the class's signals. To add a class, append an entry: nothing else changes. Signals are oracle ids, playbook check ids, step actions (assert_*) or derived tags (http-5xx, console-error). status: proven (a planted bug was found with at least 4 of 5 replays; proven_by lists it), built-unproven (the detector exists but no planted bug has been found with it yet), planned (no detector yet). Rules in docs/benchmark.md.",
   "families": [
     "security",
     "input-validation",
@@ -19,6 +19,15 @@
       "id": "reflected-xss",
       "family": "security",
       "title": "Input is reflected as live HTML",
+      "description": "User input comes back in the page as live markup, so injected HTML or script runs.",
+      "detector": "security-reflected-xss",
+      "planted_bugs": [
+        "HD-01"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "HD-01"
+      ],
       "signals": [
         "assert_no_unsafe_markup",
         "security-reflected-xss",
@@ -30,6 +39,15 @@
       "id": "auth-bypass",
       "family": "security",
       "title": "Protected page reachable while logged out",
+      "description": "A page or action meant for signed-in users works while signed out.",
+      "detector": "security-logged-out-protected",
+      "planted_bugs": [
+        "HD-07"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "HD-07"
+      ],
       "signals": [
         "assert_protected_route",
         "security-logged-out-protected",
@@ -40,6 +58,15 @@
       "id": "password-exposed",
       "family": "security",
       "title": "Password shown in the page",
+      "description": "A password is shown or stored in plain text where it should be masked.",
+      "detector": "form-password-masking",
+      "planted_bugs": [
+        "HD-05"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "HD-05"
+      ],
       "signals": [
         "assert_password_masked",
         "form-password-masking"
@@ -49,6 +76,15 @@
       "id": "silent-truncation",
       "family": "input-validation",
       "title": "Input silently cut short",
+      "description": "Long input is cut short without telling the user.",
+      "detector": "form-max-length",
+      "planted_bugs": [
+        "HD-02"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "HD-02"
+      ],
       "signals": [
         "assert_value_length",
         "form-max-length"
@@ -58,6 +94,15 @@
       "id": "missing-required-validation",
       "family": "input-validation",
       "title": "Empty required field accepted",
+      "description": "A required field can be left empty and the form still submits.",
+      "detector": "form-empty-required",
+      "planted_bugs": [
+        "SH-08"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "SH-08"
+      ],
       "signals": [
         "assert_invalid",
         "form-empty-required"
@@ -67,6 +112,15 @@
       "id": "empty-action-accepted",
       "family": "input-validation",
       "title": "An action with nothing to act on is accepted",
+      "description": "An action that needs content (search, comment, add) runs with empty input.",
+      "detector": "form-empty-action",
+      "planted_bugs": [
+        "SH-09"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "SH-09"
+      ],
       "signals": [
         "assert_empty_action_rejected",
         "form-empty-action"
@@ -76,6 +130,16 @@
       "id": "double-submit",
       "family": "form-flow",
       "title": "One action sends duplicate requests",
+      "description": "Submitting twice quickly creates two records or two charges.",
+      "detector": "form-double-submit",
+      "planted_bugs": [
+        "SH-06",
+        "BUG-NW-04"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "SH-06"
+      ],
       "signals": [
         "assert_double_submit",
         "form-double-submit",
@@ -86,6 +150,15 @@
       "id": "pagination-boundary",
       "family": "lists",
       "title": "Pager controls wrong at the first or last page",
+      "description": "The first or last page of a list is wrong: missing, empty or reachable past the end.",
+      "detector": "list-pagination-boundary",
+      "planted_bugs": [
+        "HD-03"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "HD-03"
+      ],
       "signals": [
         "assert_pagination_boundaries",
         "list-pagination-boundary"
@@ -95,6 +168,15 @@
       "id": "missing-empty-state",
       "family": "lists",
       "title": "No message when a list or search is empty",
+      "description": "A list with no results shows a blank area instead of an empty-state message.",
+      "detector": "list-zero-result-filter",
+      "planted_bugs": [
+        "SH-04"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "SH-04"
+      ],
       "signals": [
         "assert_empty_state",
         "list-empty-state",
@@ -105,6 +187,15 @@
       "id": "broken-image",
       "family": "lists",
       "title": "Image fails to load",
+      "description": "An image on the page fails to load.",
+      "detector": "list-broken-images",
+      "planted_bugs": [
+        "SH-01"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "SH-01"
+      ],
       "signals": [
         "assert_no_broken_images",
         "list-broken-images"
@@ -114,6 +205,15 @@
       "id": "broken-link",
       "family": "lists",
       "title": "Internal link leads to an error page",
+      "description": "An internal link leads to a missing page.",
+      "detector": "list-broken-links",
+      "planted_bugs": [
+        "SH-07"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "SH-07"
+      ],
       "signals": [
         "assert_internal_links",
         "list-broken-links"
@@ -123,6 +223,15 @@
       "id": "wrong-total",
       "family": "data-integrity",
       "title": "Computed total disagrees with its parts",
+      "description": "A computed total does not equal the sum of its line items.",
+      "detector": "line-item-sum",
+      "planted_bugs": [
+        "SH-02"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "SH-02"
+      ],
       "signals": [
         "line-item-sum",
         "total-mismatch",
@@ -134,6 +243,15 @@
       "id": "double-count",
       "family": "data-integrity",
       "title": "One action changes a count by more than one",
+      "description": "One user action changes a counter by more than one.",
+      "detector": "round-trip",
+      "planted_bugs": [
+        "BUG-FN-01"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "BUG-FN-01"
+      ],
       "signals": [
         "round-trip",
         "invariant",
@@ -146,6 +264,15 @@
       "id": "server-error-no-feedback",
       "family": "network",
       "title": "Request fails and the user is told nothing",
+      "description": "A request fails with a server error and the user is told nothing.",
+      "detector": "http-status",
+      "planted_bugs": [
+        "HD-04"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "HD-04"
+      ],
       "signals": [
         "http-status",
         "http-5xx",
@@ -156,6 +283,16 @@
       "id": "failure-behind-success",
       "family": "network",
       "title": "UI reports success while the request failed",
+      "description": "The UI reports success while the underlying request failed.",
+      "detector": "correlation",
+      "planted_bugs": [
+        "SH-03",
+        "BUG-NW-01"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "SH-03"
+      ],
       "signals": [
         "correlation",
         "http-status",
@@ -166,6 +303,15 @@
       "id": "duplicate-write",
       "family": "network",
       "title": "The server applies one request twice",
+      "description": "One action is committed more than once on the server.",
+      "detector": "round-trip",
+      "planted_bugs": [
+        "BUG-NW-03"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "BUG-NW-03"
+      ],
       "signals": [
         "round-trip",
         "invariant",
@@ -178,6 +324,17 @@
       "id": "uncaught-error",
       "family": "network",
       "title": "Uncaught script error or crashed request on a page",
+      "description": "A page throws an uncaught script error or a request crashes.",
+      "detector": "console-error",
+      "planted_bugs": [
+        "HD-08",
+        "SH-05"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "HD-08",
+        "SH-05"
+      ],
       "signals": [
         "console-error",
         "assert_no_console_errors",
@@ -190,6 +347,15 @@
       "id": "missing-accessible-name",
       "family": "a11y",
       "title": "Control has no accessible name",
+      "description": "A control has no accessible name, so assistive tech cannot announce it.",
+      "detector": "list-accessible-names",
+      "planted_bugs": [
+        "HD-06"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "HD-06"
+      ],
       "signals": [
         "assert_named_control",
         "list-accessible-names"
@@ -199,6 +365,12 @@
       "id": "hover-only-control",
       "family": "a11y",
       "title": "Control revealed on hover is unreachable by keyboard",
+      "description": "A control only appears on mouse hover, so keyboard users cannot reach it.",
+      "detector": "hover-only-control",
+      "planted_bugs": [
+        "BUG-A11Y-01"
+      ],
+      "status": "built-unproven",
       "signals": [
         "hover-only-control"
       ]
@@ -207,6 +379,12 @@
       "id": "stale-canvas-chart",
       "family": "visual",
       "title": "Canvas chart shows stale metrics after data changes",
+      "description": "A canvas chart keeps showing old values after the data changes.",
+      "detector": "cross-view",
+      "planted_bugs": [
+        "BUG-VS-01"
+      ],
+      "status": "built-unproven",
       "signals": [
         "stale-canvas-chart",
         "canvas-stale",
@@ -220,6 +398,16 @@
       "id": "stuck-loader",
       "family": "temporal",
       "title": "Loading indicator never stops",
+      "description": "A loading indicator never goes away.",
+      "detector": "temporal-stuck-loader",
+      "planted_bugs": [
+        "BUG-TM-01",
+        "TR-01"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "TR-01"
+      ],
       "signals": [
         "temporal-stuck-loader"
       ]
@@ -228,6 +416,16 @@
       "id": "silent-update",
       "family": "temporal",
       "title": "Status message not announced",
+      "description": "Content or a status message changes without being announced (no live region).",
+      "detector": "temporal-silent-update",
+      "planted_bugs": [
+        "BUG-TM-02",
+        "TR-02"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "TR-02"
+      ],
       "signals": [
         "temporal-silent-update"
       ]
@@ -236,6 +434,15 @@
       "id": "stale-expanded",
       "family": "temporal",
       "title": "aria-expanded disagrees with what is shown",
+      "description": "aria-expanded says one thing while the UI shows another.",
+      "detector": "temporal-stale-expanded",
+      "planted_bugs": [
+        "TR-03"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "TR-03"
+      ],
       "signals": [
         "temporal-stale-expanded"
       ]
@@ -244,6 +451,15 @@
       "id": "focus-dialog",
       "family": "temporal",
       "title": "Opened dialog does not take focus",
+      "description": "An opened dialog does not move keyboard focus into itself.",
+      "detector": "temporal-focus-dialog",
+      "planted_bugs": [
+        "TR-04"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "TR-04"
+      ],
       "signals": [
         "temporal-focus-dialog"
       ]
@@ -252,6 +468,15 @@
       "id": "focus-menu",
       "family": "temporal",
       "title": "Opened menu does not take focus",
+      "description": "An opened menu does not move keyboard focus into itself.",
+      "detector": "temporal-focus-menu",
+      "planted_bugs": [
+        "TR-05"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "TR-05"
+      ],
       "signals": [
         "temporal-focus-menu"
       ]
@@ -260,6 +485,15 @@
       "id": "focus-lost",
       "family": "temporal",
       "title": "Focus lost after a re-render",
+      "description": "Keyboard focus is dropped to the page body after a re-render.",
+      "detector": "temporal-focus-disclosure",
+      "planted_bugs": [
+        "TR-06"
+      ],
+      "status": "proven",
+      "proven_by": [
+        "TR-06"
+      ],
       "signals": [
         "temporal-focus-disclosure"
       ]
@@ -268,6 +502,12 @@
       "id": "invalid-email-accepted",
       "family": "input-validation",
       "title": "Malformed email address accepted",
+      "description": "A malformed email address is accepted as valid.",
+      "detector": "form-invalid-email",
+      "planted_bugs": [
+        "BUG-FN-02"
+      ],
+      "status": "built-unproven",
       "signals": [
         "assert_invalid",
         "form-invalid-email",
@@ -278,6 +518,12 @@
       "id": "server-error-on-input",
       "family": "input-validation",
       "title": "Specific input makes the server fail",
+      "description": "Specific input (quotes, payloads) makes the server return an error.",
+      "detector": "form-sql-payload",
+      "planted_bugs": [
+        "BUG-FN-03"
+      ],
+      "status": "built-unproven",
       "signals": [
         "http-5xx",
         "http-status",
@@ -290,6 +536,12 @@
       "id": "missing-validation-message",
       "family": "input-validation",
       "title": "Invalid input rejected with no message",
+      "description": "Invalid input is rejected without a message saying what to fix.",
+      "detector": "form-empty-required",
+      "planted_bugs": [
+        "BUG-FN-08"
+      ],
+      "status": "built-unproven",
       "signals": [
         "assert_invalid",
         "form-empty-required",
@@ -301,6 +553,12 @@
       "id": "unsaved-changes-lost",
       "family": "form-flow",
       "title": "Unsaved edits discarded without warning",
+      "description": "Leaving a form mid-edit silently throws away the user's changes.",
+      "detector": "form-back-mid-flow",
+      "planted_bugs": [
+        "BUG-FN-07"
+      ],
+      "status": "built-unproven",
       "signals": [
         "assert_back_mid_flow",
         "assert_refresh_mid_flow",
@@ -314,6 +572,12 @@
       "id": "pagination-duplicates",
       "family": "lists",
       "title": "An item repeats across pages",
+      "description": "The same item appears on two pages of a list.",
+      "detector": "pagination-duplicates",
+      "planted_bugs": [
+        "BUG-FN-05"
+      ],
+      "status": "built-unproven",
       "signals": [
         "pagination-duplicates",
         "list-no-duplicate-pages"
@@ -323,6 +587,12 @@
       "id": "edit-loses-data",
       "family": "data-integrity",
       "title": "Saving an edit loses part of the data",
+      "description": "Saving an edit drops data the user did not change.",
+      "detector": "round-trip",
+      "planted_bugs": [
+        "BUG-FN-04"
+      ],
+      "status": "built-unproven",
       "signals": [
         "round-trip",
         "cross-view",
@@ -335,6 +605,12 @@
       "id": "stale-count",
       "family": "data-integrity",
       "title": "A displayed count is not updated",
+      "description": "A displayed count does not update after the thing it counts changes.",
+      "detector": "cross-view",
+      "planted_bugs": [
+        "BUG-FN-06"
+      ],
+      "status": "built-unproven",
       "signals": [
         "cross-view",
         "invariant",
@@ -346,6 +622,12 @@
       "id": "stale-data-after-update",
       "family": "data-integrity",
       "title": "Updated item still shows old data on re-read",
+      "description": "A view keeps showing pre-edit data after an update succeeds.",
+      "detector": "invariant",
+      "planted_bugs": [
+        "BUG-NW-02"
+      ],
+      "status": "built-unproven",
       "signals": [
         "round-trip",
         "cross-view",
@@ -359,6 +641,12 @@
       "id": "stale-list-after-delete",
       "family": "data-integrity",
       "title": "A deleted item stays visible",
+      "description": "A deleted item stays visible in its list.",
+      "detector": "list-stale-row-action",
+      "planted_bugs": [
+        "BUG-FN-09"
+      ],
+      "status": "built-unproven",
       "signals": [
         "list-stale-row-action",
         "list-stable-item-identity",
@@ -367,6 +655,165 @@
         "spec-assertion",
         "assert"
       ]
+    },
+    {
+      "id": "bad-number-accepted",
+      "family": "input-validation",
+      "title": "Out-of-range number accepted",
+      "description": "A numeric field accepts a value it should reject. Zero, negative, negative-zero and decimal-in-integer are variants of this one class.",
+      "detector": "form-numeric-boundary",
+      "planted_bugs": [],
+      "status": "built-unproven",
+      "signals": [
+        "form-numeric-boundary",
+        "form-negative-number",
+        "form-zero-number",
+        "form-negative-zero",
+        "form-decimal-integer",
+        "assert_numeric_boundary",
+        "assert_numeric_value"
+      ]
+    },
+    {
+      "id": "stored-xss",
+      "family": "security",
+      "title": "Saved input renders as live HTML",
+      "description": "Input saved by one user is later rendered as live markup for others.",
+      "detector": "security-stored-xss",
+      "planted_bugs": [],
+      "status": "built-unproven",
+      "signals": [
+        "security-stored-xss"
+      ]
+    },
+    {
+      "id": "idor",
+      "family": "security",
+      "title": "Another account's object is reachable",
+      "description": "Changing an id in a URL or request exposes another account's data.",
+      "detector": "security-idor",
+      "planted_bugs": [],
+      "status": "built-unproven",
+      "signals": [
+        "security-idor",
+        "assert_idor_isolation"
+      ]
+    },
+    {
+      "id": "csrf-state-change",
+      "family": "security",
+      "title": "Cross-site request changes state",
+      "description": "A state-changing request succeeds without a token proving it came from the app.",
+      "detector": "security-csrf-state-change",
+      "planted_bugs": [],
+      "status": "built-unproven",
+      "signals": [
+        "security-csrf-state-change"
+      ]
+    },
+    {
+      "id": "open-redirect",
+      "family": "security",
+      "title": "Redirect to an untrusted site",
+      "description": "A redirect parameter sends the user to any external site.",
+      "detector": "security-open-redirect",
+      "planted_bugs": [],
+      "status": "built-unproven",
+      "signals": [
+        "security-open-redirect"
+      ]
+    },
+    {
+      "id": "session-not-expired",
+      "family": "security",
+      "title": "Expired session still works",
+      "description": "Requests keep succeeding after the session should have expired.",
+      "detector": "security-session-expiry",
+      "planted_bugs": [],
+      "status": "built-unproven",
+      "signals": [
+        "security-session-expiry"
+      ]
+    },
+    {
+      "id": "offline-no-feedback",
+      "family": "resilience",
+      "title": "Lost or slow network handled silently",
+      "description": "Going offline or a slow network mid-request leaves the user with no feedback or lost input.",
+      "detector": "form-offline-toggle",
+      "planted_bugs": [],
+      "status": "built-unproven",
+      "signals": [
+        "form-offline-toggle",
+        "form-throttled-network"
+      ]
+    },
+    {
+      "id": "unstable-sort",
+      "family": "lists",
+      "title": "Sorting is unstable or reversed",
+      "description": "Sorting reorders equal items between loads or toggles in the wrong direction.",
+      "detector": "list-sort-stability",
+      "planted_bugs": [],
+      "status": "built-unproven",
+      "signals": [
+        "list-sort-stability",
+        "list-sort-direction",
+        "assert_sort_stability"
+      ]
+    },
+    {
+      "id": "keyboard-unreachable-action",
+      "family": "a11y",
+      "title": "Action cannot be done by keyboard",
+      "description": "A form cannot be submitted, or a list navigated, with the keyboard alone.",
+      "detector": "form-keyboard-submit",
+      "planted_bugs": [],
+      "status": "built-unproven",
+      "signals": [
+        "form-keyboard-submit",
+        "list-keyboard-navigation",
+        "assert_keyboard_submit"
+      ]
+    },
+    {
+      "id": "broken-mobile-layout",
+      "family": "visual",
+      "title": "Layout breaks on a phone-sized screen",
+      "description": "On a narrow viewport, content overflows, overlaps or becomes unusable.",
+      "detector": "form-mobile-viewport",
+      "planted_bugs": [],
+      "status": "built-unproven",
+      "signals": [
+        "form-mobile-viewport",
+        "assert_mobile_layout",
+        "assert_no_text_overflow"
+      ]
+    },
+    {
+      "id": "slow-page-load",
+      "family": "performance",
+      "title": "Page takes too long to become usable",
+      "description": "A page exceeds its load-time budget before its main content is usable.",
+      "detector": null,
+      "planted_bugs": [],
+      "status": "planned",
+      "signals": []
+    },
+    {
+      "id": "slow-api-response",
+      "family": "performance",
+      "title": "API request exceeds its latency budget",
+      "description": "A request the UI waits on is consistently slower than its budget.",
+      "detector": null,
+      "planted_bugs": [],
+      "status": "planned",
+      "signals": []
     }
+  ],
+  "statuses": [
+    "proven",
+    "built-unproven",
+    "planned"
   ]
 }
