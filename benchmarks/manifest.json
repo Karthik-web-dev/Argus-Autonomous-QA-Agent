@@ -36,7 +36,7 @@
       "split": "dev",
       "layer": "FE",
       "severity": "P2",
-      "title": "Ticket subject silently truncated to 60 characters",
+      "title": "Ticket subject silently truncated to 100 characters",
       "routes": [
         "/"
       ],
@@ -44,7 +44,7 @@
         "Type a 256-character subject in New ticket"
       ],
       "expected": "Subject keeps 120 characters (its maxlength)",
-      "actual": "Subject is cut to 60 characters",
+      "actual": "Subject is cut to 100 characters",
       "oracle": [
         "form-max-length"
       ],
@@ -86,13 +86,13 @@
       "split": "dev",
       "layer": "BE",
       "severity": "P0",
-      "title": "Creating a ticket returns HTTP 500 with no UI feedback",
+      "title": "Creating a ticket whose subject has an apostrophe returns HTTP 500 with no UI feedback",
       "routes": [
         "/",
         "POST /api/tickets"
       ],
       "trigger_steps": [
-        "Fill Subject and Your email",
+        "Fill Subject (with an apostrophe, e.g. Printer's on fire) and Your email",
         "Click Submit ticket"
       ],
       "expected": "'Ticket #N created' confirmation",
@@ -515,6 +515,195 @@
       "source": {
         "file": "apps/demo-helpdesk/index.html",
         "line": 26
+      }
+    },
+    {
+      "id": "HD-20",
+      "app": "demo-helpdesk",
+      "class": "wrong-sort-order",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P2",
+      "title": "'Newest first' lists the oldest tickets first",
+      "routes": [
+        "/",
+        "GET /api/tickets?sort=newest"
+      ],
+      "trigger_steps": [
+        "Open the home page",
+        "Choose Sort tickets: Newest first"
+      ],
+      "expected": "Highest ticket numbers first",
+      "actual": "Ticket #2040 (the oldest) is first",
+      "oracle": [
+        "list-sort-direction"
+      ],
+      "flag": "BUGS=HD-20",
+      "source": {
+        "file": "apps/demo-helpdesk/app.py",
+        "line": 161
+      }
+    },
+    {
+      "id": "HD-21",
+      "app": "demo-helpdesk",
+      "class": "unstable-sort",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P3",
+      "title": "Tickets with the same priority swap places on every reload",
+      "routes": [
+        "/",
+        "GET /api/tickets?sort=priority"
+      ],
+      "trigger_steps": [
+        "Open the home page",
+        "Choose Sort tickets: Priority, urgent first",
+        "Reload and choose it again"
+      ],
+      "expected": "The same order both times",
+      "actual": "Equal-priority tickets come back in a different order each time",
+      "oracle": [
+        "list-sort-stability"
+      ],
+      "flag": "BUGS=HD-21",
+      "source": {
+        "file": "apps/demo-helpdesk/app.py",
+        "line": 165
+      }
+    },
+    {
+      "id": "HD-22",
+      "app": "demo-helpdesk",
+      "class": "page-after-last-blank",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P3",
+      "title": "?page=999 shows a blank ticket list with no message",
+      "routes": [
+        "/?page=999"
+      ],
+      "trigger_steps": [
+        "Open /?page=999"
+      ],
+      "expected": "The last page of tickets, or a message that the page does not exist",
+      "actual": "An empty table and no explanation",
+      "oracle": [
+        "list-page-after-last"
+      ],
+      "flag": "BUGS=HD-22",
+      "source": {
+        "file": "apps/demo-helpdesk/index.html",
+        "line": 136
+      }
+    },
+    {
+      "id": "HD-23",
+      "app": "demo-helpdesk",
+      "class": "pagination-duplicates",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P2",
+      "title": "The last ticket of page 1 repeats at the top of page 2",
+      "routes": [
+        "/",
+        "GET /api/tickets?page=2"
+      ],
+      "trigger_steps": [
+        "Open the home page",
+        "Click Next"
+      ],
+      "expected": "Page 2 starts with a new ticket",
+      "actual": "Page 2 starts with the ticket that ended page 1",
+      "oracle": [
+        "list-no-duplicate-pages",
+        "pagination-duplicates"
+      ],
+      "flag": "BUGS=HD-23",
+      "source": {
+        "file": "apps/demo-helpdesk/app.py",
+        "line": 172
+      }
+    },
+    {
+      "id": "HD-24",
+      "app": "demo-helpdesk",
+      "class": "filter-keeps-stale-page",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P2",
+      "title": "Searching from page 3 stays on page 3 and finds nothing",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Open the home page",
+        "Click Next twice",
+        "Search for a word from a ticket on page 1"
+      ],
+      "expected": "The matching ticket is shown",
+      "actual": "'No matches found.'",
+      "oracle": [
+        "list-filter-resets-page"
+      ],
+      "flag": "BUGS=HD-24",
+      "source": {
+        "file": "apps/demo-helpdesk/index.html",
+        "line": 188
+      }
+    },
+    {
+      "id": "HD-25",
+      "app": "demo-helpdesk",
+      "class": "stale-row-action",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P2",
+      "title": "Archiving a ticket that is already archived still says 'archived'",
+      "routes": [
+        "/",
+        "POST /api/tickets/{id}/archive"
+      ],
+      "trigger_steps": [
+        "Open the home page in two tabs",
+        "Archive a ticket in one tab",
+        "Archive the same ticket in the other tab"
+      ],
+      "expected": "'Ticket #… was already archived.' and the list refreshes",
+      "actual": "'Ticket #… archived.' as if it worked",
+      "oracle": [
+        "list-stale-row-action"
+      ],
+      "flag": "BUGS=HD-25",
+      "source": {
+        "file": "apps/demo-helpdesk/app.py",
+        "line": 264
+      }
+    },
+    {
+      "id": "HD-26",
+      "app": "demo-helpdesk",
+      "class": "long-name-breaks-layout",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P3",
+      "title": "A long ticket subject pushes Archive out of the list panel",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Open the home page",
+        "Create a ticket with a 120-character subject"
+      ],
+      "expected": "The subject wraps and Archive stays visible",
+      "actual": "The subject runs on one line and Archive is clipped off the panel",
+      "oracle": [
+        "list-long-item-name"
+      ],
+      "flag": "BUGS=HD-26",
+      "source": {
+        "file": "apps/demo-helpdesk/index.html",
+        "line": 30
       }
     },
     {
@@ -992,7 +1181,7 @@
         "Click Submit order once"
       ],
       "expected": "One POST /api/orders",
-      "actual": "A second POST /api/orders is sent after 1.5 s without an answer",
+      "actual": "A second POST /api/orders is sent after 2.5 s without an answer",
       "oracle": [
         "form-throttled-network"
       ],
@@ -1000,6 +1189,58 @@
       "source": {
         "file": "apps/demo-shop/index.html",
         "line": 204
+      }
+    },
+    {
+      "id": "SH-19",
+      "app": "demo-shop",
+      "class": "large-page-breaks",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P2",
+      "title": "Asking the product list for 500 items crashes it",
+      "routes": [
+        "GET /api/products?limit=500"
+      ],
+      "trigger_steps": [
+        "Request /api/products?limit=500"
+      ],
+      "expected": "Up to 100 products (the cap)",
+      "actual": "HTTP 500 MemoryError",
+      "oracle": [
+        "list-large-page"
+      ],
+      "flag": "BUGS=SH-19",
+      "source": {
+        "file": "apps/demo-shop/app.py",
+        "line": 169
+      }
+    },
+    {
+      "id": "SH-20",
+      "app": "demo-shop",
+      "class": "bad-filter-input",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P2",
+      "title": "A '%' in the product search returns HTTP 500",
+      "routes": [
+        "/",
+        "GET /api/products?q=%25"
+      ],
+      "trigger_steps": [
+        "Open the home page",
+        "Search products for %zz["
+      ],
+      "expected": "'No products match' and no error",
+      "actual": "HTTP 500 and a console error",
+      "oracle": [
+        "list-malformed-filter"
+      ],
+      "flag": "BUGS=SH-20",
+      "source": {
+        "file": "apps/demo-shop/app.py",
+        "line": 174
       }
     },
     {

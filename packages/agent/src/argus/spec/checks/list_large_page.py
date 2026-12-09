@@ -5,8 +5,9 @@ CHECK = define_check(
     title="Large result page",
     category="lists",
     family="list",
-    action="click",
+    action="assert_large_page",
     value=None,
-    expected="A large result page remains responsive and renders the correct item count.",
+    expected="Asking the list for a very large page answers promptly instead of failing.",
+    flow="large_page",
 )
 

@@ -189,14 +189,10 @@ class LivePlaybook:
     def set_elements(self, elements: Sequence[ElementCatalogEntry]) -> None:
         self.elements = elements
 
-    # Slow (typing 1k-10k characters, network emulation) or always-inconclusive
-    # checks are skipped in live runs; they stay available to offline benchmarks.
+    # Slow, redundant variants (typing 1k-10k characters; form-max-length covers the
+    # behaviour) are skipped in live runs; they stay available to offline benchmarks.
     SKIPPED_IN_LIVE: ClassVar[frozenset[str]] = frozenset({
-        "form-max-length-1024", "form-max-length-10000", "form-throttled-network",
-        "form-offline-toggle",
-        # Tabs a fixed count and presses Enter with other required fields empty, so a
-        # correctly validating form "fails"; a reproducible false positive.
-        "form-keyboard-submit",
+        "form-max-length-1024", "form-max-length-10000",
     })
     # Page-level checks first: one run each, and they find the most real bugs.
     PRIORITY: ClassVar[tuple[str, ...]] = (
@@ -221,7 +217,12 @@ class LivePlaybook:
                 bucket.append(case)
         rank = {check_id: index for index, check_id in enumerate(self.PRIORITY)}
         ordered = sorted(per_check, key=lambda check_id: (rank.get(check_id, len(rank)), check_id))
-        cases = [case for check_id in ordered for case in per_check[check_id]]
+        # Breadth first: every check's first case before any check's second, so the case
+        # cap trims extra targets instead of dropping whole checks (and the bug classes
+        # only they detect).
+        rounds = max((len(bucket) for bucket in per_check.values()), default=0)
+        cases = [per_check[check_id][index] for index in range(rounds)
+                 for check_id in ordered if index < len(per_check[check_id])]
         return cases[:settings.playbook_max_cases]
 
 

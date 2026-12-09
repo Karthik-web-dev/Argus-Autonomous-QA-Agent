@@ -5,8 +5,9 @@ CHECK = define_check(
     title="Page beyond final result",
     category="lists",
     family="list",
-    action="click",
+    action="assert_page_beyond_last",
     value=None,
-    expected="The application never exposes an invalid page beyond the final result.",
+    expected="A page number past the end shows a valid page or says there is nothing there.",
+    flow="page_beyond_last",
 )
 

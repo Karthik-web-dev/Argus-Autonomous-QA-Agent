@@ -56,6 +56,14 @@
     {"id": "SH-18", "class": "network", "severity": "P1", "title": "On a slow network, one checkout click places the order twice",
      "trigger": "Open the home page on a slow connection; Fill Full name and Email; Click Submit order once",
      "expected": "One POST /api/orders", "actual": "A second POST /api/orders is sent after 1.5 s without an answer",
-     "detected_by": "playbook form-throttled-network"}
+     "detected_by": "playbook form-throttled-network"},
+    {"id": "SH-19", "class": "lists", "severity": "P2", "title": "Asking the product list for 500 items crashes it",
+     "trigger": "Request /api/products?limit=500",
+     "expected": "Up to 100 products (the cap)", "actual": "HTTP 500 MemoryError",
+     "detected_by": "playbook list-large-page"},
+    {"id": "SH-20", "class": "lists", "severity": "P2", "title": "A '%' in the product search returns HTTP 500",
+     "trigger": "Open the home page; Search products for %zz[",
+     "expected": "'No products match' and no error", "actual": "HTTP 500 and a console error",
+     "detected_by": "playbook list-malformed-filter"}
   ]
 }

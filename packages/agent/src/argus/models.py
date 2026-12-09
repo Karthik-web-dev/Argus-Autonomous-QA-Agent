@@ -115,7 +115,8 @@ class ModelRoute:
     provider: str
     model: str
     base_url: str = ""
-    api_key: str = ""
+    # Kept out of repr, so logs, tracebacks and test failures never print the key.
+    api_key: str = field(default="", repr=False)
 
     @property
     def identity(self) -> tuple[str, str]:

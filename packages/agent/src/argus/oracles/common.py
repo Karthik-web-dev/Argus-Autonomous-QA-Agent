@@ -42,7 +42,10 @@ def normalize_endpoint(url: str) -> str:
 
 def normalize_message(message: str) -> str:
     """Normalize dynamic values but preserve the error's diagnostic wording."""
-    value = _UUID.sub(":id", message)
+    # "[seen: ...]" carries example data (row text, the term typed); it changes from run to
+    # run, so it is left out of the signature.
+    value = re.sub(r"\s*\[seen: .*\]", "", message, flags=re.DOTALL)
+    value = _UUID.sub(":id", value)
     value = _LONG_HEX.sub(":id", value)
     value = re.sub(r"https?://[^\s'\"]+", lambda match: normalize_endpoint(match.group(0)), value)
     value = re.sub(r"\b\d+\b", ":n", value)

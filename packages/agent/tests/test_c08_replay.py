@@ -241,9 +241,9 @@ def test_sh03_card_opens_the_replay_at_the_false_success_toast(tmp_path):
 
 
 def test_hd04_card_opens_the_replay_at_the_silent_failure(tmp_path):
-    steps = [_fill("Subject", "Printer on fire"), _fill("Your email", "ada@example.test"), _click("Submit ticket")]
+    steps = [_fill("Subject", "Printer's on fire"), _fill("Your email", "ada@example.test"), _click("Submit ticket")]
     layout, evidence, [finding] = _planted("demo-helpdesk", "HD-04", steps, tmp_path, "hd04")
-    _assert_opens_at_the_bug(layout, evidence, finding, "Printer on fire")
+    _assert_opens_at_the_bug(layout, evidence, finding, "Printer's on fire")
 
 
 # ------------------------------------------------------------------- no contamination

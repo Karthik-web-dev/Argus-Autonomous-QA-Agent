@@ -5,8 +5,9 @@ CHECK = define_check(
     title="Filter resets pagination",
     category="lists",
     family="form",
-    action="fill",
+    action="assert_filter_resets_page",
     value="argus",
-    expected="Changing a filter resets to a valid page.",
+    expected="Changing a filter starts again from the first page, so matches are shown.",
+    flow="filter_resets_page",
 )
 
