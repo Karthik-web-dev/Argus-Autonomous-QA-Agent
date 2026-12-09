@@ -97,7 +97,7 @@ def deduplicate_findings(
         for finding in group:
             item = evidence.get(finding.id)
             if item is not None:
-                causes |= root_causes(finding, item)
+                causes |= root_causes(finding, item) | script_error_causes(finding, item)
         target = next((by_cause[cause] for cause in sorted(causes) if cause in by_cause), None)
         if target is None:
             merged.append(list(group))
@@ -169,6 +169,26 @@ def root_causes(finding: Finding, evidence: Evidence) -> set[tuple[str, int]]:
         else:
             chosen = []
     return {(urlparse(event.url).path, int(event.status)) for event in chosen}
+
+
+_SCRIPT_ERROR_PREFIX = re.compile(r"^(?:Uncaught\s+)?(?:TypeError|ReferenceError|RangeError|SyntaxError|Error):\s*")
+
+
+def script_error_causes(finding: Finding, evidence: Evidence) -> set[tuple[str, int]]:
+    """Uncaught script errors (not failed loads) the finding reports, as shared root causes.
+
+    The same exception is often caught twice, by a payload check ("New browser error
+    after test input: ...") and by the console oracle; both name the same message.
+    """
+    text = finding.actual or ""
+    causes = set()
+    for event in evidence.console:
+        if event.level != "error" or event.message.startswith("Failed to load resource"):
+            continue
+        message = _SCRIPT_ERROR_PREFIX.sub("", event.message.strip())[:160]
+        if len(message) >= 12 and message in text:
+            causes.add((f"script-error:{message}", 0))
+    return causes
 
 
 def _get(report: BugReport | Mapping[str, Any], name: str, default: Any = None) -> Any:

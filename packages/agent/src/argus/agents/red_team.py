@@ -37,6 +37,7 @@ from argus.agents.red_team_prompt import (
     build_batch_prompt,
     build_review_prompt,
 )
+from argus.config import settings as argus_settings
 from argus.models import (
     ModelConfigurationError,
     ModelSettings,
@@ -52,7 +53,8 @@ RED_TEAM_TIER: ModelTier = "strong_alt"
 LOW_CONFIDENCE = 0.7
 #: The evidence gate accepts a finding after this many reproductions (see ``LiveGate.decide``).
 GATE_ACCEPT_MIN_SUCCESSES = 2
-REVIEW_MAX_TOKENS = 800
+#: Output tokens per review (ARGUS_RED_TEAM_MAX_TOKENS); room for a reasoning model to think.
+REVIEW_MAX_TOKENS = argus_settings.red_team_max_tokens
 #: Findings reviewed per model call. Each costs ~1-1.5k prompt tokens.
 BATCH_SIZE = 4
 #: Oracles whose evidence is itself the defect; the model is never asked about these.
@@ -159,7 +161,7 @@ async def review_batch(
         system=RED_TEAM_SYSTEM,
         prompt=build_batch_prompt(items),
         schema=RED_TEAM_BATCH_SCHEMA,
-        max_tokens=min(REVIEW_MAX_TOKENS * len(items), 3200),
+        max_tokens=REVIEW_MAX_TOKENS * len(items),  # the gateway caps it per call
     )
     keys = {key for key, _, _ in items}
     reviews: dict[str, ModelReview] = {}

@@ -170,6 +170,9 @@ def human_title(oracle_id: str, actual: str, steps: list[Step] | None = None) ->
     divergence = _divergence_title(actual)
     if divergence:
         return divergence
+    match = re.search(r'With an empty state, "(.+?)" was accepted', actual)
+    if match:
+        return f'"{match.group(1)}" works even when there is nothing to act on'
     match = re.search(r"\b(GET|POST|PUT|PATCH|DELETE)\s+(\S+?)\s+returned HTTP (\d{3})", actual)
     if match:
         method, endpoint, status = match.groups()
@@ -177,7 +180,9 @@ def human_title(oracle_id: str, actual: str, steps: list[Step] | None = None) ->
         filename = path.rstrip("/").rsplit("/", 1)[-1]
         if method == "GET" and re.search(r"\.(png|jpe?g|gif|svg|webp|ico|css|js|woff2?)$", filename, re.IGNORECASE):
             return f"A file is missing (HTTP {status}): {filename}"
-        kind = "Server error" if status.startswith("5") else "Request rejected"
+        kind = ("Server error" if status.startswith("5")
+                else "Request accepted when it should have been refused" if status.startswith("2")
+                else "Request rejected")
         doing = {"GET": "loading", "POST": "submitting to", "PUT": "saving to",
                  "PATCH": "updating", "DELETE": "deleting"}[method]
         return f"{kind} (HTTP {status}) when {doing} {path}"

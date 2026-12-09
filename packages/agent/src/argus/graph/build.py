@@ -533,6 +533,39 @@ def _grounded_spec(spec: Any, app_graph: Any, target_url: str | None, descriptio
     })
 
 
+def _salvage_reports(result: Mapping[str, Any], components: Mapping[str, Any]) -> list[BugReport]:
+    """Reports for gate-accepted findings when the budget stopped the run before the report phase.
+
+    The gate has already replayed these findings, and building a report needs no model
+    call, so stopping the run must not throw them away. Findings the Red Team never
+    reviewed are marked SKIPPED (the reporter then labels them "verified_by: none");
+    findings that require Red Team confirmation are still withheld by the reporter.
+    """
+    gates = [GateResult.model_validate(item) for item in result.get("gates", [])]
+    accepted = set(result.get("accepted_finding_ids", []))
+    if not gates or not accepted:
+        return []
+    try:
+        from argus.reporter.deduplicator import deduplicate_findings
+
+        evidence = {key: Evidence.model_validate(item)
+                    for key, item in result.get("gated_evidence_by_finding", {}).items()}
+        findings = [Finding.model_validate(item) for item in result.get("findings", [])
+                    if item.get("id") in accepted]
+        unique = [group[0] for group in deduplicate_findings(findings, evidence)]
+        reviewed = {item["finding_id"]: VerificationResult.model_validate(item)
+                    for item in result.get("verifications", [])}
+        verifications = [reviewed.get(item.id) or VerificationResult(
+            finding_id=item.id, verdict="SKIPPED",
+            reason="The run stopped at its budget before the Red Team review; reported on the gate's replays.",
+        ) for item in unique]
+        reports = components["reporter"].build(unique, gates, verifications, evidence)
+        return _attach_other_screencasts(list(reports), findings, evidence)
+    except Exception:
+        logging.getLogger(__name__).exception("Could not build reports after the budget stopped the run")
+        return []
+
+
 def _state_coverage_report(
     *,
     app_graph: Any = None,
@@ -702,6 +735,17 @@ def run_supervisor(
                 ))
                 raise
 
+        salvaged = 0
+        if budget_hit is not None and not result.get("bugs_found"):
+            reports = _salvage_reports(result, components)
+            salvaged = len(reports)
+            result["bugs_found"] = [item.model_dump(mode="json") for item in reports]
+            for item in reports:
+                components["event_bus"].emit(RunEvent(
+                    id=uuid4().hex, run_id=run_id, agent="reporter", correlation_id=item.id,
+                    type="bug_reported", payload=item.model_dump(mode="json"),
+                ))
+
         budget_snap = budget_manager.snapshot(phase="summary")
         parsed_spec = Spec.model_validate(result["spec"]) if result.get("spec") else Spec(description=spec_description)
         findings = [Finding.model_validate(item) for item in result.get("findings", [])]
@@ -743,6 +787,7 @@ def run_supervisor(
             "estimated_cost_usd": budget_snap["estimated_cost_usd"],
         }
         if budget_hit is not None:
+            run_metrics["salvaged_reports"] = salvaged
             run_metrics["budget_exceeded"] = True
             run_metrics["budget_limit"] = budget_hit.limit
             run_metrics["budget_reason"] = budget_hit.reason
@@ -786,7 +831,7 @@ def run_supervisor(
             type="run_completed", payload={
                 "status": "budget_exceeded" if budget_hit is not None else "completed",
                 "budget_exceeded": budget_hit is not None,
-                **({"limit_hit": budget_hit.limit} if budget_hit is not None else {}),
+                **({"limit_hit": budget_hit.limit, "salvaged_reports": salvaged} if budget_hit is not None else {}),
                 "finding_count": len(findings),
                 "duration_seconds": round(time.monotonic() - run_started_at, 1),
             },

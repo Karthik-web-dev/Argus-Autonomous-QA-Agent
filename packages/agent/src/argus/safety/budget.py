@@ -317,7 +317,7 @@ def estimate_cost_usd(
 class BudgetPolicy:
     """Per-run safety limits covering steps, calls, tokens, dollars, and wall time."""
 
-    max_steps: int = 250
+    max_steps: int = 1500  # a full run uses ~500 browser steps; this stops a runaway loop
     max_calls: int = 100
     max_tokens: int = 100_000
     max_dollars: float = 2.0
@@ -339,7 +339,7 @@ class BudgetPolicy:
     def from_env(cls, model_settings: ModelSettings | None = None) -> BudgetPolicy:
         ms = model_settings or ModelSettings.from_env()
         return cls(
-            max_steps=int(os.getenv("ARGUS_BUDGET_MAX_STEPS", "250")),
+            max_steps=int(os.getenv("ARGUS_BUDGET_MAX_STEPS", "1500")),
             max_calls=ms.max_calls_per_run,
             max_tokens=ms.max_tokens_per_run,
             max_dollars=float(os.getenv("ARGUS_BUDGET_MAX_DOLLARS", "2.0")),

@@ -188,23 +188,51 @@ The held-out split measures whether Argus generalizes: different instances of th
 
 1. Start from a clean checkout of `main`.
 2. Check that the patch still applies: `python benchmarks/scripts/heldout.py check <argus-heldout>`. If it does not, the owner rebases the patch onto the current apps.
-3. Run the benchmark with the patch applied for the duration of the run:
-   `python benchmarks/scripts/run_benchmark.py --url <app> --heldout <argus-heldout>`
-   It applies the patch, waits while you restart the app under test with the held-out flags (see the private README), runs Argus, then reverts the patch, even if the run fails.
-4. Score against the private manifest:
-   `python benchmarks/scripts/score.py --app <app> --split held-out --manifest <argus-heldout>/manifest.json --reports <run>/reports/bug_reports.json`
-5. Report held-out recall next to dev recall. Publish counts and per-family numbers only, not bug details.
+3. Run the harness in held-out mode:
+   `python benchmarks/scripts/run_benchmark.py --config benchmarks/configs/conduit.json --heldout <argus-heldout>`
+   It applies the patch, hosts the patched app with the flags listed in the private manifest, runs and replays as usual, scores against the private manifest, and reverts the patch even if a run fails. Results are written with the flags shown as `(private)`.
+4. Report held-out recall next to dev recall. Publish counts and per-family numbers only, not bug details.
 
 `heldout.py apply` / `revert` do the same steps by hand. Neither prints the patch.
 
-## Running the scorer
+## Benchmark harness
+
+`benchmarks/scripts/run_benchmark.py` turns one configuration into measured, repeatable numbers.
+
+**Configurations** live in `benchmarks/configs/` (`conduit`, `helpdesk`, `shop`): the app folder, the bug flags, the spec Argus is given, the number of runs and the replays per finding. Specs describe intended behaviour only, never the planted bugs.
+
+**What one benchmark does:**
+
+1. Hosts `apps/<app>/app.py` in-process with exactly the configured flags (`--clean`: none), so the bugs that are on are known, not assumed. `--url` (with optional `--reset-url`) targets an app you started yourself instead.
+2. For each of N runs: resets the app, runs `argus run` with seed `--seed + i` (exported as `ARGUS_SEED` and `PYTHONHASHSEED`), then replays every reported finding **5 times** in fresh contexts and saves the counts as `reproduction.json` in the run directory. The evidence gate's 3 replays decide what gets reported; these 5 decide what counts as **found**.
+3. Scores each run, appends a `scoreboard_update` event to its `events.ndjson` (the dashboard scoreboard reads it), and aggregates.
+4. Writes `benchmarks/runs/<name>-<mode>-<timestamp>/results.json` (every run, every metric, every report's label) and `results.md` (the slide table). `benchmarks/runs/` is git-ignored; to publish a table, commit it with `git add -f benchmarks/runs/<dir>/results.md`.
 
 ```
-python benchmarks/scripts/score.py --app demo-shop --reports <run>/reports/bug_reports.json
+python benchmarks/scripts/run_benchmark.py --config benchmarks/configs/conduit.json
+python benchmarks/scripts/run_benchmark.py --config benchmarks/configs/conduit.json --clean
+python benchmarks/scripts/run_benchmark.py --config benchmarks/configs/conduit.json --heldout <argus-heldout>
+```
+
+Options: `--runs N` (default from the config), `--seed`, `--replays N` (0 skips the 5x replay; nothing then counts as found), `--output`.
+
+**Seeds and determinism.** Model calls run at temperature 0 and the seed is recorded per run, but model output and page timing are not fully deterministic. That is why every metric is reported as mean and range over runs, never from a single run.
+
+### Reported per run and as mean and range
+
+Recall (overall and per family), detection rate, precision, F1, bonus findings, false positives and rate, duplicate rate, reproduction rate (replay successes ÷ replay attempts over all reports), route and journey coverage (A-07, from the run's state), flake rate (B-09, from `metrics.json` when the flake filter ran), time per run and cost per run (F-03 counters; falls back to summing `llm_call` events). Also, per bug, in how many runs it was found.
+
+## Running the scorer
+
+The harness calls the scorer; it also runs on its own:
+
+```
+python benchmarks/scripts/score.py --app sample-realworld --run artifacts/runs/<id>
+python benchmarks/scripts/score.py --app sample-realworld --run <dir1> --run <dir2> --markdown
 python benchmarks/scripts/score.py --app demo-shop --clean --reports <clean run>/reports/bug_reports.json
 ```
 
-`--split held-out --manifest <private manifest>` scores the held-out split.
+`--split held-out --manifest <private manifest>` scores the held-out split. `--emit` appends `scoreboard_update` events to the runs.
 
 ## Mutation check for exported tests
 

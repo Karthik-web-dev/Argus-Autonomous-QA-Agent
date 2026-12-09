@@ -45,6 +45,10 @@ class Settings:
         "1", "true", "yes", "on",
     }
     flake_attempts: int = max(1, int(os.getenv("ARGUS_FLAKE_ATTEMPTS", "3")))
+    # Output tokens per Red Team review. Reasoning models spend part of this thinking before
+    # they answer, so it is set well above the ~200 tokens the JSON verdict itself needs.
+    # Still capped by ARGUS_MODEL_MAX_TOKENS_PER_CALL.
+    red_team_max_tokens: int = max(200, int(os.getenv("ARGUS_RED_TEAM_MAX_TOKENS", "2000")))
     # D-07 safety guard. Destructive controls (delete / pay / send) are blocked unless
     # this is on, and a per-host cap keeps a run from hammering the target.
     allow_destructive: bool = os.getenv("ARGUS_ALLOW_DESTRUCTIVE", "0").strip().lower() in {

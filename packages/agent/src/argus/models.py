@@ -39,6 +39,14 @@ class MalformedModelResponse(ValueError):
     """Provider output could not be decoded or did not satisfy its schema."""
 
 
+class TruncatedModelResponse(MalformedModelResponse):
+    """The provider stopped at max_tokens (finish_reason "length") before the JSON was complete.
+
+    Reasoning models spend output tokens thinking before they answer, so this is a
+    budget problem, not a format one: the retry gets more tokens instead of the same.
+    """
+
+
 class ModelConfigurationError(ValueError):
     """Model routes are missing or violate the role separation rules."""
 
@@ -488,10 +496,13 @@ class OpenAICompatibleProvider:
         if data is None:
             raise RuntimeError("Model provider returned no response data.")
 
+        choices = data.get("choices") if isinstance(data, dict) else None
+        truncated = bool(choices) and isinstance(choices[0], dict) and choices[0].get("finish_reason") == "length"
         try:
             content = data["choices"][0]["message"]["content"]
             if content is None:
-                raise MalformedModelResponse("Provider returned null content; token limit may have been exhausted by model reasoning.")
+                raise (TruncatedModelResponse if truncated else MalformedModelResponse)(
+                    "Provider returned null content; token limit may have been exhausted by model reasoning.")
             if isinstance(content, str):
                 cleaned = content.strip()
                 if cleaned.startswith("```"):
@@ -515,6 +526,9 @@ class OpenAICompatibleProvider:
             else:
                 value = content
         except (KeyError, IndexError, TypeError, json.JSONDecodeError) as exc:
+            if truncated:
+                raise TruncatedModelResponse(
+                    f"Provider stopped at the {max_tokens}-token limit before the JSON was complete.") from exc
             logging.getLogger(__name__).warning("Failed to decode model response JSON: %r", content if 'content' in locals() else None)
             raise MalformedModelResponse("Provider returned no valid JSON response content.") from exc
         usage = data.get("usage", {})
@@ -758,7 +772,7 @@ class ModelGateway:
             try:
                 raw, tokens = await self._call_pool(tier, system=system, prompt=prompt,
                                                     schema=schema, max_tokens=token_cap)
-            except MalformedModelResponse:
+            except MalformedModelResponse as malformed:
                 await self.budget.reconcile(run_id, token_cap, 0)
                 if run_budget is not None:
                     run_budget.record_llm_usage(
@@ -767,9 +781,16 @@ class ModelGateway:
                         total_tokens=0, reserved_tokens=token_cap, emit=True,
                     )
                 if attempt == 0:
-                    logging.getLogger(__name__).warning(
-                        "Malformed response from model tier %s; retrying once with the same schema.", tier,
-                    )
+                    if isinstance(malformed, TruncatedModelResponse):
+                        larger = min(token_cap * 2, self.settings.max_tokens_per_call)
+                        logging.getLogger(__name__).warning(
+                            "Model tier %s was cut off at %d tokens; retrying with %d.", tier, token_cap, larger,
+                        )
+                        token_cap = larger
+                    else:
+                        logging.getLogger(__name__).warning(
+                            "Malformed response from model tier %s; retrying once with the same schema.", tier,
+                        )
                     continue
                 raise
             except Exception:

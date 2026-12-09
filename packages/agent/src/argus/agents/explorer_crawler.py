@@ -371,6 +371,9 @@ class DeterministicCrawler:
             source_url = page.url
             if self.on_action is not None:
                 try:
+                    # Scroll first: click() scrolls the element into view, so a box measured
+                    # before that would put the live cursor where the element used to be.
+                    await locator.first.scroll_into_view_if_needed(timeout=1500)
                     box = await locator.first.bounding_box()
                     viewport = await page.evaluate("() => ({width: innerWidth, height: innerHeight})")
                     if box is not None:

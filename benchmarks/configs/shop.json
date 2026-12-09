@@ -1,0 +1,8 @@
+{
+  "name": "shop",
+  "app": "demo-shop",
+  "runs": 3,
+  "replays": 5,
+  "flags": "SH-01,SH-02,SH-03,SH-04,SH-05,SH-06,SH-07,SH-08,SH-09",
+  "spec": "A small grocery shop. Shoppers browse and search products, add items to a basket whose total reflects quantities, apply the coupon SAVE10 (unknown codes are refused with a message), save a non-empty basket for later, follow the header links, and check out with a required full name and email to place an order."
+}

@@ -166,3 +166,47 @@ def test_finding_naming_a_bare_path_is_tied_to_that_request_only():
     groups = deduplicate_findings(findings, evidence)
     assert [[item.id for item in group] for group in groups] == [
         ["popular-console"], ["no-feedback", "http-500"]]
+
+
+def _script_finding(fid: str, oracle: str, actual: str) -> Finding:
+    return Finding(id=fid, oracle_id=oracle, symptom_signature=f"sig-{fid}", confidence=0.9,
+                   evidence_ref=f"evidence/{fid}", actual=actual)
+
+
+def _console(message: str) -> Evidence:
+    from argus_contracts.models import ConsoleEvent
+
+    return Evidence(console=[ConsoleEvent(level="error", message=message)])
+
+
+def test_one_uncaught_error_caught_by_two_checks_is_one_bug():
+    error = "TypeError: Cannot read properties of undefined (reading 'percent')"
+    payload = _script_finding("payload", "spec-assertion",
+                              "AssertionError: New browser error after test input: "
+                              "Cannot read properties of undefined (reading 'percent')")
+    console = _script_finding("console", "console-error",
+                              "Cannot read properties of undefined (reading 'percent')")
+    groups = deduplicate_findings([console, payload], {"payload": _console(error), "console": _console(error)})
+    assert [[item.id for item in group] for group in groups] == [["payload", "console"]]
+
+
+def test_different_script_errors_stay_separate():
+    first = _script_finding("a", "console-error", "Cannot read properties of undefined (reading 'percent')")
+    second = _script_finding("b", "console-error", "items.map is not a function at renderBasket")
+    groups = deduplicate_findings([first, second], {
+        "a": _console("TypeError: Cannot read properties of undefined (reading 'percent')"),
+        "b": _console("TypeError: items.map is not a function at renderBasket"),
+    })
+    assert len(groups) == 2
+
+
+def test_empty_action_and_2xx_titles():
+    from argus.reporter.plain_language import human_title
+
+    assert human_title("spec-assertion", 'AssertionError: With an empty state, "Save basket for later" was '
+                       "accepted: POST http://localhost:3101/api/saved-baskets returned HTTP 201 and no error "
+                       "was shown") == '"Save basket for later" works even when there is nothing to act on'
+    assert human_title("http-status", "POST /api/x returned HTTP 200").startswith(
+        "Request accepted when it should have been refused")
+    assert human_title("http-status", "POST /api/x returned HTTP 422") == "Request rejected (HTTP 422) when submitting to /api/x"
+    assert human_title("http-status", "POST /api/x returned HTTP 500") == "Server error (HTTP 500) when submitting to /api/x"

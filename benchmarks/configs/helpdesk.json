@@ -1,0 +1,8 @@
+{
+  "name": "helpdesk",
+  "app": "demo-helpdesk",
+  "runs": 3,
+  "replays": 5,
+  "flags": "HD-01,HD-02,HD-03,HD-04,HD-05,HD-06,HD-07,HD-08",
+  "spec": "A support helpdesk. People search and page through tickets, open a new ticket with a subject (up to 120 characters) and their email and get a confirmation with the ticket number, sign in with a password, read popular help articles on the home page, and see their account page only when signed in."
+}

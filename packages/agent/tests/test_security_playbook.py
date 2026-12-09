@@ -85,8 +85,14 @@ def test_each_case_declares_expected_behaviour_without_silencing_the_http_oracle
 
 
 def test_logged_out_probe_is_one_case_not_one_per_element():
-    catalog = [_el(f"b{i}", "button", f"Button {i}") for i in range(12)]
-    assert len(_security_cases(catalog)["security-logged-out-protected"]) == 1
+    catalog = [_el(f"b{i}", "button", f"Button {i}") for i in range(12)] + [_el("in", "link", "Sign in")]
+    [case] = _security_cases(catalog)["security-logged-out-protected"]
+    assert "Button" not in case.description and "/account" in case.description
+
+
+def test_account_route_is_not_guessed_on_an_app_without_accounts():
+    catalog = [_el("b", "button", "Add Cold Brew Coffee to basket"), _el("d", "link", "Today's deals")]
+    assert not _security_cases(catalog).get("security-logged-out-protected")
 
 
 def test_private_links_are_followed_but_ordinary_links_are_not():
@@ -298,8 +304,8 @@ def test_clean_shop_without_an_account_route_is_not_a_false_positive(tmp_path):
     """Regression: the /account probe used to fail on apps where that route is a 404."""
     with demo_app("demo-shop", "none") as url:
         results = _for(run_security_cases(url, tmp_path, "shop-probe", only="logged-out"), "security-logged-out-protected")
-    [(verdict, findings)] = results.values()
-    assert verdict == "PASS" and findings == []
+    # The shop has a "My orders" link, so the probe runs; on the clean build it must pass.
+    assert all(verdict == "PASS" and findings == [] for verdict, findings in results.values())
 
 
 # ------------------------------------------------- each injection check against its vulnerability
