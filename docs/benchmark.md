@@ -7,7 +7,7 @@ The benchmark measures how many planted bugs Argus finds and how much noise it r
 | File | What it holds |
 |---|---|
 | `benchmarks/manifest.schema.json` | JSON Schema for a manifest (draft 2020-12). |
-| `benchmarks/manifest.json` | The **dev** split: 48 planted bugs, with source locations. |
+| `benchmarks/manifest.json` | The **dev** split: 53 planted bugs, with source locations. |
 | Private held-out manifest (not in this repo) | The **held-out** split, same schema, **no `source` field** (the schema rejects one). Kept by the benchmark lead. |
 | `benchmarks/classes.json` | The bug classes Argus claims: for each, its detector, planted bugs, claim status and the signals that identify it. |
 | `benchmarks/overrides.json` | Human decisions that beat the matching rule. |
@@ -66,7 +66,7 @@ python benchmarks/scripts/classes_report.py --check            # exit 1 if the c
 
 The report prints the proven, built-unproven and planned counts, a row per class with its latest-run evidence (`found/bugs`), and the counts per family.
 
-## The 48 dev bugs
+## The 53 dev bugs
 
 | ID | App | Class | Layer |
 |---|---|---|---|
@@ -81,6 +81,8 @@ The report prints the proven, built-unproven and planned counts, a row per class
 | HD-09 | demo-helpdesk | idor | BE |
 | HD-10 | demo-helpdesk | stored-xss | FE |
 | HD-11 | demo-helpdesk | session-not-expired | BE |
+| HD-12 | demo-helpdesk | whitespace-only-accepted | BE |
+| HD-13 | demo-helpdesk | rtl-text-broken | BE |
 | SH-01 | demo-shop | broken-image | BE |
 | SH-02 | demo-shop | wrong-total | BE |
 | SH-03 | demo-shop | failure-behind-success | BE |
@@ -93,6 +95,9 @@ The report prints the proven, built-unproven and planned counts, a row per class
 | SH-10 | demo-shop | reflected-xss | FE |
 | SH-11 | demo-shop | server-error-on-input | BE |
 | SH-12 | demo-shop | auth-bypass | BE |
+| SH-13 | demo-shop | bad-number-accepted | BE |
+| SH-14 | demo-shop | invalid-email-accepted | BE |
+| SH-15 | demo-shop | unicode-corrupted | BE |
 | BUG-FN-01 | sample-realworld | double-count | BE |
 | BUG-FN-02 | sample-realworld | invalid-email-accepted | BE |
 | BUG-FN-03 | sample-realworld | server-error-on-input | BE |
@@ -119,7 +124,7 @@ The report prints the proven, built-unproven and planned counts, a row per class
 | TR-05 | temporal-rig | focus-menu | FE |
 | TR-06 | temporal-rig | focus-lost | FE |
 
-All 48 are **dev**: every one was seen while Argus was being built. Held-out bugs must be planted by someone who is not tuning the agent, and kept out of this repo until the final measurement.
+All 53 are **dev**: every one was seen while Argus was being built. Held-out bugs must be planted by someone who is not tuning the agent, and kept out of this repo until the final measurement.
 
 ## Matching rule
 

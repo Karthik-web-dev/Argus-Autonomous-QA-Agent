@@ -97,6 +97,7 @@ def define_check(
                                          or "field_type" not in element.state)
               and not element.state.get("readonly")) and
              (flow != "stored_payload" or _submit_for(elements, element) is not None) and
+             (flow != "saved_text" or _shows_saved_text(elements, element)) and
              (flow != "filter_zero" or _is_search_field(element)) and
              (family != "submit" or any(word in element.name.casefold()
                                         for word in ("submit", "save", "create", "publish", "register", "comment", "post"))) and
@@ -185,6 +186,22 @@ def define_check(
             steps = [Step(action="fill", locator=target.semantic_locator, value=value or ""),
                      Step(action="press", locator=target.semantic_locator, value="Enter"),
                      Step(action="wait", timeout_ms=250), Step(action="assert_no_new_console_errors")]
+        elif flow == "rejected":
+            # Submit the bad value for real (the other fields valid) and judge what the app
+            # does with it: refused, or saved with an error shown, passes; saved silently fails.
+            submit = _submit_for(elements, target) or _any_button_for(elements, target)
+            steps = [*_sibling_fills(elements, target),
+                     Step(action="fill", locator=target.semantic_locator, value=value or ""),
+                     Step(action="assert_input_rejected", locator=target.semantic_locator,
+                          value=submit.semantic_locator if submit is not None else None)]
+        elif flow == "saved_text":
+            # Save text the app should keep exactly, then look for it on the page.
+            submit = _submit_for(elements, target)
+            steps = [*_sibling_fills(elements, target),
+                     Step(action="fill", locator=target.semantic_locator, value=value or ""),
+                     Step(action="click", locator=submit.semantic_locator if submit is not None else ""),
+                     Step(action="wait", timeout_ms=600),
+                     Step(action="assert_text_preserved", value=value or "")]
         elif flow == "invalid":
             # Fill the other fields validly, so only the target can block the submission.
             steps = [*_sibling_fills(elements, target),
@@ -296,6 +313,23 @@ def _submit_for(elements: Sequence[ElementCatalogEntry], target: ElementCatalogE
                  if element.visible and element.enabled and element.role.casefold() == "button"
                  and element.form_group == target.form_group
                  and any(word in element.name.casefold() for word in _SUBMIT_WORDS)), None)
+
+
+def _any_button_for(elements: Sequence[ElementCatalogEntry], target: ElementCatalogEntry) -> ElementCatalogEntry | None:
+    """Any button in the same form as ``target`` ("Add to basket", "Subscribe", ...)."""
+    if target.form_group is None:
+        return None
+    return next((element for element in elements
+                 if element.visible and element.enabled and element.role.casefold() == "button"
+                 and element.form_group == target.form_group), None)
+
+
+def _shows_saved_text(elements: Sequence[ElementCatalogEntry], target: ElementCatalogEntry) -> bool:
+    """A single-line text field in a form that creates or saves something, so what is typed
+    is likely shown back (a title, a name). Not search, email, password or long text."""
+    field_type = str(target.state.get("field_type") or "text")
+    return (target.role.casefold() == "textbox" and field_type == "text"
+            and not _is_search_field(target) and _submit_for(elements, target) is not None)
 
 
 def _tabs_to_submit(elements: Sequence[ElementCatalogEntry], target: ElementCatalogEntry) -> int:

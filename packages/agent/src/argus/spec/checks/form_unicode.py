@@ -6,8 +6,9 @@ CHECK = define_check(
     category="forms",
     family="form",
     action="fill",
-    value="Zoë 李 😊",
-    expected="Unicode input is accepted or rejected according to the field contract without encoding loss.",
-    flow="preserve",
+    # "Qa7" is a plain-ASCII marker: if it comes back without the rest, the text was mangled.
+    value="Qa7 Zoë 李 😊",
+    expected="Text with accents, CJK and emoji is saved and shown back exactly, without encoding loss.",
+    flow="saved_text",
 )
 

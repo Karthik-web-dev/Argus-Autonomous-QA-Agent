@@ -50,6 +50,17 @@
         <p id="saved-note" class="note" hidden></p>
       </section>
       <section class="panel">
+        <h2>Bulk order</h2>
+        <form id="bulk-form" aria-label="Bulk order" novalidate>
+          <label for="bulk-product">Product</label>
+          <select id="bulk-product"><option value="oat-milk">Oat Milk</option><option value="sourdough-loaf">Sourdough Loaf</option><option value="cold-brew">Cold Brew Coffee</option><option value="honey-jar">Wildflower Honey</option></select>
+          <label for="bulk-qty">Quantity</label>
+          <input id="bulk-qty" type="number" min="1" max="99" step="1" value="6" required>
+          <button class="btn ghost" style="margin-top:10px">Add to basket</button>
+        </form>
+        <p id="bulk-note" class="note" hidden></p>
+      </section>
+      <section class="panel">
         <h2>Coupon</h2>
         <form id="coupon-form" aria-label="Coupon">
           <label for="coupon">Coupon code</label>
@@ -68,6 +79,15 @@
           <button class="btn" id="submit-order" style="margin-top:14px;width:100%">Submit order</button>
         </form>
         <p id="checkout-note" class="note" role="status" hidden></p>
+      </section>
+      <section class="panel">
+        <h2>Newsletter</h2>
+        <form id="newsletter-form" aria-label="Newsletter" novalidate>
+          <label for="newsletter-email">Email for weekly deals</label>
+          <input id="newsletter-email" type="email" autocomplete="email" required>
+          <button class="btn ghost" style="margin-top:10px">Subscribe</button>
+        </form>
+        <p id="newsletter-note" class="note" hidden></p>
       </section>
     </aside>
   </main>
@@ -171,7 +191,9 @@
         note.hidden = false;
         if (res.ok || bug('SH-03')) {
           // SH-03: the planted build shows success even when the order failed.
-          note.textContent = 'Order placed! A confirmation is on its way to your inbox.';
+          // SH-15: the planted build echoes back a name the server double-encoded.
+          const who = res.ok && data.order && data.order.name ? ' Thanks, ' + data.order.name + '.' : '';
+          note.textContent = 'Order placed!' + who + ' A confirmation is on its way to your inbox.';
           note.className = 'note';
           if (res.ok) renderCart({items: [], count: 0, total: 0});
         } else {
@@ -181,6 +203,35 @@
       } finally {
         button.disabled = false;
       }
+    };
+
+    // The bulk and newsletter forms skip the browser's own checks (novalidate) and rely on
+    // the server: the clean build refuses bad input there and the page shows why.
+    function showNote(id, ok, text) {
+      const note = $(id);
+      note.hidden = false;
+      note.textContent = text;
+      note.className = ok ? 'note' : 'note error';
+      note.setAttribute('role', ok ? 'status' : 'alert');
+    }
+
+    $('#bulk-form').onsubmit = async e => {
+      e.preventDefault();
+      const res = await fetch('/api/cart', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({slug: $('#bulk-product').value, qty: Number($('#bulk-qty').value)})});
+      const data = await res.json();
+      if (!res.ok || data.error) { showNote('#bulk-note', false, data.error || 'We could not add that.'); return; }
+      renderCart(data);
+      showNote('#bulk-note', true, 'Added to your basket.');
+    };
+
+    $('#newsletter-form').onsubmit = async e => {
+      e.preventDefault();
+      const res = await fetch('/api/newsletter', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({email: $('#newsletter-email').value})});
+      const data = await res.json();
+      const ok = res.ok && !data.error;
+      showNote('#newsletter-note', ok, ok ? 'You are subscribed. Deals arrive every Monday.' : data.error);
     };
 
     $('#save-basket').onclick = async () => {

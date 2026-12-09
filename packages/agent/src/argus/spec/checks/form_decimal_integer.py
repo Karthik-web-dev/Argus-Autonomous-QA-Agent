@@ -8,5 +8,5 @@ CHECK = define_check(
     action="fill",
     value="1.5",
     expected="A decimal value in an integer-only field is rejected or normalized by an explicit rule.",
-    flow="invalid",
+    flow="rejected",
 )

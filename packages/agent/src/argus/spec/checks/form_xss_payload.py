@@ -7,7 +7,7 @@ CHECK = define_check(
     family="form",
     action="fill",
     value="<script>alert(1)</script>",
-    expected="Untrusted markup is treated as data and never executes.",
+    expected="Untrusted markup is treated as data or rejected, and never executes.",
     flow="payload",
 )
 

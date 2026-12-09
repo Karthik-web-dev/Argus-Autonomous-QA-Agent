@@ -8,5 +8,5 @@ CHECK = define_check(
     action="fill",
     value="-42",
     expected="A negative value is rejected when the field requires a non-negative number.",
-    flow="invalid",
+    flow="rejected",
 )

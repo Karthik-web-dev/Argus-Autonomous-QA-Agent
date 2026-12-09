@@ -21,13 +21,13 @@ locators from that catalog and validate as shared `TestCase` contracts.
 | `form-max-length` | Maximum text length | Text input exists; excessive input is rejected without corruption. |
 | `form-max-length-1024` | 1024-character text length | Text input exists; long input follows the documented field limit. |
 | `form-max-length-10000` | 10000-character text length | Text input exists; long input is handled without a crash or corruption. |
-| `form-unicode` | Unicode input | Text input exists; Unicode is handled without encoding loss. |
-| `form-rtl-text` | Right-to-left text | Text input exists; right-to-left text remains intact and readable. |
+| `form-unicode` | Unicode input | A one-line text field in a form that creates or saves something; `Qa7 Zoë 李 😊` is saved and must come back exactly (`assert_text_preserved`). The ASCII marker `Qa7` showing without the rest means the text was mangled; no marker at all means the field is not shown, so the case is inconclusive. |
+| `form-rtl-text` | Right-to-left text | Same as `form-unicode` with `Qa7 مرحبا بالعالم`: Arabic text must not be reversed, clipped or stripped when saved. |
 | `form-negative-zero` | Negative and zero values | Text input exists; numeric boundary rules are respected. |
-| `form-negative-number` | Negative number in a non-negative field | Text input exists; negative values follow the field's range rule. |
+| `form-negative-number` | Negative number in a non-negative field | A number field with `min >= 0`; `-42` is submitted for real and must be refused, or saved with a visible error (`assert_input_rejected`). |
 | `form-zero-number` | Zero numeric value | Text input exists; zero is handled at the lower boundary. |
-| `form-decimal-integer` | Decimal in an integer field | Text input exists; decimals follow an explicit integer-field rule. |
-| `form-whitespace-only` | Whitespace-only input | Text input exists; whitespace is normalized or rejected consistently. |
+| `form-decimal-integer` | Decimal in an integer field | A whole-number field (`step` 1); `1.5` is submitted and must be refused, or saved with a visible error (`assert_input_rejected`). |
+| `form-whitespace-only` | Whitespace-only input | A required field; only spaces are submitted and must be refused, not saved as if filled in (`assert_input_rejected`). |
 | `form-xss-payload` | XSS-shaped input | Text input exists; markup is treated as data. |
 | `form-sql-payload` | SQL-shaped input | Text input exists; SQL-shaped text is treated as ordinary input. |
 | `form-double-submit` | Double submission | A submit control exists; it receives one rapid double-click to check for duplicate mutations. |
@@ -38,7 +38,7 @@ locators from that catalog and validate as shared `TestCase` contracts.
 | `form-mobile-viewport` | Mobile viewport form layout | A text input is exercised after resizing to 375×667. |
 | `form-throttled-network` | Throttled network submission | A text input is filled and its form's submit control is clicked under a 3G profile. |
 | `form-offline-toggle` | Offline toggle during request | A text input is filled, connectivity is disabled before submission, then restored after the request window. |
-| `form-invalid-email` | Invalid email address | Text input exists; invalid email is rejected accessibly. |
+| `form-invalid-email` | Invalid email address | An email field; `not-an-email` is submitted and must be refused, or saved with a visible error (`assert_input_rejected`). |
 | `form-numeric-boundary` | Numeric boundary values | Text input exists; bounds are enforced without overflow. |
 | `form-duplicate-submit` | Rapid duplicate submit | Action control exists; repeated activation produces one operation. |
 | `form-preserve-valid-input` | Preserve input after validation error | Text input exists; valid fields retain values after another field fails. |

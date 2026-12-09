@@ -29,7 +29,7 @@ _DEFAULT_BASE_URL = "http://127.0.0.1:3100"
 _PLAYWRIGHT_VERSION = "^1.63.0"
 
 _DATA_PLACEHOLDER = re.compile(
-    r"\{\{\s*(unique|token|email|username|display_name)\s*\}\}",
+    r"\{\{\s*(unique|token|email|username|display_name|whitespace)\s*\}\}",
     re.IGNORECASE,
 )
 _DATA_FIELD = {
@@ -38,6 +38,7 @@ _DATA_FIELD = {
     "email": "testData.email",
     "username": "testData.username",
     "display_name": "testData.displayName",
+    "whitespace": "'   \\t  '",
 }
 
 _HTML_TAGS = (
@@ -869,6 +870,45 @@ def _emit_step(step: Step) -> list[str]:
             f"    await page.waitForLoadState('networkidle', {{ timeout: {min(timeout, 2000)} }}).catch(() => page.waitForTimeout(250));",
             "    expect(argusMutations.slice(beforeEmptyAction), 'Expected an empty state not to be saved').toEqual([]);",
             "  }",
+        ]
+    if action == "assert_input_rejected" and target:
+        submit = _render_locator(step.value, apply_first=True) if step.value else ""
+        trigger = (f"  await {submit}.click({{ timeout: {timeout} }});" if submit
+                   else f"  await {target}.press('Enter', {{ timeout: {timeout} }});")
+        return [
+            "  const acceptedWrites: string[] = [];",
+            "  const onWrite = (response: import('@playwright/test').Response) => {",
+            "    const method = response.request().method().toUpperCase();",
+            "    if (['POST', 'PUT', 'PATCH'].includes(method) && response.status() >= 200 && response.status() < 300) {",
+            "      acceptedWrites.push(`${method} ${response.url()} -> HTTP ${response.status()}`);",
+            "    }",
+            "  };",
+            "  page.on('response', onWrite);",
+            trigger,
+            f"  await page.waitForLoadState('networkidle', {{ timeout: {min(timeout, 2000)} }}).catch(() => page.waitForTimeout(250));",
+            "  await page.waitForTimeout(300);",
+            "  page.off('response', onWrite);",
+            "  const errorShown = await page.evaluate(() => [...document.querySelectorAll(",
+            "    '[role=alert], .error, .note.error, .field-error, [aria-invalid=true]')].some((el) => {",
+            "      const box = el.getBoundingClientRect();",
+            "      const shown = box.width > 0 && box.height > 0 && getComputedStyle(el).visibility !== 'hidden';",
+            "      return shown && (el.getAttribute('aria-invalid') === 'true' || (el.textContent ?? '').trim().length > 0);",
+            "    }));",
+            "  expect(acceptedWrites.length > 0 && !errorShown, `Bad input was saved with no error shown: ${acceptedWrites.join(', ')}`).toBe(false);",
+        ]
+    if action == "assert_text_preserved":
+        expected_text = step.value or ""
+        marker = expected_text.split(" ", 1)[0]
+        return [
+            f"  const savedText = {_render_ts_string(expected_text)}.normalize('NFC');",
+            "  let pageText = (await page.locator('body').innerText()).normalize('NFC');",
+            "  if (!pageText.includes(savedText)) {",
+            "    await page.reload({ waitUntil: 'domcontentloaded' });",
+            "    await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => undefined);",
+            "    pageText = (await page.locator('body').innerText()).normalize('NFC');",
+            "  }",
+            f"  test.skip(!pageText.includes({_render_ts_string(marker)}), 'The saved text is not shown on the page.');",
+            "  expect(pageText, 'Saved text must come back unchanged').toContain(savedText);",
         ]
     if action == "assert_keyboard_submit":
         return ["  expect(argusMutations.slice(argusRequestBaseline).length).toBeGreaterThan(0);"]

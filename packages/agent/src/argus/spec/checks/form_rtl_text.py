@@ -6,7 +6,8 @@ CHECK = define_check(
     category="forms",
     family="form",
     action="fill",
-    value="مرحبا بالعالم",
-    expected="Right-to-left text remains intact and readable in the field and resulting view.",
-    flow="preserve",
+    # "Qa7" is a plain-ASCII marker: if it comes back without the rest, the text was lost.
+    value="Qa7 مرحبا بالعالم",
+    expected="Right-to-left text is saved and shown back intact: not reversed, clipped or stripped.",
+    flow="saved_text",
 )

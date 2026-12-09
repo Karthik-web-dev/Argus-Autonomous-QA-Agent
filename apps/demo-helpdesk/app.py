@@ -30,7 +30,7 @@ class BugRegistry:
 
 
 ALL_BUGS = ["HD-01", "HD-02", "HD-03", "HD-04", "HD-05", "HD-06", "HD-07", "HD-08",
-            "HD-09", "HD-10", "HD-11"]
+            "HD-09", "HD-10", "HD-11", "HD-12", "HD-13"]
 BUGS = BugRegistry(os.getenv("BUGS"))
 LOCK = threading.RLock()
 PAGE_SIZE = 5
@@ -207,7 +207,13 @@ class Handler(BaseHTTPRequestHandler):
                 sessions[token] = email
             self._send(200, {"user": {"email": email}}, cookie=f"relay_session={token}; Path=/; HttpOnly; SameSite=Lax")
         elif path == "/api/tickets":
-            subject = str(data.get("subject", "")).strip()
+            raw_subject = str(data.get("subject", ""))
+            # HD-12 (planted): checks the raw value, so a subject of only spaces counts as filled in.
+            subject = raw_subject if BUGS.bug("HD-12") else raw_subject.strip()
+            if BUGS.bug("HD-13"):
+                # Planted: the subject goes through a Latin-1 column, so Arabic, Hebrew and
+                # other non-Latin text is silently dropped ("Qa7 مرحبا" is saved as "Qa7").
+                subject = subject.encode("latin-1", "ignore").decode("latin-1").rstrip()
             email = str(data.get("email", "")).strip()
             if not subject or "@" not in email:
                 self._send(400, {"error": "A subject and a valid email are required."})

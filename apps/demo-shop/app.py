@@ -31,7 +31,9 @@ class BugRegistry:
 
 
 ALL_BUGS = ["SH-01", "SH-02", "SH-03", "SH-04", "SH-05", "SH-06", "SH-07", "SH-08", "SH-09",
-            "SH-10", "SH-11", "SH-12"]
+            "SH-10", "SH-11", "SH-12", "SH-13", "SH-14", "SH-15"]
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+newsletter: list[str] = []
 BUGS = BugRegistry(os.getenv("BUGS"))
 LOCK = threading.RLock()
 PRODUCTS = [
@@ -51,6 +53,7 @@ def reset_state() -> None:
         carts.clear()
         saved_baskets.clear()
         orders.clear()
+        newsletter.clear()
 
 
 def cart_view(sid: str) -> dict:
@@ -189,10 +192,29 @@ class Handler(BaseHTTPRequestHandler):
             if not any(product["slug"] == slug for product in PRODUCTS):
                 self._send(404, {"error": "Unknown product"})
                 return
+            qty = data.get("qty", 1)
+            whole = isinstance(qty, int) and not isinstance(qty, bool)
+            if not BUGS.bug("SH-13") and not (whole and 1 <= qty <= 99):
+                # Refused in a 200 body, like saved baskets: a 4xx would also log a console error.
+                self._send(200, {"error": "Quantity must be a whole number from 1 to 99."})
+                return
+            if not isinstance(qty, (int, float)) or isinstance(qty, bool):
+                qty = 1
             with LOCK:
                 cart = carts.setdefault(sid, {})
-                cart[slug] = cart.get(slug, 0) + 1
+                # SH-13 (planted): any number is added as-is, so -42 or 1.5 lands in the basket.
+                cart[slug] = cart.get(slug, 0) + qty
             self._send(200, cart_view(sid))
+        elif path == "/api/newsletter":
+            email = str(data.get("email", "")).strip()
+            # SH-14 (planted): only checks that something was typed, so "not-an-email" subscribes.
+            valid = bool(email) if BUGS.bug("SH-14") else bool(EMAIL.match(email))
+            if not valid:
+                self._send(200, {"error": "Enter a valid email address, like name@example.com."})
+                return
+            with LOCK:
+                newsletter.append(email)
+            self._send(201, {"subscribed": email})
         elif path == "/api/saved-baskets":
             with LOCK:
                 empty = not any(carts.get(sid, {}).values())
@@ -220,11 +242,14 @@ class Handler(BaseHTTPRequestHandler):
                 # Planted: the inventory call fails, but the UI still reports success.
                 self._send(500, {"error": "Inventory service unavailable"})
                 return
+            if BUGS.bug("SH-15"):
+                # Planted: the name is stored through a Latin-1 column, so "Zoë" comes back "ZoÃ«".
+                name = name.encode("utf-8").decode("latin-1")
             with LOCK:
                 order = {"id": len(orders) + 1001, "name": name, "email": email, "cart": cart_view(sid)}
                 orders.append(order)
                 carts.pop(sid, None)
-            self._send(201, {"order": {"id": order["id"]}})
+            self._send(201, {"order": {"id": order["id"], "name": name}})
         else:
             self._send(404, {"error": "Not found"})
 
