@@ -6,9 +6,10 @@ import os
 import re
 import threading
 import uuid
+from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 
 class BugRegistry:
@@ -29,7 +30,8 @@ class BugRegistry:
         return [bug_id for bug_id in ALL_BUGS if self.bug(bug_id)]
 
 
-ALL_BUGS = ["SH-01", "SH-02", "SH-03", "SH-04", "SH-05", "SH-06", "SH-07", "SH-08", "SH-09"]
+ALL_BUGS = ["SH-01", "SH-02", "SH-03", "SH-04", "SH-05", "SH-06", "SH-07", "SH-08", "SH-09",
+            "SH-10", "SH-11", "SH-12"]
 BUGS = BugRegistry(os.getenv("BUGS"))
 LOCK = threading.RLock()
 PRODUCTS = [
@@ -110,6 +112,11 @@ class Handler(BaseHTTPRequestHandler):
     def _page(self, status: int, title: str, body: str) -> None:
         self._send(status, PAGE.format(title=title, body=body).encode(), "text/html; charset=utf-8")
 
+    def _cross_site(self) -> bool:
+        """A state-changing request whose Origin is another site (a forged cross-site request)."""
+        origin = self.headers.get("Origin")
+        return bool(origin) and urlparse(origin).netloc != self.headers.get("Host", "")
+
     def _body(self) -> dict:
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -118,13 +125,24 @@ class Handler(BaseHTTPRequestHandler):
             return {}
 
     def do_GET(self) -> None:  # noqa: N802
-        path = urlparse(self.path).path
+        parsed = urlparse(self.path)
+        path = parsed.path
         if path == "/":
             html = Path(__file__).with_name("index.html").read_text(encoding="utf-8")
             html = html.replace("/*BUGS*/[]", json.dumps(BUGS.enabled()))
             self._send(200, html.encode(), "text/html; charset=utf-8")
         elif path == "/deals" and not BUGS.bug("SH-07"):
             self._page(200, "Today's deals", "Use code SAVE10 at checkout for 10% off your basket.")
+        elif path == "/orders":
+            if not BUGS.bug("SH-12"):
+                self._page(200, "Your orders", "Please sign in to see your order history.")
+                return
+            # Planted: the order-history page skips its sign-in check and lists every
+            # customer's orders to anyone who follows the "My orders" link.
+            with LOCK:
+                rows = "".join(f"<li>Order #{o['id']}: {escape(o['name'])} &lt;{escape(o['email'])}&gt;, "
+                               f"{o['cart']['count']} items</li>" for o in orders)
+            self._page(200, "Your orders", f"Recent orders:</p><ul>{rows or '<li>No orders yet.</li>'}</ul><p>")
         elif path == "/help":
             self._page(200, "Help", "Orders ship within two working days. Contact help@pantry.test with questions.")
         elif path == "/favicon.ico":
@@ -136,8 +154,15 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._send(200, product_svg(product), "image/svg+xml")
         elif path == "/api/products":
+            q = parse_qs(parsed.query).get("q", [""])[0].strip().lower()
+            if BUGS.bug("SH-11") and "'" in q:
+                # Planted: the search term is pasted into a SQL string, so a quote breaks it.
+                self._send(500, {"error": "sqlite3.OperationalError: unrecognized token: \"'\" (near the search term)"})
+                return
             products = []
             for product in PRODUCTS:
+                if q and q not in product["name"].lower():
+                    continue
                 image = f"/static/img/{product['slug']}.svg"
                 if BUGS.bug("SH-01") and product["slug"] == "sourdough-loaf":
                     image = "/static/img/sourdough-loaf.png"  # Planted: asset was never uploaded.
@@ -157,6 +182,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/__test/reset":
             reset_state()
             self._send(204)
+        elif self._cross_site():
+            self._send(403, {"error": "Cross-site request refused"})
         elif path == "/api/cart":
             slug = str(data.get("slug", ""))
             if not any(product["slug"] == slug for product in PRODUCTS):

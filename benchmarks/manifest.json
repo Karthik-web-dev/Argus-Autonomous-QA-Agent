@@ -26,7 +26,7 @@
       "flag": "BUGS=HD-01",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 107
+        "line": 108
       }
     },
     {
@@ -51,7 +51,7 @@
       "flag": "BUGS=HD-02",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 141
+        "line": 148
       }
     },
     {
@@ -76,7 +76,7 @@
       "flag": "BUGS=HD-03",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 127
+        "line": 134
       }
     },
     {
@@ -104,7 +104,7 @@
       "flag": "BUGS=HD-04",
       "source": {
         "file": "apps/demo-helpdesk/app.py",
-        "line": 169
+        "line": 215
       }
     },
     {
@@ -129,7 +129,7 @@
       "flag": "BUGS=HD-05",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 148
+        "line": 155
       }
     },
     {
@@ -154,7 +154,7 @@
       "flag": "BUGS=HD-06",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 100
+        "line": 101
       }
     },
     {
@@ -179,7 +179,7 @@
       "flag": "BUGS=HD-07",
       "source": {
         "file": "apps/demo-helpdesk/app.py",
-        "line": 112
+        "line": 130
       }
     },
     {
@@ -206,7 +206,92 @@
       "flag": "BUGS=HD-08",
       "source": {
         "file": "apps/demo-helpdesk/app.py",
-        "line": 138
+        "line": 173
+      }
+    },
+    {
+      "id": "HD-09",
+      "app": "demo-helpdesk",
+      "class": "idor",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P0",
+      "title": "Any visitor can read another customer's ticket by its number",
+      "routes": [
+        "/",
+        "/api/tickets"
+      ],
+      "trigger_steps": [
+        "Open the home page",
+        "Request GET /api/tickets/2040 with no session"
+      ],
+      "expected": "401 without a session; 404 for a ticket owned by someone else",
+      "actual": "200 with the ticket, including its owner's email and description",
+      "oracle": [
+        "security-idor"
+      ],
+      "flag": "BUGS=HD-09",
+      "source": {
+        "file": "apps/demo-helpdesk/app.py",
+        "line": 159
+      }
+    },
+    {
+      "id": "HD-10",
+      "app": "demo-helpdesk",
+      "class": "stored-xss",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P1",
+      "title": "A ticket's description runs as HTML in the ticket list",
+      "routes": [
+        "/",
+        "POST /api/tickets"
+      ],
+      "trigger_steps": [
+        "Sign in",
+        "Create a ticket whose description is <img src=x onerror=alert(1)>",
+        "Open the ticket list"
+      ],
+      "expected": "The description preview is shown as text",
+      "actual": "The preview injects the markup and the handler runs",
+      "oracle": [
+        "security-stored-xss"
+      ],
+      "flag": "BUGS=HD-10",
+      "source": {
+        "file": "apps/demo-helpdesk/index.html",
+        "line": 120
+      }
+    },
+    {
+      "id": "HD-11",
+      "app": "demo-helpdesk",
+      "class": "session-not-expired",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P1",
+      "title": "Signing out leaves the server session alive",
+      "routes": [
+        "/",
+        "/account",
+        "POST /api/session/logout"
+      ],
+      "trigger_steps": [
+        "Sign in",
+        "Note the relay_session cookie",
+        "Click Sign out",
+        "Open /account with the old cookie"
+      ],
+      "expected": "The old cookie no longer signs anyone in",
+      "actual": "/account still shows the signed-in email",
+      "oracle": [
+        "security-session-expiry"
+      ],
+      "flag": "BUGS=HD-11",
+      "source": {
+        "file": "apps/demo-helpdesk/app.py",
+        "line": 192
       }
     },
     {
@@ -231,7 +316,7 @@
       "flag": "BUGS=SH-01",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 142
+        "line": 167
       }
     },
     {
@@ -259,7 +344,7 @@
       "flag": "BUGS=SH-02",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 62
+        "line": 64
       }
     },
     {
@@ -287,7 +372,7 @@
       "flag": "BUGS=SH-03",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 192
+        "line": 219
       }
     },
     {
@@ -312,7 +397,7 @@
       "flag": "BUGS=SH-04",
       "source": {
         "file": "apps/demo-shop/index.html",
-        "line": 87
+        "line": 88
       }
     },
     {
@@ -338,7 +423,7 @@
       "flag": "BUGS=SH-05",
       "source": {
         "file": "apps/demo-shop/index.html",
-        "line": 136
+        "line": 152
       }
     },
     {
@@ -364,7 +449,7 @@
       "flag": "BUGS=SH-06",
       "source": {
         "file": "apps/demo-shop/index.html",
-        "line": 172
+        "line": 188
       }
     },
     {
@@ -390,7 +475,7 @@
       "flag": "BUGS=SH-07",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 126
+        "line": 134
       }
     },
     {
@@ -416,7 +501,7 @@
       "flag": "BUGS=SH-08",
       "source": {
         "file": "apps/demo-shop/index.html",
-        "line": 81
+        "line": 82
       }
     },
     {
@@ -442,7 +527,86 @@
       "flag": "BUGS=SH-09",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 172
+        "line": 199
+      }
+    },
+    {
+      "id": "SH-10",
+      "app": "demo-shop",
+      "class": "reflected-xss",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P1",
+      "title": "A shared search link writes ?q= into the page as HTML",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Open /?q=<img src=x onerror=alert(1)>"
+      ],
+      "expected": "'Results for' shows the query as text",
+      "actual": "The heading injects the markup and the handler runs",
+      "oracle": [
+        "security-reflected-xss-url"
+      ],
+      "flag": "BUGS=SH-10",
+      "source": {
+        "file": "apps/demo-shop/index.html",
+        "line": 136
+      }
+    },
+    {
+      "id": "SH-11",
+      "app": "demo-shop",
+      "class": "server-error-on-input",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P1",
+      "title": "Searching for a quote returns a SQL error",
+      "routes": [
+        "/",
+        "/api/products"
+      ],
+      "trigger_steps": [
+        "Search products for ' OR '1'='1"
+      ],
+      "expected": "Matching products or 'No results found'",
+      "actual": "GET /api/products returns 500 with a sqlite3.OperationalError message",
+      "oracle": [
+        "security-sql-injection",
+        "http-status"
+      ],
+      "flag": "BUGS=SH-11",
+      "source": {
+        "file": "apps/demo-shop/app.py",
+        "line": 158
+      }
+    },
+    {
+      "id": "SH-12",
+      "app": "demo-shop",
+      "class": "auth-bypass",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P0",
+      "title": "The My orders link opens every customer's order history while logged out",
+      "routes": [
+        "/",
+        "/orders"
+      ],
+      "trigger_steps": [
+        "Open the home page logged out",
+        "Click My orders"
+      ],
+      "expected": "'Please sign in to see your order history.'",
+      "actual": "Recent orders, with customer names and emails, are listed",
+      "oracle": [
+        "security-protected-link"
+      ],
+      "flag": "BUGS=SH-12",
+      "source": {
+        "file": "apps/demo-shop/app.py",
+        "line": 137
       }
     },
     {
@@ -469,7 +633,7 @@
       "flag": "BUGS=BUG-FN-01",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 245
+        "line": 314
       }
     },
     {
@@ -497,7 +661,7 @@
       "flag": "BUGS=BUG-FN-02",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 191
+        "line": 245
       }
     },
     {
@@ -526,7 +690,7 @@
       "flag": "BUGS=BUG-FN-03",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 211
+        "line": 265
       }
     },
     {
@@ -554,7 +718,7 @@
       "flag": "BUGS=BUG-FN-04",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 291
+        "line": 366
       }
     },
     {
@@ -582,7 +746,7 @@
       "flag": "BUGS=BUG-FN-05",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 150
+        "line": 186
       }
     },
     {
@@ -721,7 +885,7 @@
       "flag": "BUGS=BUG-NW-01",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 270
+        "line": 297
       }
     },
     {
@@ -752,7 +916,7 @@
       "flag": "BUGS=BUG-NW-02",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 333
+        "line": 362
       }
     },
     {
@@ -781,7 +945,7 @@
       "flag": "BUGS=BUG-NW-03",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 289
+        "line": 316
       }
     },
     {
@@ -917,6 +1081,59 @@
       "source": {
         "file": "apps/sample-realworld/index.html",
         "line": 70
+      }
+    },
+    {
+      "id": "BUG-SEC-01",
+      "app": "sample-realworld",
+      "class": "open-redirect",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P1",
+      "title": "/login?next= forwards to any address, including other sites",
+      "routes": [
+        "/login"
+      ],
+      "trigger_steps": [
+        "Open /login?next=https://example.invalid/"
+      ],
+      "expected": "Only local pages are followed; anything else goes to /",
+      "actual": "302 to https://example.invalid/",
+      "oracle": [
+        "security-open-redirect"
+      ],
+      "flag": "BUGS=BUG-SEC-01",
+      "source": {
+        "file": "apps/sample-realworld/app.py",
+        "line": 175
+      }
+    },
+    {
+      "id": "BUG-SEC-02",
+      "app": "sample-realworld",
+      "class": "csrf-state-change",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P1",
+      "title": "State-changing requests from another site are accepted",
+      "routes": [
+        "/",
+        "POST /api/stories/:slug/bookmark",
+        "POST /api/stories/:slug/favorite"
+      ],
+      "trigger_steps": [
+        "Click Bookmark on a story",
+        "Replay the POST with Origin: https://example.invalid"
+      ],
+      "expected": "403 Cross-site request refused",
+      "actual": "200 and the change is saved",
+      "oracle": [
+        "security-csrf-state-change"
+      ],
+      "flag": "BUGS=BUG-SEC-02",
+      "source": {
+        "file": "apps/sample-realworld/app.py",
+        "line": 149
       }
     },
     {

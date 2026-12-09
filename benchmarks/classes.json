@@ -22,7 +22,8 @@
       "description": "User input comes back in the page as live markup, so injected HTML or script runs.",
       "detector": "security-reflected-xss",
       "planted_bugs": [
-        "HD-01"
+        "HD-01",
+        "SH-10"
       ],
       "status": "proven",
       "proven_by": [
@@ -42,7 +43,8 @@
       "description": "A page or action meant for signed-in users works while signed out.",
       "detector": "security-logged-out-protected",
       "planted_bugs": [
-        "HD-07"
+        "HD-07",
+        "SH-12"
       ],
       "status": "proven",
       "proven_by": [
@@ -521,7 +523,8 @@
       "description": "Specific input (quotes, payloads) makes the server return an error.",
       "detector": "form-sql-payload",
       "planted_bugs": [
-        "BUG-FN-03"
+        "BUG-FN-03",
+        "SH-11"
       ],
       "status": "built-unproven",
       "signals": [
@@ -680,7 +683,9 @@
       "title": "Saved input renders as live HTML",
       "description": "Input saved by one user is later rendered as live markup for others.",
       "detector": "security-stored-xss",
-      "planted_bugs": [],
+      "planted_bugs": [
+        "HD-10"
+      ],
       "status": "built-unproven",
       "signals": [
         "security-stored-xss"
@@ -692,7 +697,9 @@
       "title": "Another account's object is reachable",
       "description": "Changing an id in a URL or request exposes another account's data.",
       "detector": "security-idor",
-      "planted_bugs": [],
+      "planted_bugs": [
+        "HD-09"
+      ],
       "status": "built-unproven",
       "signals": [
         "security-idor",
@@ -705,7 +712,9 @@
       "title": "Cross-site request changes state",
       "description": "A state-changing request succeeds without a token proving it came from the app.",
       "detector": "security-csrf-state-change",
-      "planted_bugs": [],
+      "planted_bugs": [
+        "BUG-SEC-02"
+      ],
       "status": "built-unproven",
       "signals": [
         "security-csrf-state-change"
@@ -717,7 +726,9 @@
       "title": "Redirect to an untrusted site",
       "description": "A redirect parameter sends the user to any external site.",
       "detector": "security-open-redirect",
-      "planted_bugs": [],
+      "planted_bugs": [
+        "BUG-SEC-01"
+      ],
       "status": "built-unproven",
       "signals": [
         "security-open-redirect"
@@ -729,7 +740,9 @@
       "title": "Expired session still works",
       "description": "Requests keep succeeding after the session should have expired.",
       "detector": "security-session-expiry",
-      "planted_bugs": [],
+      "planted_bugs": [
+        "HD-11"
+      ],
       "status": "built-unproven",
       "signals": [
         "security-session-expiry"

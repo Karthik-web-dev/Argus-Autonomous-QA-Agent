@@ -56,6 +56,8 @@ BUGS=DEMO docker compose up --build sample-app
 | `BUG-TM-01` | FE | Feed loading spinner never resolves |
 | `BUG-TM-02` | FE | Comment list updates silently (no `aria-live`) |
 | `BUG-VS-01` | FE | Profile canvas stats chart goes stale after updates |
+| `BUG-SEC-01` | BE | `/login?next=` forwards to any address, including other sites (open redirect) |
+| `BUG-SEC-02` | BE | State-changing requests sent from another site are accepted (no CSRF origin check) |
 
 Ground truth for each bug is in `benchmarks/manifest.json`. `packages/agent/tests/test_realworld_bugs.py` checks that every bug appears with its flag on and is gone with it off, and that the clean app passes every journey.
 

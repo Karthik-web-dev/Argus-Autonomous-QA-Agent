@@ -49,7 +49,9 @@ _SIBLING_VALUES = {"email": "argus+{{unique}}@example.test", "password": "Argus-
 _NON_FILLABLE_TYPES = {"button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "select", "submit"}
 _PAGE_CHECKS = {"assert_no_broken_images", "assert_internal_links", "assert_no_console_errors",
                 "assert_empty_state", "assert_no_text_overflow", "assert_pagination_boundaries",
-                "assert_protected_route", "assert_idor_isolation"}
+                "assert_protected_route", "assert_idor_isolation", "assert_no_open_redirect"}
+# Controls whose click changes saved state without destroying anything (for the CSRF check).
+_STATE_CHANGE = re.compile(r"\b(favou?rite|like|bookmark|follow|subscribe|star|vote|save|add)\b", re.IGNORECASE)
 
 
 def define_check(
@@ -80,6 +82,8 @@ def define_check(
               and element.state.get("step_value", "1") == "1") and
              (id != "list-sort-stability" or element.state.get("sort_control") is True) and
              (family != "private_link" or bool(_PRIVATE_LINK.search(element.name))) and
+             (flow != "csrf" or (element.role.casefold() == "button"
+                                 and bool(_STATE_CHANGE.search(element.name)))) and
              (family != "text_input" or (element.state.get("field_type") in _TEXT_FIELD_TYPES
                                          or "field_type" not in element.state)
               and not element.state.get("readonly")) and
@@ -124,6 +128,18 @@ def define_check(
             # Follow the app's own "My account"-style link while logged out.
             steps = [Step(action="click", locator=target.semantic_locator),
                      Step(action="wait", timeout_ms=300), Step(action="assert_protected_route")]
+        elif flow == "csrf":
+            # Make the app send one real state-changing request, then replay it cross-site.
+            steps = [Step(action="click", locator=target.semantic_locator),
+                     Step(action="wait", timeout_ms=500), Step(action="assert_csrf_protected")]
+        elif flow == "session_expiry":
+            # Sign in with throwaway data, then sign out and reuse the old session cookie.
+            steps = [*_sibling_fills(elements, target),
+                     Step(action="fill", locator=target.semantic_locator, value=value or "")]
+            submit = _submit_for(elements, target)
+            steps.append(Step(action="click", locator=submit.semantic_locator) if submit is not None
+                         else Step(action="press", locator=target.semantic_locator, value="Enter"))
+            steps += [Step(action="wait", timeout_ms=600), Step(action="assert_session_invalidated")]
         elif flow == "query_payload":
             query = "&".join(f"{name}={quote(value or '')}" for name in ("q", "search", "query", "s"))
             steps = [Step(action="goto", value=f"?{query}"),

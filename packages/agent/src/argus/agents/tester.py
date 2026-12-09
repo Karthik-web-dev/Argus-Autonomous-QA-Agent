@@ -662,10 +662,22 @@ async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = 
         protected_path = bool(_PROTECTED_PATH.search(path))
         if protected_path and not any(marker in body for marker in denial_markers):
             raise AssertionError(f"Logged-out visitor remained on protected route {path!r} without denial feedback")
-    elif step.action == "assert_idor_isolation":
-        raise TestStepInconclusive(
-            "IDOR needs two authenticated users and a known owned resource ID; this run has no account-pair fixture."
-        )
+    elif step.action in ("assert_idor_isolation", "assert_no_open_redirect",
+                         "assert_csrf_protected", "assert_session_invalidated"):
+        from argus.agents import security_probes
+
+        if step.action == "assert_idor_isolation":
+            await security_probes.assert_idor_isolation(
+                page, session.requests if session is not None else [], TestStepInconclusive)
+        elif step.action == "assert_no_open_redirect":
+            await security_probes.assert_no_open_redirect(page, TestStepInconclusive, timeout_ms=step.timeout_ms)
+        elif step.action == "assert_csrf_protected":
+            if session is None:
+                raise TestStepInconclusive("Request telemetry is unavailable for a CSRF check.")
+            await security_probes.assert_csrf_protected(
+                page, session.requests[request_baseline:], TestStepInconclusive)
+        else:
+            await security_probes.assert_session_invalidated(page, TestStepInconclusive)
     elif step.action == "assert_keyboard_submit":
         if session is None:
             raise TestStepInconclusive("Request telemetry is unavailable for a keyboard-submit check.")

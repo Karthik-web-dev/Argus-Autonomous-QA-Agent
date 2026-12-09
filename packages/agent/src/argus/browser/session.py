@@ -21,6 +21,23 @@ from playwright.async_api import Error as PlaywrightError
 
 BrowserTypeName = Literal["chromium", "firefox", "webkit"]
 DEFAULT_VIEWPORT = {"width": 1280, "height": 720}
+_MUTATION_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+_MAX_KEPT_BODY = 4096
+
+
+def _request_event(request: Any) -> dict[str, Any]:
+    """One request for session telemetry. State-changing requests also keep their body and
+    content type, so a check can replay them (the CSRF check sends one cross-site)."""
+    event: dict[str, Any] = {"url": request.url, "method": request.method,
+                             "resource_type": request.resource_type}
+    if request.method.upper() in _MUTATION_METHODS:
+        try:
+            body = request.post_data
+        except (PlaywrightError, UnicodeDecodeError):
+            body = None
+        event["post_data"] = body[:_MAX_KEPT_BODY] if body else None
+        event["content_type"] = (request.headers or {}).get("content-type", "")
+    return event
 
 
 @dataclass(frozen=True)
@@ -236,9 +253,7 @@ class BrowserSessionFactory:
 
     @staticmethod
     def _attach_listeners(session: BrowserSession, page: Page) -> None:
-        page.on("request", lambda request: session.requests.append({
-            "url": request.url, "method": request.method, "resource_type": request.resource_type,
-        }))
+        page.on("request", lambda request: session.requests.append(_request_event(request)))
         page.on("response", lambda response: session.responses.append({
             "url": response.url, "status": response.status, "ok": response.ok,
         }))

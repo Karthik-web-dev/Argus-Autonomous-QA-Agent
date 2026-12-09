@@ -87,6 +87,7 @@
           <button class="btn" style="width:100%">Sign in</button>
         </form>
         <p id="signin-note" class="note" role="status" hidden></p>
+        <button class="btn" id="sign-out" type="button" style="width:100%" hidden>Sign out</button>
       </section>
     </aside>
   </main>
@@ -112,6 +113,12 @@
         const tr = document.createElement('tr');
         for (const value of ['#' + t.id, t.subject, t.status]) {
           const td = document.createElement('td'); td.textContent = value; tr.append(td);
+        }
+        if (t.preview) {
+          const preview = document.createElement('div'); preview.className = 'muted';
+          // HD-10: the planted build renders the saved description as HTML (stored XSS).
+          if (bug('HD-10')) preview.innerHTML = t.preview; else preview.textContent = t.preview;
+          tr.children[1].append(preview);
         }
         const td = document.createElement('td'); const pill = document.createElement('span');
         pill.className = 'pill'; pill.textContent = t.priority; td.append(pill); tr.append(td);
@@ -184,6 +191,14 @@
       note.hidden = false;
       note.className = res.ok ? 'note' : 'note error';
       note.textContent = res.ok ? 'Signed in as ' + data.user.email : data.error;
+      $('#sign-out').hidden = !res.ok;
+    };
+
+    $('#sign-out').onclick = async () => {
+      await fetch('/api/session/logout', {method: 'POST'});
+      const note = $('#signin-note');
+      note.hidden = false; note.className = 'note'; note.textContent = 'Signed out.';
+      $('#sign-out').hidden = true;
     };
 
     async function loadPopular() {

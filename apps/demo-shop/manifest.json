@@ -38,6 +38,9 @@
     {"id": "SH-09", "class": "judgment", "severity": "P3", "title": "An empty basket can be saved",
      "trigger": "With nothing in the basket, click Save basket for later",
      "expected": "The button is disabled or the save is refused", "actual": "POST /api/saved-baskets returns 201 and 'Saved baskets: 1' is shown",
-     "detected_by": "playbook form-empty-action (assert_empty_action_rejected), confirmed or dismissed by the Red Team against the description"}
+     "detected_by": "playbook form-empty-action (assert_empty_action_rejected), confirmed or dismissed by the Red Team against the description"},
+    {"id": "SH-10", "class": "security", "severity": "P1", "title": "A shared search link writes ?q= into the page as HTML (reflected XSS)", "trigger": "Open /?q=<img src=x onerror=alert(1)>", "expected": "'Results for' shows the query as text", "actual": "The heading injects the markup and the handler runs", "detected_by": "playbook security-reflected-xss-url (assert_no_unsafe_markup)"},
+    {"id": "SH-11", "class": "security", "severity": "P1", "title": "Searching for a quote returns a SQL error", "trigger": "Search products for ' OR '1'='1", "expected": "Matching products or 'No results found'", "actual": "GET /api/products returns 500 with a sqlite3.OperationalError message", "detected_by": "playbook security-sql-injection; http-status oracle"},
+    {"id": "SH-12", "class": "security", "severity": "P0", "title": "My orders shows every customer's order history while logged out", "trigger": "Logged out, click My orders", "expected": "'Please sign in to see your order history.'", "actual": "Recent orders with customer names and emails are listed", "detected_by": "playbook security-protected-link (assert_protected_route)"}
   ]
 }

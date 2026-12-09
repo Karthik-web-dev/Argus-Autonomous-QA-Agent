@@ -19,6 +19,8 @@ Planted functional bugs (all off unless named in ``BUGS``; ``BUGS=DEMO`` turns a
     BUG-TM-01  FE  feed loading spinner never resolves
     BUG-TM-02  FE  comment list updates silently without aria-live
     BUG-VS-01  FE  profile canvas stats chart goes stale after updates
+    BUG-SEC-01 BE  /login?next= forwards to any address, including other sites (open redirect)
+    BUG-SEC-02 BE  state-changing requests from another site are accepted (no CSRF origin check)
 
 The FE bugs are switched in index.html from the ``bugs`` list that /api/stories returns.
 """
@@ -47,7 +49,8 @@ class BugRegistry:
 ALL_BUGS = ("BUG-FN-01", "BUG-FN-02", "BUG-FN-03", "BUG-FN-04", "BUG-FN-05",
             "BUG-FN-06", "BUG-FN-07", "BUG-FN-08", "BUG-FN-09",
             "BUG-NW-01", "BUG-NW-02", "BUG-NW-03", "BUG-NW-04",
-            "BUG-A11Y-01", "BUG-TM-01", "BUG-TM-02", "BUG-VS-01")
+            "BUG-A11Y-01", "BUG-TM-01", "BUG-TM-02", "BUG-VS-01",
+            "BUG-SEC-01", "BUG-SEC-02")
 PAGE_SIZE = 5
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -133,6 +136,21 @@ class Handler(BaseHTTPRequestHandler):
         if payload:
             self.wfile.write(payload)
 
+    def _redirect(self, location: str) -> None:
+        self.send_response(302)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
+    def _refuse_cross_site(self) -> bool:
+        """Answer 403 to a state-changing request sent from another site; True if refused."""
+        origin = self.headers.get("Origin")
+        if BUGS.bug("BUG-SEC-02") or not origin or urlparse(origin).netloc == self.headers.get("Host", ""):
+            return False  # BUG-SEC-02 (planted): no origin check at all
+        self._send(403, {"error": "Cross-site request refused"})
+        return True
+
     def _body(self) -> dict:
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -148,6 +166,13 @@ class Handler(BaseHTTPRequestHandler):
         query = parse_qs(parsed.query)
         if parsed.path in {"/", "/profile"}:
             self._send(200, Path(__file__).with_name("index.html").read_bytes(), "text/html; charset=utf-8")
+        elif parsed.path == "/login":
+            # Links from emails land on /login?next=<page>; there is no separate sign-in page,
+            # so it forwards to the page they asked for.
+            target = query.get("next", ["/"])[0] or "/"
+            local = target.startswith("/") and not target.startswith("//") and "\\" not in target
+            # BUG-SEC-01 (planted): any address is followed, so a crafted link sends people off-site.
+            self._redirect(target if local or BUGS.bug("BUG-SEC-01") else "/")
         elif parsed.path == "/api/stories":
             tag = query.get("topic", [""])[0].lower()
             try:
@@ -206,6 +231,8 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/__test/reset":
             reset_state()
             self._send(204)
+            return
+        if self._refuse_cross_site():
             return
         data = self._body()
         if parsed.path == "/api/users":
@@ -319,6 +346,8 @@ class Handler(BaseHTTPRequestHandler):
         if not match:
             self._send(404, {"error": "Not found"})
             return
+        if self._refuse_cross_site():
+            return
         data = self._body()
         title = str(data.get("title", "")).strip()
         if not title:
@@ -345,6 +374,8 @@ class Handler(BaseHTTPRequestHandler):
         match = re.fullmatch(r"/api/stories/([^/]+)", urlparse(self.path).path)
         if not match:
             self._send(404, {"error": "Not found"})
+            return
+        if self._refuse_cross_site():
             return
         with LOCK:
             slug = unquote(match.group(1))

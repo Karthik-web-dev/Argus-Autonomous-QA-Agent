@@ -36,6 +36,10 @@ _CHECK_PHRASES = {
     "assert_double_submit": "Click it twice quickly and confirm it is only submitted once",
     "assert_empty_action_rejected": "With nothing added yet, click it and confirm it is refused or disabled",
     "assert_mobile_layout": "Confirm nothing is cut off on a phone-sized screen",
+    "assert_idor_isolation": "Open another account's item by its address without signing in and confirm it is refused",
+    "assert_no_open_redirect": "Open the sign-in page with a link to another website and confirm you stay on this site",
+    "assert_csrf_protected": "Repeat that action from another website and confirm it is refused",
+    "assert_session_invalidated": "Sign out, reuse the old session, and confirm you are signed out",
 }
 
 

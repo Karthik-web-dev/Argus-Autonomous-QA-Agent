@@ -55,12 +55,19 @@ def _security_cases(catalog) -> dict[str, list[TestCase]]:
 
 # ------------------------------------------------------------------------- generation
 
+SIGN_IN_FORM = [
+    _el("user", "textbox", "Email", form="login", field_type="email"),
+    _el("pw", "textbox", "Password", form="login", field_type="password"),
+    _el("go", "button", "Sign in", form="login"),
+]
+
 
 def test_every_security_check_emits_security_playbook_cases():
     security_ids = {check.id for check in registered_checks() if check.category == "security"}
     assert {"security-logged-out-protected", "security-protected-link", "security-idor",
             "security-reflected-xss", "security-reflected-xss-url", "security-stored-xss",
-            "security-sql-injection"} <= security_ids
+            "security-sql-injection", "security-open-redirect", "security-csrf-state-change",
+            "security-session-expiry"} <= security_ids
     catalog = [*GUESTBOOK_FORM, _el("acct", "link", "My account")]
     cases = [case for group in _security_cases(catalog).values() for case in group]
     assert cases and {case.category for case in cases} == {"security"} and {c.source for c in cases} == {"playbook"}
@@ -125,6 +132,34 @@ def test_sql_payload_is_submitted_or_entered_when_there_is_no_submit_button():
     entered = _security_cases(search_only)["security-sql-injection"][0]
     assert [s.action for s in entered.steps] == ["fill", "press", "wait"] and entered.steps[1].value == "Enter"
     assert entered.steps[0].value == "' OR '1'='1' --"
+
+
+def test_idor_and_open_redirect_are_one_probe_per_page():
+    catalog = [_el(f"b{i}", "button", f"Button {i}") for i in range(5)]
+    grouped = _security_cases(catalog)
+    assert [[s.action for s in c.steps] for c in grouped["security-idor"]] == [["assert_idor_isolation"]]
+    [redirect] = grouped["security-open-redirect"]
+    assert redirect.steps[-1].action == "assert_no_open_redirect"
+
+
+def test_csrf_targets_only_state_changing_buttons_and_replays_the_request():
+    catalog = [_el("f", "button", "Favorite Welcome"), _el("b", "button", "Bookmark story"),
+               _el("d", "button", "Delete story"), _el("h", "button", "Help"), _el("l", "link", "Add a story")]
+    cases = _security_cases(catalog)["security-csrf-state-change"]
+    assert sorted(c.steps[0].locator for c in cases) == ['role=button[name="Bookmark story"]',
+                                                         'role=button[name="Favorite Welcome"]']
+    assert [s.action for s in cases[0].steps] == ["click", "wait", "assert_csrf_protected"]
+    assert "security-csrf-state-change" not in _security_cases([_el("x", "button", "Address book")])
+
+
+def test_session_expiry_signs_in_then_checks_the_old_session():
+    [case] = _security_cases(SIGN_IN_FORM)["security-session-expiry"]
+    steps = [(s.action, s.locator) for s in case.steps]
+    assert ("fill", 'role=textbox[name="Password"]') in steps
+    assert steps[-3] == ("press", 'role=textbox[name="Password"]')   # Enter submits the form natively
+    assert case.steps[-3].value == "Enter"
+    assert [a for a, _ in steps[-2:]] == ["wait", "assert_session_invalidated"]
+    assert "security-session-expiry" not in _security_cases(GUESTBOOK_FORM)
 
 
 def test_reflected_xss_in_the_query_string_is_one_url_encoded_probe():
@@ -222,7 +257,7 @@ def run_security_cases(url: str, tmp_path: Path, tag: str, only: str | None = No
             _, catalog = await explore(session.page)
             await session.close()
             cases = [case for case in generate(SPEC, catalog) if case.category == "security"
-                     and "security-idor" not in case.id and (only is None or only in case.id)]
+                     and (only is None or only in case.id)]
             semaphore = asyncio.Semaphore(4)
 
             async def one(case: TestCase):
@@ -292,10 +327,75 @@ def test_reflected_xss_in_the_query_string_is_found(tmp_path):
     assert verdict == "FAIL" and any("markup" in f.actual for f in findings)
 
 
+# ------------------------------------------- Bug-01: every planted security bug is found by its check
+
+PLANTED = [
+    ("demo-helpdesk", "HD-09", "security-idor", "private object"),
+    ("demo-helpdesk", "HD-10", "security-stored-xss", "executable script or image markup"),
+    ("demo-helpdesk", "HD-11", "security-session-expiry", "old session cookie"),
+    ("demo-shop", "SH-10", "security-reflected-xss-url", "executable script or image markup"),
+    ("demo-shop", "SH-11", "security-sql-injection", "/api/products returned HTTP 500"),
+    ("demo-shop", "SH-12", "security-protected-link", "protected route"),
+    ("sample-realworld", "BUG-SEC-01", "security-open-redirect", "open redirect"),
+    ("sample-realworld", "BUG-SEC-02", "security-csrf-state-change", "sent from another site"),
+]
+
+
+@pytest.mark.parametrize(("app", "flag", "check_id", "evidence"), PLANTED, ids=[row[1] for row in PLANTED])
+def test_planted_security_bug_is_found_and_absent_when_clean(app, flag, check_id, evidence, tmp_path):
+    with demo_app(app, flag) as url:
+        planted = _for(run_security_cases(url, tmp_path / "on", flag, only=check_id), check_id)
+    findings = [f for _, fs in planted.values() for f in fs]
+    assert planted and any(evidence in f.actual for f in findings), {k: [f.actual for f in v[1]] for k, v in planted.items()}
+    with demo_app(app, "none") as url:
+        clean = _for(run_security_cases(url, tmp_path / "off", f"{flag}-clean", only=check_id), check_id)
+    assert clean and all(verdict == "PASS" and not fs for verdict, fs in clean.values()), clean
+
+
+@contextmanager
+def slow_sign_out_helpdesk(flags: str, delay_s: float = 1.5) -> Iterator[str]:
+    """The helpdesk with a sign-out that answers late, like a slow CI runner."""
+    import importlib.util
+    import time
+
+    path = Path(__file__).parents[3] / "apps" / "demo-helpdesk" / "app.py"
+    loader = importlib.util.spec_from_file_location(f"slow_helpdesk_{flags.replace('-', '_')}", path)
+    module = importlib.util.module_from_spec(loader)
+    loader.loader.exec_module(module)
+    module.BUGS = module.BugRegistry(flags)
+    module.reset_state()
+    original = module.Handler.do_POST
+
+    def do_post(handler):
+        if handler.path.startswith("/api/session/logout"):
+            time.sleep(delay_s)
+        original(handler)
+
+    module.Handler.do_POST = do_post
+    server = ThreadingHTTPServer(("127.0.0.1", 0), module.Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}/"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+@pytest.mark.parametrize(("flags", "verdict"), [("none", "PASS"), ("HD-11", "FAIL")])
+def test_session_expiry_waits_for_a_slow_sign_out(flags, verdict, tmp_path):
+    """Regression (CI): the old cookie was re-checked before the sign-out request reached the server."""
+    with slow_sign_out_helpdesk(flags) as url:
+        results = _for(run_security_cases(url, tmp_path, f"slow-{flags}", only="session-expiry"),
+                       "security-session-expiry")
+    assert [v for v, _ in results.values()] == [verdict], {k: [f.actual for f in v[1]] for k, v in results.items()}
+
+
 # ------------------------------------------------------------- acceptance: zero findings on clean
 
 
-@pytest.mark.parametrize("app", ["guestbook", "demo-shop", "demo-helpdesk"])
+@pytest.mark.parametrize("app", ["guestbook", "demo-shop", "demo-helpdesk", "sample-realworld"])
 def test_zero_findings_from_security_cases_on_clean_apps(app, tmp_path):
     context = guestbook() if app == "guestbook" else demo_app(app, "none")
     with context as url:
