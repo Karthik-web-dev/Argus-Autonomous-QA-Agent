@@ -1058,6 +1058,53 @@
       "planted_bugs": [],
       "status": "planned",
       "signals": []
+    },
+    {
+      "id": "list-detail-mismatch",
+      "family": "data-integrity",
+      "title": "List and detail disagree",
+      "description": "An item's detail view shows a different status or number than its row in the list.",
+      "detector": "cross-view",
+      "planted_bugs": [
+        "HD-27"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "cross-view",
+        "invariant",
+        "data-list-detail-agree"
+      ]
+    },
+    {
+      "id": "duplicate-dom-ids",
+      "family": "data-integrity",
+      "title": "Duplicate element ids",
+      "description": "Two elements share an id, so a label or ARIA reference reaches the wrong one.",
+      "detector": "page-duplicate-ids",
+      "planted_bugs": [
+        "SH-21"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "page-duplicate-ids",
+        "assert_unique_ids",
+        "duplicate-ids"
+      ]
+    },
+    {
+      "id": "spec-claim-unmet",
+      "family": "data-integrity",
+      "title": "Spec claim not met",
+      "description": "Something the spec promises (a banner, a message, a rule) never happens.",
+      "detector": "spec-assertion",
+      "planted_bugs": [
+        "SH-22"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "spec-assertion",
+        "assert"
+      ]
     }
   ],
   "statuses": [

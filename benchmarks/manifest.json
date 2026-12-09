@@ -707,6 +707,34 @@
       }
     },
     {
+      "id": "HD-27",
+      "app": "demo-helpdesk",
+      "class": "list-detail-mismatch",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P2",
+      "title": "A ticket's page shows Closed while the list shows Open",
+      "routes": [
+        "/",
+        "/tickets/<id>",
+        "GET /api/tickets/<id>/summary"
+      ],
+      "trigger_steps": [
+        "Open the home page",
+        "Click View on any ticket"
+      ],
+      "expected": "The ticket page shows the same status as its row",
+      "actual": "The ticket page says Closed",
+      "oracle": [
+        "cross-view"
+      ],
+      "flag": "BUGS=HD-27",
+      "source": {
+        "file": "apps/demo-helpdesk/app.py",
+        "line": 166
+      }
+    },
+    {
       "id": "SH-01",
       "app": "demo-shop",
       "class": "broken-image",
@@ -1241,6 +1269,56 @@
       "source": {
         "file": "apps/demo-shop/app.py",
         "line": 174
+      }
+    },
+    {
+      "id": "SH-21",
+      "app": "demo-shop",
+      "class": "duplicate-dom-ids",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P3",
+      "title": "Two elements share id bulk-product, so the Product label misses its select",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Open the home page"
+      ],
+      "expected": "Every id is unique; the Product label names the select",
+      "actual": "A hint and the select are both id=bulk-product; the select has no label",
+      "oracle": [
+        "page-duplicate-ids"
+      ],
+      "flag": "BUGS=SH-21",
+      "source": {
+        "file": "apps/demo-shop/index.html",
+        "line": 101
+      }
+    },
+    {
+      "id": "SH-22",
+      "app": "demo-shop",
+      "class": "spec-claim-unmet",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P2",
+      "title": "The free-shipping banner never appears for orders over $50",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Add Wildflower Honey to the basket 5 times ($58.75)"
+      ],
+      "expected": "'Free shipping unlocked!' shows in the basket",
+      "actual": "No banner at any total",
+      "oracle": [
+        "spec-assertion"
+      ],
+      "flag": "BUGS=SH-22",
+      "source": {
+        "file": "apps/demo-shop/index.html",
+        "line": 152
       }
     },
     {

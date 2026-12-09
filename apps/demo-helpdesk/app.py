@@ -31,7 +31,7 @@ class BugRegistry:
 
 ALL_BUGS = ["HD-01", "HD-02", "HD-03", "HD-04", "HD-05", "HD-06", "HD-07", "HD-08",
             "HD-09", "HD-10", "HD-11", "HD-12", "HD-13", "HD-14", "HD-15", "HD-16", "HD-17",
-            "HD-18", "HD-19", "HD-20", "HD-21", "HD-22", "HD-23", "HD-24", "HD-25", "HD-26"]
+            "HD-18", "HD-19", "HD-20", "HD-21", "HD-22", "HD-23", "HD-24", "HD-25", "HD-26", "HD-27"]
 BUGS = BugRegistry(os.getenv("BUGS"))
 LOCK = threading.RLock()
 # A dotted domain is required: the browser alone lets "name@localhost" through.
@@ -72,6 +72,19 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>{title} — Relay Support</title>
 <style>body{{font-family:system-ui,sans-serif;max-width:720px;margin:48px auto;padding:0 20px;color:#1f2433}}a{{color:#4b4fd8}}dt{{font-weight:600;margin-top:10px}}</style>
 </head><body><p><a href="/">← Back to Relay Support</a></p><h1>{title}</h1>{body}</body></html>"""
+
+
+TICKET_DETAIL = """<dl><dt>Subject</dt><dd id="t-subject">Loading…</dd><dt>Status</dt><dd id="t-status"></dd>
+<dt>Priority</dt><dd id="t-priority"></dd></dl>
+<script>
+fetch('/api/tickets/TICKET_ID/summary').then(r => r.json()).then(d => {
+  const t = d.ticket;
+  if (!t) { document.getElementById('t-subject').textContent = 'This ticket does not exist.'; return; }
+  document.getElementById('t-subject').textContent = t.subject;
+  document.getElementById('t-status').textContent = t.status;
+  document.getElementById('t-priority').textContent = t.priority;
+});
+</script>"""
 
 
 def _summary(ticket: dict) -> dict:
@@ -140,6 +153,21 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._page(200, "Account", f"<dl><dt>Email</dt><dd>{user}</dd><dt>Plan</dt><dd>Business</dd>"
                                            "<dt>Billing contact</dt><dd>finance@relay.test</dd></dl>")
+        elif match := re.fullmatch(r"/tickets/(\d+)", path):
+            # Public ticket page: the same fields as the list, read from the summary API.
+            ticket_id = int(match.group(1))
+            self._page(200, f"Ticket #{ticket_id}", TICKET_DETAIL.replace("TICKET_ID", str(ticket_id)))
+        elif match := re.fullmatch(r"/api/tickets/(\d+)/summary", path):
+            with LOCK:
+                ticket = next((_summary(t) for t in tickets if t["id"] == int(match.group(1))), None)
+            if ticket is None:
+                self._send(404, {"error": "Ticket not found"})
+                return
+            if BUGS.bug("HD-27"):
+                # Planted: the detail view reads a stale status cache, so every ticket shows
+                # as Closed here while the list (and the real record) says Open, Pending, ...
+                ticket["status"] = "Closed"
+            self._send(200, {"ticket": ticket})
         elif path == "/kb":
             self._page(200, "Knowledge base", "<p>Guides for passwords, two-factor authentication and invoices.</p>")
         elif path == "/favicon.ico":

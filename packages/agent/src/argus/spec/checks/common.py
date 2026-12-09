@@ -59,7 +59,8 @@ _SIBLING_VALUES = {"email": "argus+{{unique}}@example.test", "password": "Argus-
 _NON_FILLABLE_TYPES = {"button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "select", "submit"}
 _PAGE_CHECKS = {"assert_no_broken_images", "assert_internal_links", "assert_no_console_errors",
                 "assert_empty_state", "assert_no_text_overflow", "assert_pagination_boundaries",
-                "assert_protected_route", "assert_idor_isolation", "assert_no_open_redirect"}
+                "assert_protected_route", "assert_idor_isolation", "assert_no_open_redirect",
+                "assert_unique_ids"}
 # Controls whose click changes saved state without destroying anything (for the CSRF check).
 _STATE_CHANGE = re.compile(r"\b(favou?rite|like|bookmark|follow|subscribe|star|vote|save|add)\b", re.IGNORECASE)
 
@@ -136,7 +137,7 @@ def define_check(
         # Page-level checks run once, whatever element anchors them.
         if action in _PAGE_CHECKS or action == "assert_named_control" or flow in {
                 "protected_route", "query_payload", "repeat_add", "page_beyond_last", "large_page",
-                "stale_row", "sort_order", "pages_distinct", "filter_resets_page"}:
+                "stale_row", "sort_order", "pages_distinct", "filter_resets_page", "open_detail"}:
             return found[:1]
         return _spread_across_forms(found)
 
@@ -226,6 +227,11 @@ def define_check(
             next_page = next(element for element in elements if _is_next_page(element))
             steps = [Step(action="assert_filter_resets_page", locator=target.semantic_locator,
                           value=next_page.semantic_locator)]
+        elif flow == "open_detail":
+            # Open one row's detail page; the cross-view oracle then compares the list's
+            # copy of the item with the detail's (both reads are in this case's network log).
+            steps = [Step(action="click", locator=target.semantic_locator),
+                     Step(action="wait", timeout_ms=1500)]
         elif flow == "stale_row":
             steps = [Step(action="assert_stale_row_action", locator=target.semantic_locator)]
         elif flow == "long_name":
@@ -417,11 +423,17 @@ def _is_next_page(element: ElementCatalogEntry) -> bool:
             and bool(_NEXT_PAGE.search(element.name.strip())))
 
 
+# A row's link to its own detail page ("View ticket #2041", "Details", "Open order 12").
+_VIEW_DETAIL = re.compile(r"^\s*(view|open|details?|show|read more)\b", re.IGNORECASE)
+
+
 def _list_check_fits(id: str, flow: str | None, elements: Sequence[ElementCatalogEntry],
                      element: ElementCatalogEntry) -> bool:
     """Extra conditions for the list checks: each needs the list feature it exercises."""
     if flow == "sort_order":
         return element.role.casefold() == "combobox" and bool(_SORT_NAME.search(element.name))
+    if flow == "open_detail":
+        return element.role.casefold() == "link" and bool(_VIEW_DETAIL.search(element.name))
     if flow == "sort_stability":
         return (element.state.get("sort_control") is True
                 or element.role.casefold() == "combobox" and bool(_SORT_NAME.search(element.name)))

@@ -56,6 +56,8 @@ locators from that catalog and validate as shared `TestCase` contracts.
 | `list-zero-result-filter` | Zero-result filter | A text filter is submitted with an unlikely match and the empty-state message is asserted. |
 | `list-malformed-filter` | Malformed filter | Malformed filter text is submitted and new browser errors are rejected. |
 | `list-long-item-name` | Long item names | A text field whose saved value shows in a list: a long name is saved, then its row must not make the page scroll sideways and every control in the row must be on screen and not covered (`assert_long_name_layout`). |
+| `data-list-detail-agree` | List vs detail | A row's View/Details link: opening it lets the invariant oracle's cross-view rule compare the list's copy of the item with the detail's (numbers and status). |
+| `page-duplicate-ids` | Unique ids | Page-level: no element id is used twice, since labels and ARIA references reach only the first (`assert_unique_ids`). |
 | `list-broken-links` | Broken links | Action control exists; links lead to intended in-app destinations. |
 | `list-broken-images` | Broken images | Action control exists; missing images have a useful fallback. |
 | `list-console-errors` | List console errors | Action control exists; interaction has no uncaught console errors. |

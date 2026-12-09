@@ -46,12 +46,14 @@
         <h2 id="cart-heading">Your basket</h2>
         <div id="cart-lines"><p class="empty">Your basket is empty.</p></div>
         <div class="cart-line total"><span id="cart-count">0 items</span><span id="cart-total">Total: $0.00</span></div>
+        <p id="shipping-banner" class="note" role="status" hidden>Free shipping unlocked! Orders over $50 ship free.</p>
         <button class="btn ghost" id="save-basket" type="button" style="margin-top:12px;width:100%">Save basket for later</button>
         <p id="saved-note" class="note" hidden></p>
       </section>
       <section class="panel">
         <h2>Bulk order</h2>
         <form id="bulk-form" aria-label="Bulk order" novalidate>
+          <p id="bulk-hint" style="margin:0 0 8px;color:#6b7280;font-size:13px">Add several of one product at once.</p>
           <label for="bulk-product">Product</label>
           <select id="bulk-product"><option value="oat-milk">Oat Milk</option><option value="sourdough-loaf">Sourdough Loaf</option><option value="cold-brew">Cold Brew Coffee</option><option value="honey-jar">Wildflower Honey</option></select>
           <label for="bulk-qty">Quantity</label>
@@ -94,6 +96,9 @@
   <script>
     const BUGS = new Set(/*BUGS*/[]);
     const bug = id => BUGS.has(id);
+    // SH-21 (planted): the bulk-order hint reuses the select's id, so two elements are
+    // id="bulk-product" and the "Product" label points at the hint, not the select.
+    if (bug('SH-21')) document.getElementById('bulk-hint').id = 'bulk-product';
     const money = n => '$' + n.toFixed(2);
     const $ = s => document.querySelector(s);
     let products = [];
@@ -141,6 +146,10 @@
       }
       $('#cart-count').textContent = cart.count + (cart.count === 1 ? ' item' : ' items');
       $('#cart-total').textContent = 'Total: ' + money(cart.total);
+      const subtotal = cart.items.reduce((sum, item) => sum + item.price * item.qty, 0);
+      // SH-22 (planted): the threshold is in cents but the subtotal is in dollars, so the
+      // free-shipping banner never appears.
+      $('#shipping-banner').hidden = !(bug('SH-22') ? subtotal > 5000 : subtotal > 50);
     }
 
     async function search(q) {
@@ -235,7 +244,7 @@
     $('#bulk-form').onsubmit = async e => {
       e.preventDefault();
       const res = await fetch('/api/cart', {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({slug: $('#bulk-product').value, qty: Number($('#bulk-qty').value)})});
+        body: JSON.stringify({slug: $('#bulk-form select').value, qty: Number($('#bulk-qty').value)})});
       const data = await res.json();
       if (!res.ok || data.error) { showNote('#bulk-note', false, data.error || 'We could not add that.'); return; }
       renderCart(data);
