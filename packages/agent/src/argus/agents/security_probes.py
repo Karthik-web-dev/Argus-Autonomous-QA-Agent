@@ -79,6 +79,11 @@ async def fetch(url: str, *, cookie: str | None = None, timeout: float = 5.0) ->
     return await asyncio.to_thread(_fetch_sync, url, cookie, timeout)
 
 
+def _is_sign_out_response(response: Any) -> bool:
+    request = response.request
+    return request.method != "GET" or request.is_navigation_request()
+
+
 def _json(text: str) -> Any:
     try:
         return json.loads(text)
@@ -294,10 +299,15 @@ async def assert_session_invalidated(page: Page, inconclusive: Callable[[str], E
     for role in ("button", "link"):
         control = page.get_by_role(role, name=_SIGN_OUT)  # type: ignore[arg-type]
         if await control.count():
-            await control.first.click(timeout=5000)
             break
     else:
         raise inconclusive("Signing in showed no sign-out control.")
+    # Wait for the sign-out itself to be answered (a POST/DELETE, or the navigation of a
+    # /logout link). "networkidle" alone returns at once when the page was already idle,
+    # so on a slow machine the old cookie could be re-checked before the server saw it.
+    with suppress(PlaywrightError):
+        async with page.expect_response(_is_sign_out_response, timeout=5000):
+            await control.first.click(timeout=5000)
     with suppress(PlaywrightError):
         await page.wait_for_load_state("networkidle", timeout=2000)
 

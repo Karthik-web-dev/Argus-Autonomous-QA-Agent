@@ -352,6 +352,46 @@ def test_planted_security_bug_is_found_and_absent_when_clean(app, flag, check_id
     assert clean and all(verdict == "PASS" and not fs for verdict, fs in clean.values()), clean
 
 
+@contextmanager
+def slow_sign_out_helpdesk(flags: str, delay_s: float = 1.5) -> Iterator[str]:
+    """The helpdesk with a sign-out that answers late, like a slow CI runner."""
+    import importlib.util
+    import time
+
+    path = Path(__file__).parents[3] / "apps" / "demo-helpdesk" / "app.py"
+    loader = importlib.util.spec_from_file_location(f"slow_helpdesk_{flags.replace('-', '_')}", path)
+    module = importlib.util.module_from_spec(loader)
+    loader.loader.exec_module(module)
+    module.BUGS = module.BugRegistry(flags)
+    module.reset_state()
+    original = module.Handler.do_POST
+
+    def do_post(handler):
+        if handler.path.startswith("/api/session/logout"):
+            time.sleep(delay_s)
+        original(handler)
+
+    module.Handler.do_POST = do_post
+    server = ThreadingHTTPServer(("127.0.0.1", 0), module.Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}/"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+@pytest.mark.parametrize(("flags", "verdict"), [("none", "PASS"), ("HD-11", "FAIL")])
+def test_session_expiry_waits_for_a_slow_sign_out(flags, verdict, tmp_path):
+    """Regression (CI): the old cookie was re-checked before the sign-out request reached the server."""
+    with slow_sign_out_helpdesk(flags) as url:
+        results = _for(run_security_cases(url, tmp_path, f"slow-{flags}", only="session-expiry"),
+                       "security-session-expiry")
+    assert [v for v, _ in results.values()] == [verdict], {k: [f.actual for f in v[1]] for k, v in results.items()}
+
+
 # ------------------------------------------------------------- acceptance: zero findings on clean
 
 
