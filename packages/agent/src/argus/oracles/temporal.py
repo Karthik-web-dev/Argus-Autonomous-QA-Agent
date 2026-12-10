@@ -39,7 +39,7 @@ RULE_IDS = (
 
 def _chunks(execution: Execution) -> Iterator[dict[str, Any]]:
     for chunk in execution.result.evidence.animation_timeline or []:
-        if isinstance(chunk, dict):
+        if isinstance(chunk, dict) and "page" not in chunk:
             yield chunk
 
 

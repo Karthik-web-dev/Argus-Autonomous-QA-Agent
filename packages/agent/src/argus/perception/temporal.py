@@ -411,6 +411,8 @@ _PAGE_CONTENT_JS = """() => {
     described: any('img[alt],[role=img][aria-label]', el => !!(el.getAttribute('alt') || el.getAttribute('aria-label')))
       || any('iframe,canvas,object,embed,frame'),
     drawn: any('img,svg,video,input,button,select,textarea'),
+    url: location.href,
+    first_paint_ms: performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null,
   };
 }"""
 #: A page that renders in the browser gets this long to show something before it counts as empty.
@@ -429,7 +431,12 @@ async def page_content(page: Page, grace: float = BLANK_GRACE_SECONDS) -> dict[s
             content = await page.evaluate(_PAGE_CONTENT_JS)
         except PlaywrightError:
             content = None
-        if (content and any(content.values())) or loop.time() >= deadline:
+        if content and any(content[key] for key in ("text", "described", "drawn")):
+            # The browser reports the first paint just after the content appears.
+            deadline = min(deadline, loop.time() + 0.3)
+            if content["first_paint_ms"] is not None:
+                return content
+        if loop.time() >= deadline:
             return content
         await asyncio.sleep(0.1)
 

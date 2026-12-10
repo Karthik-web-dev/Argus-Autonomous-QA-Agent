@@ -44,6 +44,7 @@ from argus.models import (
     ModelTier,
     StructuredModel,
 )
+from argus.oracles.performance import RULE_IDS as PERFORMANCE_RULE_IDS
 from argus.oracles.reaction import BLANK_ERROR_PAGE, DEAD_CONTROL
 
 logger = logging.getLogger(__name__)
@@ -61,7 +62,7 @@ BATCH_SIZE = 4
 #: Oracles whose evidence is itself the defect; the model is never asked about these.
 DETERMINISTIC_ORACLES = frozenset({"http-status", "console-error", "correlation", "invariant",
                                    "security-missing-headers", "security-cookie-flags",
-                                   "security-mixed-content", BLANK_ERROR_PAGE})
+                                   "security-mixed-content", BLANK_ERROR_PAGE, *PERFORMANCE_RULE_IDS})
 #: Test cases from the fixed security/UX playbook assert a concrete rule, not a model's guess.
 PLAYBOOK_CASE_PREFIX = "playbook-"
 # Built-in checks whose verdict depends on the app's own rules (is an empty basket allowed

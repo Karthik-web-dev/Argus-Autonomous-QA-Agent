@@ -169,12 +169,14 @@ _TEMPORAL_TITLES = {
 }
 
 
-#: So do the passive security rules (argus.oracles.headers) and the page reaction rules.
+#: So do the passive security rules (argus.oracles.headers) and the page reaction and performance rules.
 _FIXED_TITLES = _TEMPORAL_TITLES | {
     "security-missing-headers": ("Pages are sent without basic security headers", "P2"),
     "security-cookie-flags": ("The session cookie is missing protection flags", "P2"),
     "dead-control": ("A button or link does nothing when clicked", "P2"),
     "blank-error-page": ("A page is empty instead of explaining the problem", "P2"),
+    "perf-slow-response": ("The app takes too long to respond", "P3"),
+    "perf-redundant-requests": ("The same data is loaded several times for one action", "P3"),
     "security-mixed-content": ("A secure page loads content over insecure http", "P2"),
 }
 

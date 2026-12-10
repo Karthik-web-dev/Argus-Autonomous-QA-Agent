@@ -13,6 +13,7 @@ from argus_contracts.models import BugReport, Evidence, Finding
 
 from argus.oracles.common import crash_input
 from argus.oracles.headers import RULE_IDS as HEADER_RULE_IDS
+from argus.oracles.performance import RULE_IDS as PERFORMANCE_RULE_IDS
 
 
 @dataclass(frozen=True)
@@ -117,8 +118,8 @@ def deduplicate_findings(
 #: Which finding best describes a shared root cause: "the page said it worked but the
 #: order failed" beats "HTTP 500", which beats a named check, which beats a console line.
 _ORACLE_RANK = {"blank-error-page": 0, "correlation": 0, "http-status": 1, "spec-assertion": 2, "invariant": 3, "console-error": 4}
-#: Origin-wide rules that any test can trip: never a side effect or cause of that test's failure.
-_PASSIVE_ORACLES = frozenset(HEADER_RULE_IDS)
+#: Origin-wide and performance rules that any test can trip: never a side effect or cause of that test's failure.
+_PASSIVE_ORACLES = frozenset({*HEADER_RULE_IDS, *PERFORMANCE_RULE_IDS})
 _URL = re.compile(r"(?:https?://)?(?:localhost|127\.0\.0\.1|[\w.-]+\.\w{2,})(?::\d+)?(/[^\s'\"),;]*)")
 #: A path named right after an HTTP method, with no host ("POST /api/tickets returned 500").
 _METHOD_PATH = re.compile(r"\b(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(/[^\s'\"),;?#]*)")

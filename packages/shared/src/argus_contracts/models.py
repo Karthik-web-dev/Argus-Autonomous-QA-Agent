@@ -146,6 +146,8 @@ class NetworkEvent(ContractModel):
     resource_type: str | None = None
     # Order in which responses (or failures) arrived; events themselves are in request order.
     response_seq: int | None = Field(default=None, ge=0)
+    # How long the server took to start answering (Bug-10); None when it was not measured.
+    duration_ms: int | None = Field(default=None, ge=0)
     request_body: str | None = None
     response_body: str | None = None
     # Browser error text for a failed request, e.g. "net::ERR_ABORTED" when navigation cancelled it.

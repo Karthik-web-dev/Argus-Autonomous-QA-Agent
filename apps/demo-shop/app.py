@@ -7,6 +7,7 @@ import re
 import ssl
 import sys
 import threading
+import time
 import uuid
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -34,7 +35,7 @@ class BugRegistry:
 
 ALL_BUGS = ["SH-01", "SH-02", "SH-03", "SH-04", "SH-05", "SH-06", "SH-07", "SH-08", "SH-09",
             "SH-10", "SH-11", "SH-12", "SH-13", "SH-14", "SH-15", "SH-16", "SH-17", "SH-18", "SH-19", "SH-20", "SH-21", "SH-22",
-            "SH-23", "SH-24", "SH-25"]
+            "SH-23", "SH-24", "SH-25", "SH-26"]
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 newsletter: list[str] = []
 BUGS = BugRegistry(os.getenv("BUGS"))
@@ -274,6 +275,8 @@ class Handler(BaseHTTPRequestHandler):
                 saved = saved_baskets[sid]
             self._send(201, {"saved": saved})
         elif path == "/api/coupon":
+            if BUGS.bug("SH-26"):
+                time.sleep(4)  # SH-26 (planted): every code is looked up in an unindexed table.
             code = str(data.get("code", "")).strip().upper()
             if code in COUPONS:
                 self._send(200, {"valid": True, "discount": {"percent": COUPONS[code]}})

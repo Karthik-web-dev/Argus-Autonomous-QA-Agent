@@ -12,12 +12,14 @@ from .correlation import CorrelationOracle
 from .headers import HeadersOracle
 from .http import HttpOracle
 from .invariant import InvariantOracle
+from .performance import PerformanceOracle
 from .reaction import ReactionOracle
 from .spec import SpecOracle
 from .temporal import TemporalOracle
 
 _DEFAULT_ORACLES = (SpecOracle(), HttpOracle(), ConsoleOracle(), CorrelationOracle(), InvariantOracle(),
-                    TemporalOracle(), ReactionOracle(), HeadersOracle())
+                    TemporalOracle(), ReactionOracle(), HeadersOracle(),
+                    PerformanceOracle())
 
 
 def evaluate(execution: Execution, *, oracles: Sequence[object] = _DEFAULT_ORACLES) -> list[Finding]:
@@ -36,6 +38,7 @@ def evaluate(execution: Execution, *, oracles: Sequence[object] = _DEFAULT_ORACL
 
 
 __all__ = [
-    "ConsoleOracle", "CorrelationOracle", "Execution", "HeadersOracle", "HttpOracle", "InvariantOracle", "ReactionOracle", "SpecOracle",
+    "ConsoleOracle", "CorrelationOracle", "Execution", "HeadersOracle", "HttpOracle", "InvariantOracle",
+    "PerformanceOracle", "ReactionOracle", "SpecOracle",
     "TemporalOracle", "evaluate",
 ]

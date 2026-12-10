@@ -106,6 +106,7 @@ export interface NetworkEvent {
   "step_index"?: number | null;
   "resource_type"?: string | null;
   "response_seq"?: number | null;
+  "duration_ms"?: number | null;
   "request_body"?: string | null;
   "response_body"?: string | null;
   "failure"?: string | null;

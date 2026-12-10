@@ -103,6 +103,10 @@
     {"id": "HD-29", "class": "frontend", "severity": "P2", "title": "The Export button does nothing",
      "trigger": "Open the home page; Click Export under the ticket list",
      "expected": "tickets.csv is downloaded and a message says so", "actual": "Nothing happens",
-     "detected_by": "dead-control (playbook page-dead-control)"}
+     "detected_by": "dead-control (playbook page-dead-control)"},
+    {"id": "HD-30", "class": "performance", "severity": "P3", "title": "Changing page loads the same tickets three times",
+     "trigger": "Open the home page; Click Next under the ticket list",
+     "expected": "The tickets are requested once", "actual": "The same request is sent three times",
+     "detected_by": "perf-redundant-requests (PerformanceOracle)"}
   ]
 }
