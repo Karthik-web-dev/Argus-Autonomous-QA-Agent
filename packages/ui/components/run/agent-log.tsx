@@ -18,9 +18,9 @@ export function AgentLog({ events, connectionError }: { events: RunEvent[]; conn
   }, [lines]);
 
   return (
-    <section className="panel agent-log" aria-label="Agent log">
+    <section className="panel agent-log" data-crew-unit aria-label="Agent log">
       <header className="panel-head"><h2>Agent log</h2>{connectionError && <small role="status">Reconnecting…</small>}</header>
-      <ol ref={listRef} tabIndex={0} onScroll={(event) => {
+      <ol ref={listRef} data-crew-skip tabIndex={0} onScroll={(event) => {
         const list = event.currentTarget;
         following.current = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
       }}>

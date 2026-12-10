@@ -30,6 +30,21 @@
 .rail-delete:hover{background:color-mix(in srgb,var(--coral) 20%,transparent);color:#ff9aad}
 .rail-link{padding:10px 12px;color:var(--muted);font-size:13px}
 .rail-link:hover{color:var(--text)}
+.account{position:relative;display:flex;align-items:center;gap:10px;margin-top:4px;padding:12px 4px 0 12px;border-top:1px solid var(--line)}
+.account-avatar{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--surface-3);font-size:13px;font-weight:600}
+.account-who{flex:1;min-width:0;display:grid;gap:1px}
+.account-who>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account-who strong{font-size:13px;font-weight:600}
+.account-who small{color:var(--muted);font-size:12px}
+.account-more{flex:none;display:grid;place-items:center;width:34px;height:34px;padding:0;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer}
+.account-more:hover,.account-more[aria-expanded="true"]{background:var(--surface-3);color:var(--text)}
+.account-menu{position:absolute;right:0;bottom:calc(100% - 4px);z-index:35;min-width:190px;padding:6px;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface-2);box-shadow:0 12px 32px rgb(0 0 0/.5)}
+.account-switch{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:40px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--text);font-family:inherit;font-size:14px;cursor:pointer}
+.account-switch:hover{background:rgb(255 255 255/.05)}
+.account-switch i{position:relative;width:30px;height:18px;border-radius:999px;background:var(--surface-3);box-shadow:inset 0 0 0 1px var(--line-strong);transition:background .2s}
+.account-switch i::after{content:"";position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:50%;background:var(--text-2);transition:transform .2s var(--ease),background .2s}
+.account-switch[aria-checked="true"] i{background:var(--lime)}
+.account-switch[aria-checked="true"] i::after{background:var(--on-accent);transform:translateX(12px)}
 
 .dash-main{position:relative;min-width:0;min-height:0;padding:20px 24px 32px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--surface-3) transparent}
 .screen-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:20px}
@@ -41,7 +56,7 @@
 .home-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:calc(100vh - 140px);text-align:center}
 .home-empty h1{max-width:620px;margin:0;font-size:46px;font-weight:500;line-height:1.08}
 .home-empty p{max-width:520px;margin:18px 0 28px;color:var(--text-2);font-size:15px;line-height:1.65}
-.run-table-wrap{overflow-x:auto}
+.run-table-wrap{position:relative;overflow-x:auto}
 .run-table{width:100%;border-collapse:collapse;text-align:left}
 .run-table thead th{padding:12px 16px;border-bottom:1px solid var(--line);color:var(--muted);font-size:12px;font-weight:500}
 .run-table tbody tr+tr>*{border-top:1px solid var(--line)}
@@ -149,6 +164,10 @@
   .dash-rail ul,.rail-link{display:none}
   .dash-rail{flex-direction:row;align-items:center;border-right:0;border-bottom:1px solid var(--line)}
   .rail-new{margin:0}
+  .rail-home{width:auto;gap:8px;white-space:nowrap}
+  .account{margin:0 0 0 auto;padding:0;border:0}
+  .account-who{display:none}
+  .account-menu{top:calc(100% + 6px);bottom:auto}
   .dash-main{padding:16px}
   .metrics{grid-template-columns:1fr 1fr}
   .metrics div:nth-child(3){border-left:0}

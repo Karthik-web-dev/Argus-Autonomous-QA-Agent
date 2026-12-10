@@ -54,9 +54,9 @@ export function Workflow() {
   const current = STAGES[stage];
   return (
     <section className="land-section" id="how" data-reveal>
-      <header className="land-head"><h2>From a URL to a <span className="accent">proven bug.</span></h2></header>
-      <PillTabs tabs={TABS} active={stage} onChange={setStage} label="How Argus works" idBase="how" />
-      <div className="workflow panel" id="how-panel" role="tabpanel" aria-labelledby={`how-${stage}`}>
+      <header className="land-head" data-crew-unit><h2>From a URL to a <span className="accent">proven bug.</span></h2></header>
+      <div data-crew-unit><PillTabs tabs={TABS} active={stage} onChange={setStage} label="How Argus works" idBase="how" /></div>
+      <div className="workflow panel" data-crew-unit id="how-panel" role="tabpanel" aria-labelledby={`how-${stage}`}>
         <div key={stage} className="workflow-text"><h3>{current.title}</h3><p>{current.text}</p></div>
         <div className="workflow-art" aria-hidden="true">{current.art}</div>
       </div>

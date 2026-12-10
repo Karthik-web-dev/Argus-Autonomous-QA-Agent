@@ -8,7 +8,7 @@ export function HomeScreen({ session, onNew, onDelete }: { session: RunSession; 
 
   if (!runs.length) {
     return (
-      <section className="home-empty">
+      <section key={String(historyLoaded)} className="home-empty" data-crew-unit>
         <h1>{historyError ? "Argus isn't running" : historyLoaded ? <>Find the bugs <span className="accent lime">before</span> your users do.</> : "Loading your runs…"}</h1>
         {historyError
           ? <p role="alert">{historyError} Start it and this page reconnects by itself.</p>
@@ -20,12 +20,12 @@ export function HomeScreen({ session, onNew, onDelete }: { session: RunSession; 
 
   return (
     <section className="home">
-      <header className="screen-head">
+      <header className="screen-head" data-crew-unit>
         <div><h1>Runs</h1><p>{runs.length === 1 ? "1 run" : `${runs.length} runs`}, newest first</p></div>
         <button type="button" className="btn btn-primary" onClick={onNew}>New run</button>
       </header>
       {historyError && <div className="notice error" role="alert"><p>{historyError} This page reconnects by itself.</p></div>}
-      <div className="panel run-table-wrap">
+      <div className="panel run-table-wrap" data-crew-unit>
         <table className="run-table">
           <thead><tr><th scope="col">Target</th><th scope="col">What was checked</th><th scope="col">Status</th><th scope="col">Started</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
           <tbody>

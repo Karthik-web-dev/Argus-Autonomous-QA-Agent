@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { RunEvent } from "../generated/contracts";
 import { projectPage } from "./geometry.ts";
-import { actionMember, EXPLORER, GATE, inkFor, testerMember } from "./identity.ts";
+import { canStart, nextUnit, visibleFraction, type BuildUnit } from "./build-queue.ts";
+import { actionMember, BUILDERS, EXPLORER, GATE, inkFor, testerMember } from "./identity.ts";
 import { crewRoster } from "./roster.ts";
 import { isSettled, stepSpring } from "./spring.ts";
 import { targetAt, targetsByCase } from "./targets.ts";
@@ -94,4 +95,35 @@ test("the tray has one slot per worker and follows its phase events", () => {
   assert.equal(byId.get("tester-1")?.detail, "Step 2: click");
   assert.equal(byId.get("red_team")?.member, null);
   assert.ok(!byId.has("tester"));
+});
+
+test("the build crew shares no name with the agents on the screencasts", () => {
+  const agents = [EXPLORER, ...Array.from({ length: 5 }, (_, index) => testerMember(index))].map((item) => item.label.split(" · ")[1]);
+  assert.equal(BUILDERS.length, 14);
+  assert.deepEqual(BUILDERS.filter((item) => agents.includes(item.label)), []);
+});
+
+test("builders put boxes up first, then type text in order, and never share a job", () => {
+  const unit = (kind: BuildUnit["kind"], parent: BuildUnit | null = null): BuildUnit => ({ kind, parent, claimed: false, revealed: false });
+  const box = unit("box");
+  const first = unit("text", box);
+  const second = unit("text", box);
+  const all = [box, first, second];
+  assert.equal(nextUnit(all), box);
+  box.claimed = true;
+  assert.equal(nextUnit(all), null);
+  box.revealed = true;
+  assert.equal(nextUnit(all), first);
+  first.claimed = true;
+  assert.equal(nextUnit(all), second);
+});
+
+test("a panel many screens tall can still be started", () => {
+  const view = { left: 0, top: 0, right: 1000, bottom: 800 };
+  const tall = { left: 0, top: 400, right: 1000, bottom: 9000 };
+  assert.equal(visibleFraction(tall, view), 0.5);
+  assert.ok(canStart(tall, view, 0.5));
+  assert.ok(!canStart(tall, view, 0.2));
+  assert.ok(canStart({ ...tall, top: -2000, bottom: 160 }, view, 0.2), "its end is in view");
+  assert.equal(visibleFraction({ ...tall, top: 900 }, view), 0);
 });

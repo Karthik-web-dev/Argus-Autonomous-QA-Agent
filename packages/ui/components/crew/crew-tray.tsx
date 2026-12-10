@@ -9,7 +9,7 @@ export function CrewTray({ slots, watchedWorker, canFollow, onFollow }: {
   onFollow: (workerId: number) => void;
 }) {
   return (
-    <section className="crew-tray" aria-label="Agents">
+    <section className="crew-tray" data-crew-unit aria-label="Agents">
       <ul>
         {slots.map((slot) => {
           const { workerId } = slot;

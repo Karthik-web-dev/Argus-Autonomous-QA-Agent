@@ -1,3 +1,4 @@
+import { AccountRow } from "@/components/dashboard/account-row";
 import { StatusDot } from "@/components/ui/status";
 import { hostName, isFinished, runOutcome, type RunSummary } from "@/lib/run-model";
 import type { RunSession } from "@/lib/use-run-session";
@@ -24,6 +25,7 @@ export function RunRail({ session, onNew, onDelete }: { session: RunSession; onN
         })}
       </ul>
       <a className="rail-link" href="/replay">Sample replay</a>
+      <AccountRow />
     </nav>
   );
 }

@@ -26,9 +26,9 @@ export function NewRunScreen({ draft, onChange, starting, error, onSubmit }: {
 
   return (
     <section className="new-run">
-      <header><h1>What should Argus <span className="accent lime">check?</span></h1></header>
+      <header data-crew-unit><h1>What should Argus <span className="accent lime">check?</span></h1></header>
       {error && <div className="notice error" role="alert"><p>{error}</p></div>}
-      <form className="panel" onSubmit={submit}>
+      <form className="panel" data-crew-unit onSubmit={submit}>
         <label htmlFor="run-url">App URL</label>
         <input id="run-url" type="url" required autoFocus placeholder="http://localhost:3100" value={draft.url}
           onChange={(event) => onChange({ ...draft, url: event.target.value })} />

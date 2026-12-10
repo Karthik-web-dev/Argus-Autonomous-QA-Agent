@@ -40,7 +40,7 @@ export function LiveRunScreen({ session, run, now, focus }: { session: RunSessio
       <h1 className="visually-hidden">Live run</h1>
       <FocusPhaseHud enabled={focus.enabled} phase={focus.phase} />
       <div className="live-top">
-        <section className="panel live-browser" aria-label="Live browser">
+        <section className="panel live-browser" data-crew-unit aria-label="Live browser">
           <header className="panel-head">
             <h2>Live browser</h2>
             <button type="button" className="btn btn-ghost btn-sm" aria-pressed={expanded} onClick={() => setExpanded((value) => !value)}>{expanded ? "Exit full view" : "Full view"}</button>
@@ -51,11 +51,11 @@ export function LiveRunScreen({ session, run, now, focus }: { session: RunSessio
       </div>
       <CrewTray slots={slots} watchedWorker={live.watched?.workerId ?? null} canFollow={(workerId) => workers.has(workerId)} onFollow={follow} />
       <div className="live-bottom">
-        <section className="panel" aria-label="Findings">
+        <section className="panel" data-crew-unit aria-label="Findings">
           <header className="panel-head"><h2>Findings</h2><small>{findings.length}</small></header>
           <FindingList findings={findings} runEnded={false} />
         </section>
-        <CoveragePanel runId={run.run_id} live />
+        <div data-crew-unit><CoveragePanel runId={run.run_id} live /></div>
       </div>
       <ModelUsage session={session} now={now} />
     </div>
@@ -72,5 +72,5 @@ function ModelUsage({ session, now }: { session: RunSession; now: number }) {
     return () => controller.abort();
   }, []);
   const models = useMemo(() => deriveLiveModelUsage(configured, session.stream.events, now), [configured, session.stream.events, now]);
-  return models.length ? <LiveModelTelemetry models={models} /> : null;
+  return models.length ? <div data-crew-unit><LiveModelTelemetry models={models} /></div> : null;
 }

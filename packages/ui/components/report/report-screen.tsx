@@ -30,13 +30,13 @@ export function ReportScreen({ session, run, elapsed }: { session: RunSession; r
 
   return (
     <div className="report">
-      <header className="screen-head">
+      <header className="screen-head" data-crew-unit>
         <div><h1>{hostName(run.target_url)}</h1><p className="report-spec">{specText(run.spec)}</p></div>
       </header>
       {status === "failed" && <div className="notice error" role="alert"><p><strong>This run failed.</strong> {detail?.error ?? stream.error ?? "The API gave no reason."}</p></div>}
       {status === "cancelled" && <div className="notice"><p><strong>This run was stopped.</strong> The results below cover only what finished before that.</p></div>}
 
-      <dl className="metrics">
+      <dl className="metrics" data-crew-unit>
         <div><dt>{detail?.summary?.bugs_found?.length ? "Bugs reported" : "Findings"}</dt><dd data-tone={findings.length ? "coral" : undefined}>{findings.length}</dd></div>
         <div><dt>Tests passed</dt><dd>{results.length ? `${results.filter((item) => item.verdict === "PASS").length}/${results.length}` : "–"}</dd></div>
         <div><dt>Coverage</dt><dd>{coverage === null ? "–" : `${coverage}%`}</dd></div>
@@ -44,11 +44,11 @@ export function ReportScreen({ session, run, elapsed }: { session: RunSession; r
       </dl>
 
       <div className="report-grid">
-        <section className="panel report-findings" aria-label="Findings">
+        <section className="panel report-findings" data-crew-unit aria-label="Findings">
           <header className="panel-head"><h2>{detail?.summary?.bugs_found?.length ? "Bugs" : "Findings"}</h2><small>{findings.length}</small></header>
           <FindingList findings={findings} runEnded={finished} empty={empty} selectedId={selected?.id} onSelect={setSelectedId} />
         </section>
-        <div className="report-evidence-column">
+        <div className="report-evidence-column" data-crew-unit>
           {report && data ? (
             <ReportCard key={report.id} report={report} runId={run.run_id} artifacts={detail?.artifacts ?? []} targets={targets}
               gate={data.gates.find((item) => item.finding_id === report.evidence.finding_id)}
@@ -61,8 +61,8 @@ export function ReportScreen({ session, run, elapsed }: { session: RunSession; r
       </div>
 
       <section className="report-details" aria-label="Run details">
-        <PillTabs tabs={DETAILS} active={tab} onChange={setTab} label="Run details" idBase="details" />
-        <div id="details-panel" role="tabpanel" aria-labelledby={`details-${tab}`}>
+        <div data-crew-unit><PillTabs tabs={DETAILS} active={tab} onChange={setTab} label="Run details" idBase="details" /></div>
+        <div id="details-panel" data-crew-unit role="tabpanel" aria-labelledby={`details-${tab}`}>
           {tab === "tests" ? <TestsPanelContainer runId={run.run_id} live /> : <CoveragePanel runId={run.run_id} live />}
         </div>
       </section>

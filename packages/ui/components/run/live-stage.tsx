@@ -38,7 +38,7 @@ export function LiveStage({ stream, targets }: { stream: LiveStream; targets: Ma
 
   return (
     <div className="live-stage">
-      <div ref={stageRef} className="live-screen" role="img"
+      <div ref={stageRef} className="live-screen" data-crew-skip role="img"
         aria-label={mirrored ? `Live page used by ${testerMember(watched.workerId).label}` : "Live page from the agent's browser"}>
         <canvas ref={stream.canvasRef} hidden={mirrored} />
         {mirrored && size.width > 0 && (

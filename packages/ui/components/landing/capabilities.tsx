@@ -10,9 +10,9 @@ const REASONS = [
 export function Capabilities() {
   return (
     <section className="land-section" id="proof" data-reveal>
-      <header className="land-head"><h2>Findings that <span className="accent">earn</span> your trust.</h2></header>
-      <div className="reasons">
-        {REASONS.map((reason) => <article key={reason.title} className="spot" onPointerMove={trackSpotlight}><h3>{reason.title}</h3><p>{reason.text}</p></article>)}
+      <header className="land-head" data-crew-unit><h2>Findings that <span className="accent">earn</span> your trust.</h2></header>
+      <div className="reasons" data-crew-unit>
+        {REASONS.map((reason) => <article key={reason.title} className="spot" data-crew-unit onPointerMove={trackSpotlight}><h3>{reason.title}</h3><p>{reason.text}</p></article>)}
       </div>
     </section>
   );
