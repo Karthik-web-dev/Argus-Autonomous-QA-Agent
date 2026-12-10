@@ -7,6 +7,8 @@ from typing import Any
 
 # Replay history kept for viewers who join mid-case, across all of a run's active cases.
 _MAX_REPLAY_HISTORY_BYTES = 20 * 1024 * 1024
+# Messages a slow viewer still needs all of; frames and cues can be skipped.
+_RECORDINGS = ("replay", "clip")
 
 
 class ScreencastHub:
@@ -25,7 +27,10 @@ class ScreencastHub:
         # mid-case can rebuild the page (rrweb needs the full snapshot and every change).
         self._replays: dict[str, dict[str, Any]] = {}
         self._replay_bytes = 0
+        self._latest_clip: dict[str, Any] | None = None
         self._closed = False
+        #: The test worker a viewer chose to watch; its cases are the ones slowed down.
+        self.followed_worker: int | None = None
 
     @property
     def closed(self) -> bool:
@@ -47,6 +52,8 @@ class ScreencastHub:
         )
         for message in initial_messages:
             self._offer(queue, message)
+        if self._latest_clip is not None:
+            self._offer(queue, self._latest_clip)
         if self._closed:
             self._offer(queue, {"kind": "closed", "run_id": self.run_id})
         return queue
@@ -97,6 +104,11 @@ class ScreencastHub:
                 self._replay_bytes += size
         self._publish(message)
 
+    def publish_clip(self, clip: dict[str, Any]) -> None:
+        """Send one finished Evidence Gate replay, for the viewer to play at its own speed."""
+        self._latest_clip = {"kind": "clip", "run_id": self.run_id, "sequence": self._next_sequence(), **clip}
+        self._publish(self._latest_clip)
+
     def close(self) -> None:
         if self._closed:
             return
@@ -112,12 +124,12 @@ class ScreencastHub:
             self._offer(queue, message)
 
     def _offer(self, queue: asyncio.Queue[dict[str, Any]], message: dict[str, Any]) -> None:
-        """Queue a message; a slow viewer loses its oldest frame or cue, never a replay event."""
-        if message.get("kind") != "replay":
+        """Queue a message; a slow viewer loses its oldest frame or cue, never a recording."""
+        if message.get("kind") not in _RECORDINGS:
             queued: list[dict[str, Any]] = []
             while not queue.empty():
                 queued.append(queue.get_nowait())
-            views = [index for index, item in enumerate(queued) if item.get("kind") != "replay"]
+            views = [index for index, item in enumerate(queued) if item.get("kind") not in _RECORDINGS]
             while len(views) >= self.queue_size:
                 drop = next((index for index in views if queued[index].get("kind") == "frame"), views[0])
                 queued[drop] = {}

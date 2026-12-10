@@ -29,6 +29,7 @@ from argus_contracts.models import (
 from argus.browser.screencast import CdpScreencastCapture
 from argus.cancellation import run_stoppable
 from argus.models import ModelGateway
+from argus.supervisor.case_queue import SharedQueue
 
 logger = logging.getLogger(__name__)
 
@@ -259,6 +260,7 @@ class LiveTester:
         on_action: Callable[[dict], None] | None = None,
         finding_cases: dict[str, TestCase] | None = None,
         on_replay: Callable[[dict], None] | None = None,
+        followed_worker: Callable[[], int | None] | None = None,
     ) -> None:
         self.layout = layout
         self.on_screencast_frame = on_screencast_frame
@@ -272,22 +274,38 @@ class LiveTester:
         # Shared by the parallel test workers (D-06), each running in its own thread:
         self.emitted_finding_ids: set[str] = set()
         self._lock = threading.Lock()
-        # Only one case at a time, across all workers, owns the live view.
-        self._viewer_busy = False
+        self._queue = SharedQueue(followed_worker)
+        # The case that owns the live view. Only one does, across all workers.
+        self._viewer: str | None = None
 
     def set_binding_results(self, results: list[dict]) -> None:
         self.binding_results = {item["test_case"]["id"]: item for item in results}
 
-    def _claim_viewer(self) -> bool:
+    def _claim_viewer(self, case_id: str, worker_id: int | None) -> bool:
+        if self.on_screencast_frame is None or (worker_id is not None and not self._queue.should_pace(worker_id)):
+            return False
         with self._lock:
-            if self._viewer_busy or self.on_screencast_frame is None:
+            # A worker the viewer has just switched to takes over from the previous one.
+            if worker_id is None and self._viewer is not None:
                 return False
-            self._viewer_busy = True
+            self._viewer = case_id
             return True
 
-    def _release_viewer(self) -> None:
+    def _release_viewer(self, case_id: str) -> None:
         with self._lock:
-            self._viewer_busy = False
+            if self._viewer == case_id:
+                self._viewer = None
+
+    def _while_viewed(self, case_id: str, publish: Callable[[dict], None] | None) -> Callable[[dict], None] | None:
+        """Pass on a case's frames or cues only while it still owns the live view."""
+        if publish is None:
+            return None
+
+        def forward(message: dict) -> None:
+            if self._viewer == case_id:
+                publish(message)
+
+        return forward
 
     def run(self, test_cases: Sequence[TestCase], target_url: str) -> list[TestResult]:
         """Run cases in this thread, up to ``ARGUS_TEST_CONCURRENCY`` at a time."""
@@ -296,7 +314,10 @@ class LiveTester:
         return self._run(test_cases, target_url, concurrency=settings.test_concurrency, worker_id=None)
 
     def run_shard(self, test_cases: Sequence[TestCase], target_url: str, *, worker_id: int) -> list[TestResult]:
-        """One parallel graph worker's share: its cases one after another, in one browser."""
+        """One parallel graph worker's share, one case after another, in one browser.
+
+        Returns the results of exactly these cases, though another worker may have run some.
+        """
         return self._run(test_cases, target_url, concurrency=1, worker_id=worker_id)
 
     def _run(self, test_cases: Sequence[TestCase], target_url: str, *, concurrency: int,
@@ -305,6 +326,7 @@ class LiveTester:
         from argus.browser.session import BrowserSessionFactory, BrowserUnresponsive
         from argus.config import settings
         from argus.oracles import Execution, evaluate
+        from argus.reporter.outcome import explain
 
         worker = {} if worker_id is None else {"worker": worker_id}
 
@@ -331,7 +353,7 @@ class LiveTester:
                         steps=case.steps, expected=case.expected, actual="Run stopped by user."))
                 # Only one case at a time owns the live view (screencast + cursor),
                 # paced so a viewer can follow it; the rest run headless in parallel.
-                foreground = self._claim_viewer()
+                foreground = self._claim_viewer(case.id, worker_id)
                 try:
                     session, cdp_session = await factory.new_context(
                         settings.browser,
@@ -340,14 +362,15 @@ class LiveTester:
                     )
                 except BaseException as exc:
                     if foreground:
-                        self._release_viewer()
+                        self._release_viewer(case.id)
                     if not isinstance(exc, BrowserUnresponsive):
                         raise
                     return TestResult(test_id=case.id, verdict="INCONCLUSIVE", duration_ms=0, evidence=Evidence(
                         steps=case.steps, expected=case.expected, actual=f"{BROWSER_LOST}: {exc}.",
                         failure_kind="setup"))
                 screencast = (
-                    CdpScreencastCapture(cdp_session, self.on_screencast_frame, page=session.page)
+                    CdpScreencastCapture(cdp_session, self._while_viewed(case.id, self.on_screencast_frame),
+                                         page=session.page)
                     if foreground and cdp_session is not None else None
                 )
                 try:
@@ -358,7 +381,7 @@ class LiveTester:
                         case,
                         self.layout,
                         initial_url=target_url,
-                        on_action=self.on_action if foreground else None,
+                        on_action=self._while_viewed(case.id, self.on_action) if foreground else None,
                         step_delay_ms=settings.demo_step_delay_ms if foreground else 0,
                         record_replay=True,
                         replay_worker_id=worker_id,
@@ -374,7 +397,7 @@ class LiveTester:
                         await screencast.stop()
                     await session.close()
                     if foreground:
-                        self._release_viewer()
+                        self._release_viewer(case.id)
                     if self.on_replay is not None:
                         self.on_replay({"case_id": case.id, "worker_id": worker_id, "end": True,
                                         "foreground": foreground})
@@ -386,7 +409,8 @@ class LiveTester:
 
                 async def run_and_report(case: TestCase) -> TestResult:
                     result = await run_case(case, factory, semaphore)
-                    emit("test_result", case.id, {"test_id": case.id, "verdict": result.verdict,
+                    emit("test_result", case.id, {"test_id": case.id,
+                                                  "verdict": explain(case, result, target_url).verdict,
                                                   "duration_ms": result.duration_ms, **worker})
                     # Stream findings as soon as a case finishes instead of after the
                     # whole test phase; IDs are deterministic, so the oracle phase
@@ -401,9 +425,26 @@ class LiveTester:
                             emit("finding_created", case.id, finding.model_dump(mode="json"))
                     return result
 
-                return list(await asyncio.gather(*(run_and_report(case) for case in test_cases)))
+                if worker_id is None:
+                    return list(await asyncio.gather(*(run_and_report(case) for case in test_cases)))
 
-        return run_stoppable(self.layout.run_dir.name, execute())
+                while (job := self._queue.take(worker_id)) is not None:
+                    try:
+                        job.result.set_result(await run_and_report(job.case))
+                    except BaseException as exc:
+                        # The shard that owns this case must fail too, not wait for it.
+                        job.result.set_exception(
+                            exc if isinstance(exc, Exception) else RuntimeError("The worker running this case stopped."))
+                        raise
+                self._queue.leave(worker_id)
+            return [await asyncio.wrap_future(job.result) for job in jobs]
+
+        jobs = [] if worker_id is None else self._queue.join(worker_id, test_cases)
+        try:
+            return run_stoppable(self.layout.run_dir.name, execute())
+        finally:
+            if worker_id is not None:
+                self._queue.leave(worker_id)
 
 
 class LiveOracle:
@@ -426,12 +467,10 @@ class LiveOracle:
 class LiveGate:
     def __init__(self, target_url: str, layout: RunArtifactLayout,
                  finding_cases: dict[str, TestCase] | None = None, *,
-                 on_screencast_frame: Callable[[dict], None] | None = None,
-                 on_action: Callable[[dict], None] | None = None) -> None:
+                 on_clip: Callable[[dict], None] | None = None) -> None:
         self.target_url = target_url
         self.layout = layout
-        self.on_screencast_frame = on_screencast_frame
-        self.on_action = on_action
+        self.on_clip = on_clip
         self.reproduction = {}
         self.finding_cases = finding_cases
 
@@ -455,6 +494,9 @@ class LiveGate:
         return decision.result
 
     REPLAY_ATTEMPTS = 3
+    #: Replays last a second or two in browsers that open and close, which flickers when
+    #: shown live. Instead one is recorded this often, and the viewer plays it slowly.
+    CLIP_INTERVAL_SECONDS = 5.0
 
     def evaluate_many(self, findings: Sequence[Finding]) -> list[GateResult]:
         """Replay each distinct symptom by re-running the test case that found it.
@@ -479,12 +521,13 @@ class LiveGate:
         attempts = self.REPLAY_ATTEMPTS
         threshold = 2 / 3
 
-        viewer = {"busy": False}
+        next_clip = 0.0
 
         async def gate_all() -> list[tuple[list[Finding], int, int]]:
             semaphore = asyncio.Semaphore(settings.test_concurrency)
             async with BrowserSessionFactory(artifact_dir=self.layout.artifacts_dir) as factory:
                 async def replay_group(group: list[Finding]) -> tuple[list[Finding], int, int]:
+                    nonlocal next_clip
                     representative = group[0]
                     case = next((case_for[item.id] for item in group if item.id in case_for), None)
                     if case is None:
@@ -499,34 +542,29 @@ class LiveGate:
                             if successes >= 2 or completed - successes >= 2:
                                 break
                             try:
-                                session, cdp_session = await factory.new_context(
+                                session, _ = await factory.new_context(
                                     settings.browser,
                                     artifact_id=f"gate-{representative.id[:32]}-{attempt + 1}",
                                 )
                             except BrowserUnresponsive:
                                 continue
-                            # One replay at a time is shown in the live view so the
-                            # verification phase is visibly working, not frozen.
-                            foreground = (not viewer["busy"] and cdp_session is not None
-                                          and self.on_screencast_frame is not None)
-                            screencast = None
-                            if foreground:
-                                viewer["busy"] = True
-                                screencast = CdpScreencastCapture(cdp_session, self.on_screencast_frame,
-                                                                  page=session.page)
+                            clip: list[dict] = []
+                            recording: dict = {}
+                            now = asyncio.get_running_loop().time()
+                            if self.on_clip is not None and now >= next_clip:
+                                next_clip = now + self.CLIP_INTERVAL_SECONDS
+                                recording = {"record_replay": True, "save_replay": False,
+                                             "on_replay_events": clip.extend}
                             try:
-                                if screencast is not None:
-                                    await screencast.start()
                                 verdict, evidence, duration = await execute_case(
                                     session, case, self.layout, initial_url=self.target_url,
-                                    on_action=self.on_action if foreground else None,
+                                    **recording,
                                 )
                             finally:
-                                if screencast is not None:
-                                    await screencast.stop()
                                 await session.close()
-                                if foreground:
-                                    viewer["busy"] = False
+                            if clip and self.on_clip is not None:
+                                self.on_clip({"case_id": case.id, "finding_id": representative.id,
+                                              "attempt": attempt + 1, "events": clip})
                             if browser_lost(evidence):
                                 continue  # says nothing about the bug, so it is not a miss
                             completed += 1
@@ -757,6 +795,8 @@ def build_live_components(
     on_screencast_frame: Callable[[dict], None] | None = None,
     on_action: Callable[[dict], None] | None = None,
     on_replay: Callable[[dict], None] | None = None,
+    followed_worker: Callable[[], int | None] | None = None,
+    on_clip: Callable[[dict], None] | None = None,
 ) -> dict:
     """Return runtime roles for the actual browser pipeline."""
 
@@ -797,12 +837,11 @@ def build_live_components(
             on_action=actions_from("tester"),
             finding_cases=finding_cases,
             on_replay=on_replay,
+            followed_worker=followed_worker,
         ),
         "oracle": lambda: LiveOracle(target_url),
         "gate": lambda: LiveGate(
-            target_url, layout, finding_cases,
-            on_screencast_frame=on_screencast_frame,
-            on_action=actions_from("gate"),
+            target_url, layout, finding_cases, on_clip=on_clip,
         ),
         "red_team": lambda: LiveRedTeam(run_id, gateway, target_url, layout, finding_cases),
         "reporter": LiveReporter,

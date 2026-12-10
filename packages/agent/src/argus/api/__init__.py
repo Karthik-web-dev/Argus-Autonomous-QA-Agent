@@ -114,8 +114,11 @@ class RunService:
         def publish_replay(update: dict[str, Any]) -> None:
             event_loop.call_soon_threadsafe(hub.publish_replay, update)
 
+        def publish_clip(clip: dict[str, Any]) -> None:
+            event_loop.call_soon_threadsafe(hub.publish_clip, clip)
+
         task = asyncio.create_task(
-            self._execute(run_id, request, mode, publish_frame, publish_action, publish_replay)
+            self._execute(run_id, request, mode, publish_frame, publish_action, publish_replay, publish_clip)
         )
         self._tasks[run_id] = task
         task.add_done_callback(lambda _task: self._tasks.pop(run_id, None))
@@ -136,6 +139,7 @@ class RunService:
         publish_frame: Callable[[dict[str, Any]], None],
         publish_action: Callable[[dict[str, Any]], None],
         publish_replay: Callable[[dict[str, Any]], None] | None = None,
+        publish_clip: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
         self.store.update(run_id, status="running")
         try:
@@ -160,6 +164,8 @@ class RunService:
                         on_screencast_frame=publish_frame,
                         on_action=publish_action,
                         on_replay=publish_replay,
+                        on_clip=publish_clip,
+                        followed_worker=lambda: self.screencasts[run_id].followed_worker,
                     )
                     run_supervisor(
                         components,
@@ -307,6 +313,10 @@ async def get_run(run_id: str) -> dict[str, Any]:
         raise HTTPException(
             status_code=500, detail="Run state is invalid JSON"
         ) from exc
+    if summary is not None:
+        from argus.reporter.outcome import explain_summary
+
+        explain_summary(summary, row["target_url"])
     return {**_public_run(row), "summary": summary, "artifacts": _artifact_urls(run_id)}
 
 
@@ -526,7 +536,20 @@ async def stream_screencast(websocket: WebSocket, run_id: str) -> None:
         await websocket.close(code=4401, reason="Invalid screencast credentials")
         return
 
+    async def receive_choices() -> None:
+        """``{"type": "follow", "worker_id": 2}``: slow down that worker's tests instead."""
+        while True:
+            try:
+                message = await websocket.receive_json()
+            except WebSocketDisconnect:
+                return
+            except (KeyError, ValueError):
+                continue  # not JSON text
+            if isinstance(message, dict) and message.get("type") == "follow" and type(message.get("worker_id")) is int:
+                hub.followed_worker = message["worker_id"]
+
     queue = hub.subscribe()
+    choices = asyncio.create_task(receive_choices())
     try:
         await websocket.send_json({"kind": "ready", "run_id": run_id})
         while True:
@@ -537,6 +560,7 @@ async def stream_screencast(websocket: WebSocket, run_id: str) -> None:
     except WebSocketDisconnect:
         pass
     finally:
+        choices.cancel()
         hub.unsubscribe(queue)
 
 

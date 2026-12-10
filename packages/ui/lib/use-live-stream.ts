@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { argusApiUrl } from "@/lib/api";
-import { CaseTrack } from "@/lib/crew/track";
-import { hasFullSnapshot, stepMarker, type ReplayEvent } from "@/lib/replay";
+import { caseByWorker, receiveReplay, type LiveCase, type ReplayMessage } from "@/lib/live-cases";
+import { stepMarker, type ReplayEvent } from "@/lib/replay";
 
 /** An action cue: what an agent is doing and where, in page pixels. */
 export interface LiveAction {
@@ -19,21 +19,18 @@ export interface LiveAction {
   viewport_height?: number;
 }
 
-/** A test case being mirrored: its rrweb recording so far. */
-export interface LiveCase {
-  caseId: string;
-  workerId: number | null;
+/** One finished Evidence Gate replay, recorded to be played slower than it ran. */
+export interface GateClip {
+  sequence: number;
+  case_id: string;
+  finding_id: string;
+  attempt: number;
   events: ReplayEvent[];
-  track: CaseTrack;
-  done: boolean;
-  /** The paced case (demo step delay); background workers run at full speed. */
-  foreground: boolean;
 }
 
 interface FrameMessage { kind: "frame"; sequence?: number; data: string }
 interface ActionMessage extends Omit<LiveAction, "key"> { kind: "action"; sequence?: number }
-interface ReplayMessage { kind: "replay"; case_id: string; worker_id?: number | null; events: ReplayEvent[]; end?: boolean; catch_up?: boolean; foreground?: boolean }
-type StreamMessage = FrameMessage | ActionMessage | ReplayMessage | { kind: "ready" } | { kind: "closed" };
+type StreamMessage = FrameMessage | ActionMessage | (ReplayMessage & { kind: "replay" }) | (GateClip & { kind: "clip" }) | { kind: "ready" } | { kind: "closed" };
 
 export interface LiveStream {
   connection: string;
@@ -41,12 +38,21 @@ export interface LiveStream {
   gaveUp: boolean;
   retry: () => void;
   action: LiveAction | null;
-  cases: LiveCase[];
-  watched: LiveCase | null;
-  follow: (caseId: string) => void;
+  /** The Evidence Gate's newest recorded replay, once it is checking findings. */
+  clip: GateClip | null;
+  /** What each test worker is showing, in worker order. Empty outside the test phase. */
+  workers: LiveCase[];
+  /** The worker in the large pane: the one chosen, otherwise the first. */
+  mainWorker: number | null;
+  /** Put a worker in the large pane. The API slows its tests down from the next one on. */
+  follow: (workerId: number) => void;
   /** Receives each newest screencast frame. */
   canvasRef: (canvas: HTMLCanvasElement | null) => void;
   frameSize: { width: number; height: number };
+}
+
+function sendFollow(socket: WebSocket, workerId: number): void {
+  socket.send(JSON.stringify({ type: "follow", worker_id: workerId }));
 }
 
 /** Failed connections in a row before the view stops retrying by itself. */
@@ -68,6 +74,7 @@ export function useLiveStream(runId: string | null): LiveStream {
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const [connection, setConnection] = useState("Waiting for a run to start…");
   const [action, setAction] = useState<LiveAction | null>(null);
+  const [clip, setClip] = useState<GateClip | null>(null);
   const [frameSize, setFrameSize] = useState({ width: 1280, height: 720 });
   const [attempt, setAttempt] = useState(0);
   const [gaveUp, setGaveUp] = useState(false);
@@ -75,10 +82,15 @@ export function useLiveStream(runId: string | null): LiveStream {
   // A mutable store and a version counter, so a long case does not copy its events each batch.
   const cases = useRef(new Map<string, LiveCase>());
   const [, setVersion] = useState(0);
-  const [watchedId, setWatchedId] = useState<string | null>(null);
-  const pinned = useRef(false);
+  const socketRef = useRef<WebSocket | null>(null);
+  const chosenRef = useRef<number | null>(null);
+  const [chosen, setChosen] = useState<number | null>(null);
 
-  useEffect(() => { failures.current = 0; }, [runId]);
+  useEffect(() => {
+    failures.current = 0;
+    chosenRef.current = null;
+    setChosen(null);
+  }, [runId]);
 
   useEffect(() => {
     setGaveUp(false);
@@ -89,13 +101,14 @@ export function useLiveStream(runId: string | null): LiveStream {
     let drawnSequence = 0;
     const clearCases = () => {
       cases.current = new Map();
-      pinned.current = false;
-      setWatchedId(null);
+      setVersion((value) => value + 1);
     };
     clearCases();
     setAction(null);
+    setClip(null);
     setConnection("Connecting to the browser…");
     const socket = new WebSocket(`${argusApiUrl.replace(/^http/, "ws")}/runs/${encodeURIComponent(runId)}/screencast`);
+    socketRef.current = socket;
 
     socket.addEventListener("open", () => {
       socket.send(JSON.stringify({ type: "auth", token: import.meta.env.VITE_ARGUS_API_TOKEN ?? "" }));
@@ -105,17 +118,20 @@ export function useLiveStream(runId: string | null): LiveStream {
       try { message = JSON.parse(String(event.data)) as StreamMessage; } catch { return; }
       if (message.kind === "ready") {
         failures.current = 0;
+        if (chosenRef.current !== null) sendFollow(socket, chosenRef.current);
         setConnection("Connected, waiting for the browser");
       } else if (message.kind === "frame") {
         drawFrame(message);
         setConnection("Live browser");
       } else if (message.kind === "action") {
-        // The Evidence Gate replays findings on the screencast only, after the tests: drop the
-        // last test's frozen mirror so its frames are visible.
-        if (message.agent && message.agent !== "tester" && cases.current.size) clearCases();
         setAction({ ...message, key: message.sequence ?? Date.now() });
       } else if (message.kind === "replay") {
-        receiveReplay(message);
+        receiveReplay(cases.current, message);
+        setVersion((value) => value + 1);
+      } else if (message.kind === "clip") {
+        // The tests are over, so their panes make way for the Evidence Gate's.
+        if (cases.current.size) clearCases();
+        setClip(message);
       } else if (message.kind === "closed") {
         completed = true;
         setConnection("The browser has closed");
@@ -134,38 +150,8 @@ export function useLiveStream(runId: string | null): LiveStream {
       reconnect = window.setTimeout(() => setAttempt((value) => value + 1), Math.min(8000, 1000 * 2 ** (failures.current - 1)));
     });
 
-    function receiveReplay(message: ReplayMessage): void {
-      const all = cases.current;
-      let item = all.get(message.case_id);
-      if (!item || message.catch_up) {
-        item = { caseId: message.case_id, workerId: message.worker_id ?? null, events: [], track: new CaseTrack(), done: false, foreground: false };
-      }
-      item.foreground ||= Boolean(message.foreground);
-      item.done ||= Boolean(message.end);
-      for (const event of message.events) item.events.push(event);
-      item.track.update(item.events);
-      all.set(message.case_id, item);
-      // A finished case goes once another is running. A finished paced case stays, frozen, until
-      // the next paced case starts, so the view never drops to a fast background worker between.
-      const running = [...all.values()].filter((other) => !other.done);
-      const pacedRunning = running.some((other) => other.foreground);
-      for (const [caseId, other] of all) {
-        if (other.done && caseId !== message.case_id && running.length && (!other.foreground || pacedRunning)) all.delete(caseId);
-      }
-      setWatchedId((current) => {
-        const watched = current ? all.get(current) : undefined;
-        if (watched && pinned.current) return current;
-        pinned.current = false;
-        const ready = running.filter((other) => hasFullSnapshot(other.events));
-        const paced = ready.find((other) => other.foreground);
-        if (paced) return paced.caseId;
-        if (watched && (watched.foreground || !watched.done)) return current;
-        return ready[0]?.caseId ?? current ?? message.case_id;
-      });
-      setVersion((value) => value + 1);
-    }
-
     function drawFrame(frame: FrameMessage): void {
+      if (!canvas.current) return;
       const image = new Image();
       image.onload = () => {
         const sequence = frame.sequence ?? 0;
@@ -188,12 +174,17 @@ export function useLiveStream(runId: string | null): LiveStream {
     };
   }, [runId, attempt]);
 
+  const workers = caseByWorker(cases.current.values());
   return {
-    connection, gaveUp, action, frameSize,
+    connection, gaveUp, action, clip, frameSize,
     retry: useCallback(() => { failures.current = 0; setAttempt((value) => value + 1); }, []),
-    cases: [...cases.current.values()],
-    watched: (watchedId && cases.current.get(watchedId)) || null,
-    follow: useCallback((caseId: string) => { pinned.current = true; setWatchedId(caseId); }, []),
+    workers,
+    mainWorker: workers.find((item) => item.workerId === chosen)?.workerId ?? workers[0]?.workerId ?? null,
+    follow: useCallback((workerId: number) => {
+      chosenRef.current = workerId;
+      setChosen(workerId);
+      if (socketRef.current?.readyState === WebSocket.OPEN) sendFollow(socketRef.current, workerId);
+    }, []),
     canvasRef: useCallback((node: HTMLCanvasElement | null) => { canvas.current = node; }, []),
   };
 }

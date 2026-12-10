@@ -100,6 +100,9 @@ def junit_xml(results: Sequence[TestResult], cases: Sequence[TestCase], reports:
 
     FAIL is a ``<failure>``, INCONCLUSIVE is ``<skipped>`` with the reason, PASS is empty.
     A failure names the bug report filed for it when there is one."""
+    from argus.reporter.outcome import explained
+
+    results = explained(results, cases, target_url)
     by_case = {case.id: case for case in cases}
     report_by_case: dict[str, BugReport] = {}
     for report in reports:

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { FindingList } from "@/components/report/finding-list";
+import { ModelUsagePanel } from "@/components/model-usage-strip";
 import { ReportCard } from "@/components/report-card";
 import { PillTabs } from "@/components/ui/pill-tabs";
 import { targetsByCase } from "@/lib/crew/targets";
@@ -66,6 +67,7 @@ export function ReportScreen({ session, run, elapsed }: { session: RunSession; r
           {tab === "tests" ? <TestsPanelContainer runId={run.run_id} live /> : <CoveragePanel runId={run.run_id} live />}
         </div>
       </section>
+      <ModelUsagePanel events={stream.events} />
     </div>
   );
 }

@@ -153,3 +153,17 @@
   font-family: var(--mono);
   font-size: 12px;
 }
+
+.live-models-bar { position: relative; z-index: 4; min-width: 0; font-size: 12px; }
+.live-models-bar summary { display: flex; align-items: center; gap: 16px; min-height: 30px; padding: 0 4px; color: var(--muted); cursor: pointer; list-style: none; }
+.live-models-bar summary::-webkit-details-marker { display: none; }
+.live-models-bar summary strong { flex: none; color: var(--text); font-family: var(--mono); font-weight: 500; }
+.live-models-bar summary > span { display: flex; flex: 1; gap: 16px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.live-models-bar em { font-style: normal; }
+.live-models-bar b { color: var(--text-2); font-family: var(--mono); font-weight: 500; }
+.live-models-bar summary small { flex: none; font-size: 12px; }
+.live-models-bar summary small::after { content: " ▾"; }
+.live-models-bar[open] summary small::after { content: " ▴"; }
+.live-models-bar summary:hover small { color: var(--text); }
+/* Over the browsers, so opening it does not resize them. */
+.live-models-details { position: absolute; inset: 100% 0 auto; max-height: 60vh; padding: 10px; overflow-y: auto; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); box-shadow: 0 12px 32px rgb(0 0 0 / 0.5); }

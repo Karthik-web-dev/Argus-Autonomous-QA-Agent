@@ -1,3 +1,5 @@
+import { useEffect, useMemo, useState } from "react";
+import { apiFetch } from "@/lib/api";
 import type { RunEvent } from "@/lib/generated/contracts";
 import "./model-usage-strip.css";
 
@@ -184,62 +186,69 @@ export function deriveLiveModelUsage(
   });
 }
 
-export function LiveModelTelemetry({ models }: { models: LiveModelUsage[] }) {
-  return (
-    <section className="live-models-strip" aria-label="Model usage">
-      <div className="live-models-head">
-        <strong>Model usage</strong>
-        <span>{models.length} model{models.length === 1 ? "" : "s"}, requests in the last minute</span>
-      </div>
+function useModelUsage(events: RunEvent[], now: number): LiveModelUsage[] {
+  const [configured, setConfigured] = useState<LiveModelUsage[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    apiFetch("/v1/models", { signal: controller.signal })
+      .then(async (response) => { if (response.ok) setConfigured(modelsFromApi(await response.json())); })
+      .catch(() => { /* usage events name the models too */ });
+    return () => controller.abort();
+  }, []);
+  return useMemo(() => deriveLiveModelUsage(configured, events, now), [configured, events, now]);
+}
 
-      {models.length === 0 ? (
-        <p className="live-models-empty">
-          Waiting for configured model routes (initial state: 0 tokens · 100% RPM left).
-        </p>
-      ) : (
-        <ul className="live-models-grid">
-          {models.map((item) => {
-            const pctText = Number.isInteger(item.rpmRemainingPct)
-              ? `${item.rpmRemainingPct}%`
-              : `${item.rpmRemainingPct.toFixed(1)}%`;
-            const toneClass =
-              item.rpmRemainingPct <= 20
-                ? "is-critical"
-                : item.rpmRemainingPct <= 50
-                  ? "is-low"
-                  : "";
-            return (
-              <li key={item.id} className="live-model-card" data-model={item.model}>
-                <div className="live-model-top">
-                  <span className="live-model-name" title={`${item.provider}: ${item.model}`}>
-                    {item.model}
-                  </span>
-                  <span className="live-model-meta">
-                    {item.provider} · {item.tier}
-                  </span>
-                </div>
-                <div className="live-model-stats">
-                  <span className="live-model-tokens" data-testid={`tokens-${item.model}`}>
-                    {item.tokensUsed.toLocaleString()} tokens
-                  </span>
-                  <span
-                    className={`live-model-rpm ${toneClass}`.trim()}
-                    data-testid={`rpm-${item.model}`}
-                  >
-                    {item.rpmUsed}/{item.rpmLimit} RPM · {pctText} RPM left
-                  </span>
-                </div>
-                <progress
-                  className={`live-model-progress ${toneClass}`.trim()}
-                  value={item.rpmRemainingPct}
-                  max={100}
-                  aria-label={`${item.model} RPM remaining (${pctText})`}
-                />
-              </li>
-            );
-          })}
-        </ul>
-      )}
+const total = (models: LiveModelUsage[]) => models.reduce((sum, item) => sum + item.tokensUsed, 0).toLocaleString();
+
+/** During a run: one thin line above the browsers that opens into each model's figures. */
+export function ModelUsageBar({ events, now }: { events: RunEvent[]; now: number }) {
+  const models = useModelUsage(events, now);
+  const used = models.filter((item) => item.tokensUsed > 0).sort((a, b) => b.tokensUsed - a.tokensUsed);
+  return (
+    <details className="live-models-bar" data-crew-unit>
+      <summary data-crew-skip>
+        <strong>{total(models)} tokens</strong>
+        <span>{used.map((item) => <em key={item.id}>{item.model.split("/").pop()} <b>{item.tokensUsed.toLocaleString()}</b></em>)}</span>
+        <small>Models</small>
+      </summary>
+      <div className="live-models-details" data-crew-skip><ModelGrid models={models} live /></div>
+    </details>
+  );
+}
+
+/** After a run: what each model it called used. */
+export function ModelUsagePanel({ events }: { events: RunEvent[] }) {
+  const models = useModelUsage(events, 0).filter((item) => item.tokensUsed > 0);
+  if (!models.length) return null;
+  return (
+    <section className="live-models-strip" aria-label="Model usage" data-crew-unit>
+      <div className="live-models-head"><strong>Model usage</strong><span>{total(models)} tokens</span></div>
+      <ModelGrid models={models} live={false} />
     </section>
+  );
+}
+
+function ModelGrid({ models, live }: { models: LiveModelUsage[]; live: boolean }) {
+  if (!models.length) return <p className="live-models-empty">No model has been called yet.</p>;
+  return (
+    <ul className="live-models-grid">
+      {models.map((item) => {
+        const left = `${Number(item.rpmRemainingPct.toFixed(1))}%`;
+        const tone = item.rpmRemainingPct <= 20 ? "is-critical" : item.rpmRemainingPct <= 50 ? "is-low" : "";
+        return (
+          <li key={item.id} className="live-model-card">
+            <div className="live-model-top">
+              <span className="live-model-name" title={`${item.provider}: ${item.model}`}>{item.model}</span>
+              <span className="live-model-meta">{item.provider} · {item.tier}</span>
+            </div>
+            <div className="live-model-stats">
+              <span className="live-model-tokens">{item.tokensUsed.toLocaleString()} tokens</span>
+              {live && <span className={`live-model-rpm ${tone}`}>{item.rpmUsed}/{item.rpmLimit} RPM · {left} left</span>}
+            </div>
+            {live && <progress className={`live-model-progress ${tone}`} value={item.rpmRemainingPct} max={100} aria-label={`${item.model}: ${left} of its requests per minute left`} />}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

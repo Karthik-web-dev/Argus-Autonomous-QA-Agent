@@ -1,6 +1,6 @@
 /* Dashboard shell and its four screens. Designed for desktop; narrow windows stack. */
 .dash{display:grid;grid-template:60px minmax(0,1fr)/232px minmax(0,1fr);height:100vh;overflow:hidden;font-size:14px}
-.dash[data-focus]{grid-template-columns:minmax(0,1fr)}
+.dash[data-rail="collapsed"]{grid-template-columns:60px minmax(0,1fr)}
 
 .dash-top{grid-column:1/-1;display:flex;align-items:center;gap:20px;height:60px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--bg)}
 .dash-brand img{display:block}
@@ -10,10 +10,13 @@
 .dash-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
 
 .dash-rail{display:flex;flex-direction:column;gap:4px;min-height:0;padding:16px 12px;border-right:1px solid var(--line)}
+.rail-toggle{display:flex;align-items:center;justify-content:space-between;min-height:34px;margin-bottom:6px;padding:0 10px 0 12px;border:0;border-radius:8px;background:none;color:var(--muted);font:inherit;font-size:13px;cursor:pointer}
+.rail-toggle:hover{background:rgb(255 255 255/.04);color:var(--text)}
 .rail-new{justify-content:space-between;margin-bottom:10px}
 .rail-new kbd{padding:2px 7px;border-radius:5px;background:rgb(0 0 0/.12);font-family:var(--mono);font-size:12px}
 .rail-home,.rail-run{width:100%;border:0;border-radius:10px;background:transparent;color:var(--text-2);text-align:left;cursor:pointer}
 .rail-home{display:flex;justify-content:space-between;padding:10px 12px;font-weight:550}
+.rail-home b{font-weight:inherit}
 .rail-home span{color:var(--muted);font-family:var(--mono);font-size:12px}
 .rail-home:hover,.rail-run:hover{background:rgb(255 255 255/.04);color:var(--text)}
 .rail-home[aria-current],.rail-run[aria-current]{background:var(--surface-3);color:var(--text)}
@@ -91,17 +94,15 @@
 .mode-option small{color:var(--muted);font-size:13px;line-height:1.4}
 
 /* Live run */
-.live-run{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-.live-top{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:12px;height:clamp(420px,calc(100vh - 226px),860px)}
-.live-browser{display:flex;flex-direction:column;min-height:0;overflow:hidden}
-.live-browser .live-stage{flex:1 1 0;height:auto}
-.live-bottom{display:grid;grid-template-columns:minmax(300px,1fr) minmax(0,1.6fr);gap:12px;align-items:start}
-.live-bottom .finding-list{max-height:520px;overflow-y:auto;scrollbar-width:thin}
-.live-run[data-phase="agent_running"] .live-top{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-.live-run[data-phase="findings_streaming"] .live-top{grid-template-columns:minmax(0,3fr) minmax(0,7fr)}
-.live-run[data-expanded]{position:fixed;inset:0;z-index:40;grid-template-rows:minmax(0,1fr) auto;padding:14px;background:var(--bg)}
-.live-run[data-expanded] .live-top{grid-template-columns:minmax(0,1fr);height:100%}
-.live-run[data-expanded]>:not(.live-top,.crew-tray),.live-run[data-expanded] .agent-log{display:none}
+.live-run{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+/* Fills the first screen: the window less the top bar, page padding and model line. */
+.live-first{display:flex;flex-direction:column;gap:10px;min-width:0;height:max(420px,calc(100vh - 120px))}
+.live-first[data-expanded]{position:fixed;inset:0;z-index:40;height:auto;padding:10px;background:var(--bg)}
+.live-bottom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.live-bottom>*{height:480px}
+.live-bottom>:last-child{display:flex;flex-direction:column;overflow:hidden;scroll-margin-top:10px}
+.live-bottom .finding-list{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin}
+.dash:has(.live-run) .dash-main{padding-top:10px}
 
 .agent-log{display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .agent-log ol{flex:1;min-height:0;margin:0;padding:12px 16px;overflow-y:auto;list-style:none;font-family:var(--mono);font-size:12px;line-height:1.55;scrollbar-width:thin;scrollbar-color:var(--surface-3) transparent}
@@ -151,17 +152,30 @@
 .report-details{margin-top:28px}
 .report-details [role="tabpanel"]{margin-top:14px}
 
+/* The runs list as a strip: one dot per run, its details in the tooltip. Phones have their own row. */
+@media(min-width:761px){
+  .dash[data-rail="collapsed"] .dash-rail{padding:16px 8px}
+  .dash[data-rail="collapsed"] .dash-rail :is(.rail-toggle>span,.rail-new>span,.rail-home>b,.rail-delete,.rail-link,.account-who,.account-avatar){display:none}
+  .dash[data-rail="collapsed"] :is(.rail-toggle,.rail-new,.rail-home,.rail-run){justify-content:center;padding-inline:0}
+  .dash[data-rail="collapsed"] .rail-toggle svg{transform:rotate(180deg)}
+  .dash[data-rail="collapsed"] .rail-new kbd{padding:0;background:none;font-size:18px}
+  .dash[data-rail="collapsed"] .rail-run{align-items:center;min-height:34px}
+  .dash[data-rail="collapsed"] .rail-run .status-dot{margin:0}
+  .dash[data-rail="collapsed"] .rail-run>span:not(.status-dot){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .dash[data-rail="collapsed"] .dash-rail ul{scrollbar-width:none}
+  .dash[data-rail="collapsed"] .account{justify-content:center;padding:12px 0 0}
+  .dash[data-rail="collapsed"] .account-menu{right:auto;left:0}
+}
+
 @media(max-width:1100px){
-  .live-top,.live-bottom,.report-grid{grid-template-columns:minmax(0,1fr)}
-  .live-top{height:auto}
-  .live-browser{height:60vh}
-  .agent-log{height:340px}
+  .live-bottom,.report-grid{grid-template-columns:minmax(0,1fr)}
+  .live-bottom>*{height:380px}
   .report-findings{position:static}
 }
 @media(max-width:760px){
   .dash{display:block;height:auto}
   .dash-top{flex-wrap:wrap;height:auto;min-height:60px;padding:10px 16px}
-  .dash-rail ul,.rail-link{display:none}
+  .dash-rail ul,.rail-link,.rail-toggle{display:none}
   .dash-rail{flex-direction:row;align-items:center;border-right:0;border-bottom:1px solid var(--line)}
   .rail-new{margin:0}
   .rail-home{width:auto;gap:8px;white-space:nowrap}
@@ -169,6 +183,8 @@
   .account-who{display:none}
   .account-menu{top:calc(100% + 6px);bottom:auto}
   .dash-main{padding:16px}
+  .live-first{height:auto}
+  .live-first[data-expanded]{overflow-y:auto}
   .metrics{grid-template-columns:1fr 1fr}
   .metrics div:nth-child(3){border-left:0}
   .metrics div:nth-child(n+3){border-top:1px solid var(--line)}
