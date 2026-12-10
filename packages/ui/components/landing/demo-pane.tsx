@@ -84,14 +84,14 @@ export function DemoPane() {
 
   return (
     <section ref={sectionRef} className="land-section" id="demo" data-reveal>
-      <header className="land-head">
+      <header className="land-head" data-crew-unit>
         <h2>Break the shop. <span className="accent">Watch it get caught.</span></h2>
         <div className="land-actions">
           <button type="button" className={`btn btn-sm ${broken ? "btn-ghost" : "btn-danger"}`} onClick={toggleBug}>{broken ? "Fix the bug" : "Inject a bug"}</button>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPaused((value) => !value)}>{paused ? "Play" : "Pause"}</button>
         </div>
       </header>
-      <div className="demo">
+      <div className="demo" data-crew-unit>
         <div className="demo-app" aria-hidden="true">
           <div className="demo-bar"><i /><i /><i /><span>shop.example/basket</span></div>
           <div ref={stageRef} className="demo-stage">
@@ -105,7 +105,7 @@ export function DemoPane() {
         </div>
         <div className="demo-log">
           <p>Simulated example</p>
-          <ol aria-label="Test log">
+          <ol aria-label="Test log" data-crew-skip>
             {steps.slice(0, index + 1).map((item, position) => <li key={`${broken}-${position}`} data-tone={item.tone}><b>{item.tag}</b><span>{item.text}</span></li>)}
           </ol>
           <a href="/replay">See a real recorded test</a>

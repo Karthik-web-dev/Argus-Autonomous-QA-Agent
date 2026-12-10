@@ -17,7 +17,7 @@ function Arrow() {
 
 /**
  * An agent's pointer with its name tag. Its origin is the tip: put it at the point being used.
- * ``data-tool="type"`` swaps the arrow for a text cursor and ``data-pressed`` shows a click.
+ * ``data-tool="type"`` swaps the arrow for a text cursor, ``"cross"`` for a drawing one, and ``data-pressed`` shows a click.
  */
 export const CrewCursor = forwardRef<HTMLSpanElement, { member: CrewMember; ghost?: boolean }>(
   function CrewCursor({ member, ghost = false }, ref) {
@@ -28,6 +28,7 @@ export const CrewCursor = forwardRef<HTMLSpanElement, { member: CrewMember; ghos
         <svg className="crew-ibeam" width="14" height="22" viewBox="0 0 14 22">
           <path d="M3 2c2 0 4 .6 4 2.4v13.2C7 19.4 5 20 3 20M11 2C9 2 7 2.6 7 4.4M11 20c-2 0-4-.6-4-2.4" />
         </svg>
+        <svg className="crew-cross" width="19" height="19" viewBox="0 0 19 19"><path d="M9.5 2.5v14M2.5 9.5h14" /><path d="M9.5 2.5v14M2.5 9.5h14" /></svg>
         <b>{ghost ? member.short : member.label}</b>
       </span>
     );

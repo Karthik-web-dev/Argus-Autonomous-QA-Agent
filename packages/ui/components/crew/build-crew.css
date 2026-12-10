@@ -1,0 +1,27 @@
+/* The crew that puts pages up. Opacity, not visibility, so fields keep their focus. */
+.build-area{position:relative}
+.build-layer{position:absolute;inset:0;z-index:30;overflow:hidden;pointer-events:none}
+/* Over the top bar too, so cursors can be seen leaving the dock. */
+.build-cursors{position:fixed;inset:0;z-index:30;overflow:hidden;pointer-events:none}
+[data-build="waiting"]{opacity:0!important}
+[data-build="typing"]{clip-path:inset(0 var(--build-left,100%) 0 0)}
+@media print{[data-build]{opacity:1!important;clip-path:none!important}.build-layer,.build-cursors{display:none}}
+
+.build-frame{position:absolute;border:1.5px solid #3b82f6;background:rgb(59 130 246/.08);transition:opacity .15s}
+.build-frame i{position:absolute;width:8px;height:8px;border:1.5px solid #3b82f6;border-radius:50%;background:#fff}
+.build-frame i:nth-child(1){top:-4.5px;left:-4.5px}
+.build-frame i:nth-child(2){top:-4.5px;right:-4.5px}
+.build-frame i:nth-child(3){bottom:-4.5px;left:-4.5px}
+.build-frame i:nth-child(4){right:-4.5px;bottom:-4.5px}
+.build-size{position:absolute;padding:3px 6px;border-radius:3px;background:#3b82f6;color:#fff;font:600 10px/1 var(--mono);white-space:nowrap;transform:translateX(-50%);box-shadow:0 2px 4px rgb(0 0 0/.4);transition:opacity .12s}
+
+.crew-dock{display:flex;gap:8px;min-width:0;margin-left:auto;overflow:hidden}
+.crew-dock+.dash-actions{margin-left:0}
+.crew-dock>span{display:grid;justify-items:center;gap:2px}
+.crew-dock svg{width:14px;height:14px}
+.crew-dock small{color:var(--muted);font-size:10px;line-height:1}
+.crew-docked{transition:opacity .15s}
+.crew-dock [data-away="true"] .crew-docked{opacity:0}
+.crew-dock [data-away="true"] small{opacity:.45}
+@media(max-width:1400px){.crew-dock small{display:none}}
+@media(max-width:1100px){.crew-dock{display:none}}

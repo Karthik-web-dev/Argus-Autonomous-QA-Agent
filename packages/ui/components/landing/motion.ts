@@ -4,9 +4,9 @@ import { useEffect, type PointerEvent } from "react";
  * Fade sections in as they are reached. The hidden state applies only once this has run
  * (``data-motion``), so the page is complete without it or with reduced motion.
  */
-export function useScrollReveal(): void {
+export function useScrollReveal(enabled: boolean): void {
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!enabled || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const root = document.documentElement;
     root.dataset.motion = "on";
     const observer = new IntersectionObserver((entries) => {
@@ -21,7 +21,7 @@ export function useScrollReveal(): void {
       observer.disconnect();
       delete root.dataset.motion;
     };
-  }, []);
+  }, [enabled]);
 }
 
 /** Light a card from the pointer's position (see .spot in landing.css). */

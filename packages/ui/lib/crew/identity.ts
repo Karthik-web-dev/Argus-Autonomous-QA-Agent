@@ -40,6 +40,16 @@ export function testerMember(workerId: number | null | undefined): CrewMember {
   return member(`tester-${index}`, `Tester ${index + 1} · ${name}`, color);
 }
 
+/**
+ * The crew that puts the dashboard up, which is decoration. None shares a name with the
+ * Explorer or the first five testers, so a name on a screencast is always a real agent.
+ */
+export const BUILDERS: readonly CrewMember[] = ([
+  ["Gael", "#f4b400"], ["Hana", "#e5484d"], ["Iker", "#0e9aa7"], ["Jade", "#b83fd9"], ["Kira", "#f25c8a"],
+  ["Luca", "#3d9a3f"], ["Mira", "#d97706"], ["Nero", "#9333ea"], ["Orla", "#0891b2"], ["Pax", "#dc2626"],
+  ["Quinn", "#65a30d"], ["Rhea", "#c026d3"], ["Sage", "#059669"], ["Tova", "#ea580c"],
+] as const).map(([name, color]) => member(`builder-${name.toLowerCase()}`, name, color));
+
 /** The holder of a live action cue, which names its agent but not its worker. */
 export function actionMember(agent: string | undefined): CrewMember {
   if (agent === "gate") return GATE;

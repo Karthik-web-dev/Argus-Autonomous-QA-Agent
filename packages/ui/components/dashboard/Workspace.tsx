@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { BuildCrew } from "@/components/crew/build-crew";
+import { CrewDock } from "@/components/crew/crew-dock";
 import { HomeScreen } from "@/components/dashboard/home-screen";
 import { NewRunScreen, type RunDraft } from "@/components/dashboard/new-run-screen";
 import { RunRail } from "@/components/dashboard/run-rail";
@@ -69,6 +71,7 @@ export function Workspace() {
             {elapsed !== null && <span className="dash-clock">{formatDuration(elapsed)}</span>}
           </div>
         )}
+        <CrewDock />
         <div className="dash-actions">
           {screen === "live" && <FocusModeToggle enabled={focus.enabled} phase={focus.phase} onToggle={focus.toggle} />}
           {onRun && !finished && (
@@ -97,11 +100,13 @@ export function Workspace() {
           <div className="notice error" role="alert"><p>{session.error}</p><button type="button" className="btn btn-ghost btn-sm" onClick={session.clearError}>Dismiss</button></div>
         )}
         <RunStreamContext.Provider value={shared}>
-          {screen === "home" && <HomeScreen session={session} onNew={() => setScreen("new")} onDelete={setDeleting} />}
-          {screen === "new" && <NewRunScreen draft={draft} onChange={setDraft} starting={busy.starting} error={session.error}
-            onSubmit={() => void session.start(draft.url, draft.spec, draft.mode)} />}
-          {screen === "live" && run && <LiveRunScreen key={run.run_id} session={session} run={run} now={now} focus={focus} />}
-          {screen === "report" && run && <ReportScreen key={run.run_id} session={session} run={run} elapsed={elapsed} />}
+          <BuildCrew key={`${screen}-${onRun ? run.run_id : ""}`}>
+            {screen === "home" && <HomeScreen session={session} onNew={() => setScreen("new")} onDelete={setDeleting} />}
+            {screen === "new" && <NewRunScreen draft={draft} onChange={setDraft} starting={busy.starting} error={session.error}
+              onSubmit={() => void session.start(draft.url, draft.spec, draft.mode)} />}
+            {screen === "live" && run && <LiveRunScreen key={run.run_id} session={session} run={run} now={now} focus={focus} />}
+            {screen === "report" && run && <ReportScreen key={run.run_id} session={session} run={run} elapsed={elapsed} />}
+          </BuildCrew>
         </RunStreamContext.Provider>
       </main>
 
