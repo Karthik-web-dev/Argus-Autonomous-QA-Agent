@@ -5,6 +5,7 @@ from __future__ import annotations
 from argus_contracts.models import Finding
 
 from .common import Execution, make_finding, normalize_message
+from .reaction import REACTION_STEPS
 
 
 class SpecOracle:
@@ -22,6 +23,8 @@ class SpecOracle:
         ):
             return []
         assertion = evidence.steps[evidence.failed_step_index]
+        if assertion.action in REACTION_STEPS:
+            return []  # ReactionOracle reports these, with its own confidence
         expected = evidence.expected or execution.test_case.expected or assertion.value or "Declared assertion passes."
         actual = evidence.actual or "Declared assertion failed."
         return [make_finding(

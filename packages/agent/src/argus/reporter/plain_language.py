@@ -39,6 +39,12 @@ _CHECK_PHRASES = {
     "assert_idor_isolation": "Open another account's item by its address without signing in and confirm it is refused",
     "assert_no_open_redirect": "Open the sign-in page with a link to another website and confirm you stay on this site",
     "assert_csrf_protected": "Repeat that action from another website and confirm it is refused",
+    "assert_control_responds": "Click it and confirm something happens",
+    "assert_missing_page_explained": "Open an address that does not exist and confirm the page says so",
+    "assert_single_submit": "Press Enter twice quickly and confirm the form is sent only once",
+    "assert_keyboard_operable": "Reach it with the keyboard, press Enter and confirm it works like a click",
+    "assert_refresh_consistent": "Reload the page twice and confirm the list shows the same items in the same order",
+    "assert_row_identity": "Sort the list and confirm each row keeps its own links and buttons",
     "assert_session_invalidated": "Sign out, reuse the old session, and confirm you are signed out",
 }
 
@@ -106,7 +112,8 @@ def describe_step(step: Step, base_url: str = "") -> str:
     if step.action in _CHECK_PHRASES:
         phrase = _CHECK_PHRASES[step.action]
         return f"{phrase} ({target})" if step.locator and step.action in {
-            "assert_double_submit", "assert_empty_action_rejected"} else phrase
+            "assert_double_submit", "assert_empty_action_rejected", "assert_control_responds",
+            "assert_single_submit", "assert_keyboard_operable"} else phrase
     if step.action == "set_viewport":
         return f"Resize the window to {value or 'a phone screen'}"
     return f"{step.action.replace('_', ' ').capitalize()} {target}".strip()
@@ -162,10 +169,12 @@ _TEMPORAL_TITLES = {
 }
 
 
-#: So do the passive security rules (argus.oracles.headers).
+#: So do the passive security rules (argus.oracles.headers) and the page reaction rules.
 _FIXED_TITLES = _TEMPORAL_TITLES | {
     "security-missing-headers": ("Pages are sent without basic security headers", "P2"),
     "security-cookie-flags": ("The session cookie is missing protection flags", "P2"),
+    "dead-control": ("A button or link does nothing when clicked", "P2"),
+    "blank-error-page": ("A page is empty instead of explaining the problem", "P2"),
     "security-mixed-content": ("A secure page loads content over insecure http", "P2"),
 }
 

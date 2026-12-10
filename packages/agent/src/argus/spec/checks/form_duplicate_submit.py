@@ -4,9 +4,9 @@ CHECK = define_check(
     id="form-duplicate-submit",
     title="Rapid duplicate submit",
     category="forms",
-    family="list",
-    action="click",
+    family="form",
+    action="assert_single_submit",
     value=None,
-    expected="Rapid repeated activation produces one durable operation.",
+    expected="Pressing Enter twice quickly sends the form once.",
+    flow="duplicate_submit",
 )
-

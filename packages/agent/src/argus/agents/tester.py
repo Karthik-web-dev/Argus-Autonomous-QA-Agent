@@ -21,7 +21,12 @@ from argus.browser.session import BrowserSession
 from argus.cancellation import is_cancelled
 from argus.evidence.recorder import EvidenceRecorder
 from argus.perception.a11y import resolve_semantic_locator
-from argus.perception.temporal import collect_temporal, confirm_stuck, settle_page
+from argus.perception.temporal import (
+    collect_temporal,
+    confirm_stuck,
+    page_content,
+    settle_page,
+)
 from argus.safety.guard import (
     ActionGuard,
     GuardDecision,
@@ -42,8 +47,11 @@ class TestStepInconclusive(RuntimeError):
     """The current page lacks the data needed to evaluate a step reliably."""
 
 
-_MULTI_REQUEST_PROBES = frozenset({"assert_idor_isolation", "assert_no_open_redirect",
-                                   "assert_csrf_protected", "assert_session_invalidated"})
+_INTERACTION_PROBES = frozenset({"assert_control_responds", "assert_missing_page_explained",
+                                 "assert_single_submit", "assert_keyboard_operable",
+                                 "assert_refresh_consistent", "assert_row_identity"})
+_MULTI_REQUEST_PROBES = _INTERACTION_PROBES | {
+    "assert_idor_isolation", "assert_no_open_redirect", "assert_csrf_protected", "assert_session_invalidated"}
 #: Start of ``Evidence.actual`` when the browser, not the app under test, ended the case.
 BROWSER_LOST = "Browser stopped responding"
 # Room per case, and per step on top of its own timeout, for loading, settling and evidence.
@@ -182,6 +190,10 @@ async def _execute_case(session: BrowserSession, case: TestCase, layout: RunArti
     request_baseline = len(session.requests)
     # Per-step temporal data for the temporal oracles (loaders, feedback text, reveals).
     timeline: list[dict] = []
+    # Results of a click that happen outside the page (for the dead-control rule).
+    side_effects: list[str] = []
+    for kind in ("download", "popup", "filechooser"):
+        page.on(kind, lambda _event, kind=kind: side_effects.append(kind))
     for step_index, step in enumerate(case.steps):
         if verdict != "PASS":
             break
@@ -209,6 +221,8 @@ async def _execute_case(session: BrowserSession, case: TestCase, layout: RunArti
             ))
             break
         action_started = asyncio.get_running_loop().time()
+        side_effects = []
+        documents_before = _documents(session)
         action = await _action_payload(page, step, step_index, case)
         layout.append_event(RunEvent(
             id=uuid4().hex, run_id=layout.run_dir.name, agent="tester",
@@ -247,7 +261,7 @@ async def _execute_case(session: BrowserSession, case: TestCase, layout: RunArti
                     page, step, cdp_session=session.cdp_session, session=session,
                     console_baseline=console_baseline, request_baseline=request_baseline,
                     missing_page_is_a_gap=not case.id.startswith("playbook-"),
-                    credential_store=credential_store,
+                    credential_store=credential_store, side_effects=side_effects,
                 )
         except TestStepInconclusive as exc:
             verdict, actual = "INCONCLUSIVE", str(exc)
@@ -284,7 +298,10 @@ async def _execute_case(session: BrowserSession, case: TestCase, layout: RunArti
             await settle_page(page, timeout=_settle_timeout())
         chunk = await collect_temporal(page)
         if chunk:
-            timeline.append({"step_index": step_index, **chunk})
+            timeline.append({"step_index": step_index, **chunk, "side_effects": side_effects})
+        if _documents(session) != documents_before and (content := await page_content(page)) is not None:
+            # The step opened a page: what it shows is for the blank-error-page rule.
+            timeline.append({"step_index": step_index, "page": content})
         await recorder.finish_step(step_index, navigated=step.action == "goto")
         layout.append_event(RunEvent(
             id=uuid4().hex, run_id=layout.run_dir.name, agent="tester",
@@ -760,7 +777,7 @@ async def _point_at_link(page: Page, url: str) -> None:
 
 
 def _step_element(page: Page, step: Step):
-    if step.action in {"click", "double_click", "assert_double_submit", "assert_empty_action_rejected", "assert_input_rejected", "assert_inputs_kept", "assert_all_errors_shown", "assert_optional_submits", "assert_draft_kept", "assert_sort_order", "assert_sort_repeatable", "assert_pages_distinct", "assert_filter_resets_page", "assert_stale_row_action", "assert_offline_feedback", "assert_mobile_layout", "assert_back_mid_flow", "assert_refresh_mid_flow", "fill", "type_text", "hover", "press", "assert_invalid", "assert_password_masked", "assert_value_length", "assert_numeric_value", "assert_input_value", "assert_sort_stability", "assert_numeric_boundary"} and step.locator:
+    if step.action in {"click", "double_click", "assert_double_submit", "assert_empty_action_rejected", "assert_input_rejected", "assert_inputs_kept", "assert_all_errors_shown", "assert_optional_submits", "assert_draft_kept", "assert_sort_order", "assert_sort_repeatable", "assert_pages_distinct", "assert_filter_resets_page", "assert_stale_row_action", "assert_offline_feedback", "assert_mobile_layout", "assert_back_mid_flow", "assert_refresh_mid_flow", "fill", "type_text", "hover", "press", "assert_invalid", "assert_password_masked", "assert_value_length", "assert_numeric_value", "assert_input_value", "assert_sort_stability", "assert_numeric_boundary", "assert_control_responds", "assert_single_submit", "assert_keyboard_operable", "assert_row_identity"} and step.locator:
         return _semantic_locator(page, step.locator)
     if step.action == "assert":
         return _assert_target(page, step)
@@ -791,17 +808,76 @@ def _assert_target(page: Page, step: Step):
     return page.get_by_text(target, exact=False)
 
 
+def _documents(session: BrowserSession) -> int:
+    return sum(event.get("resource_type") == "document" for event in session.requests)
+
+
+async def _run_interaction_probe(page: Page, step: Step, session: BrowserSession | None,
+                                 side_effects: list[str]) -> None:
+    from argus.agents import interaction_probes as probes
+
+    if step.action == "assert_missing_page_explained":
+        await probes.assert_missing_page_explained(page, timeout_ms=step.timeout_ms)
+    elif step.action == "assert_refresh_consistent":
+        selector, first = await _list_snapshot(page, None)
+        if selector is None:
+            raise TestStepInconclusive("No list with items on this page.")
+        reads = [first]
+        for _ in range(2):
+            await page.reload(wait_until="domcontentloaded", timeout=step.timeout_ms)
+            reads.append((await _list_snapshot(page, selector))[1])
+        probes.judge_reloads(*reads, TestStepInconclusive)
+    elif step.action == "assert_row_identity":
+        control = _semantic_locator(page, step.locator)
+        selector, _ = await _list_snapshot(page, None)
+        if selector is None:
+            raise TestStepInconclusive("No list with items on this page.")
+        is_select = await control.evaluate("el => el.tagName === 'SELECT'")
+        sorts = (await _sort_options(page, control))[:4] if is_select else ["", ""]
+        before, compared = await page.evaluate(probes.ROW_ACTIONS_JS, selector), 0
+        for option in sorts:
+            if is_select:
+                await control.select_option(label=option, timeout=step.timeout_ms)
+            else:
+                await control.click(timeout=step.timeout_ms)
+            await _list_snapshot(page, selector)
+            after = await page.evaluate(probes.ROW_ACTIONS_JS, selector)
+            if after != before:
+                compared += probes.judge_row_actions(before, after)
+            before = after
+        if not compared:
+            raise TestStepInconclusive("No row with its own link or button could be followed through a sort.")
+    else:
+        if session is None:
+            raise TestStepInconclusive("Request telemetry is unavailable for this check.")
+        target, options = _semantic_locator(page, step.locator), {"timeout_ms": step.timeout_ms}
+        if step.action == "assert_control_responds":
+            await probes.assert_control_responds(page, target, session.requests, side_effects,
+                                                 TestStepInconclusive, **options)
+        elif step.action == "assert_single_submit":
+            await probes.assert_single_submit(page, target, session.requests, TestStepInconclusive, **options)
+        else:
+            await probes.assert_keyboard_operable(page, target, _locator_name(step.locator), session.requests,
+                                                  TestStepInconclusive, **options)
+
+
 async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = None,
                     session: BrowserSession | None = None, console_baseline: int = 0,
                     request_baseline: int = 0, missing_page_is_a_gap: bool = False,
-                    credential_store: Any = None) -> None:
+                    credential_store: Any = None, side_effects: list[str] | None = None) -> None:
     """``missing_page_is_a_gap``: a 404 on goto ends the case INCONCLUSIVE. On for
     model-written journeys; off for playbook probes, where a 404 can be the expected answer
     (e.g. a logged-out check of /account on an app that has no such page)."""
     if step.action == "goto":
         destination = step.value or step.locator
-        response = await page.goto(urljoin(page.url, destination), wait_until="domcontentloaded",
-                                   timeout=step.timeout_ms)
+        try:
+            response = await page.goto(urljoin(page.url, destination), wait_until="domcontentloaded",
+                                       timeout=step.timeout_ms)
+        except PlaywrightError as exc:
+            if "ERR_HTTP_RESPONSE_CODE_FAILURE" not in str(exc):
+                raise
+            # An error status with no body at all; the blank-error-page rule reports it.
+            raise TestStepInconclusive(f"The server answered {destination} with an error and an empty page.") from exc
         if missing_page_is_a_gap and response is not None and response.status == 404:
             # A journey that opens a page the app does not have (often a route a model
             # guessed from a vague spec, e.g. /signin on a shop) cannot check its claim.
@@ -1025,6 +1101,8 @@ async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = 
                 page, session.requests[request_baseline:], TestStepInconclusive)
         else:
             await security_probes.assert_session_invalidated(page, TestStepInconclusive)
+    elif step.action in _INTERACTION_PROBES:
+        await _run_interaction_probe(page, step, session, side_effects if side_effects is not None else [])
     elif step.action == "assert_keyboard_submit":
         if session is None:
             raise TestStepInconclusive("Request telemetry is unavailable for a keyboard-submit check.")

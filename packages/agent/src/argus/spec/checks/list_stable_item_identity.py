@@ -4,9 +4,9 @@ CHECK = define_check(
     id="list-stable-item-identity",
     title="Stable identity after sorting",
     category="lists",
-    family="list",
-    action="click",
+    family="sort",
+    action="assert_row_identity",
     value=None,
-    expected="Sorting preserves item identity and does not attach actions to another row.",
+    expected="After sorting, each row keeps its own links and buttons.",
+    flow="row_identity",
 )
-

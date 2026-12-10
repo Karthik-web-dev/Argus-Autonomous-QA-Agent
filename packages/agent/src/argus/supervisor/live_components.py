@@ -197,9 +197,9 @@ class LivePlaybook:
     SKIPPED_IN_LIVE: ClassVar[frozenset[str]] = frozenset({
         "form-max-length-1024", "form-max-length-10000",
     })
-    # Each required field is validated by its own rule, so checking two says nothing about
-    # the third. These get more targets than the usual per-check limit.
-    EVERY_FIELD: ClassVar[frozenset[str]] = frozenset({"form-empty-required"})
+    # Each required field has its own rule and each button its own handler, so checking two
+    # says nothing about the third. These get more targets than the usual per-check limit.
+    EVERY_FIELD: ClassVar[frozenset[str]] = frozenset({"form-empty-required", "page-dead-control"})
     EVERY_FIELD_MAX: ClassVar[int] = 8
     # Page-level checks first: one run each, and they find the most real bugs.
     PRIORITY: ClassVar[tuple[str, ...]] = (
@@ -207,7 +207,7 @@ class LivePlaybook:
         "security-logged-out-protected", "security-protected-link", "list-pagination-boundary",
         "list-zero-result-filter", "form-empty-required", "form-xss-payload", "security-reflected-xss",
         "security-stored-xss", "security-sql-injection", "security-reflected-xss-url", "form-double-submit", "data-repeat-add",
-        "form-password-masking", "form-max-length",
+        "form-password-masking", "form-max-length", "page-dead-control", "page-missing-route",
     )
 
     def generate(self, spec: Spec) -> list[TestCase]:

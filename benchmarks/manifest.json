@@ -26,7 +26,7 @@
       "flag": "BUGS=HD-01",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 108
+        "line": 110
       }
     },
     {
@@ -51,7 +51,7 @@
       "flag": "BUGS=HD-02",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 148
+        "line": 154
       }
     },
     {
@@ -76,7 +76,7 @@
       "flag": "BUGS=HD-03",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 134
+        "line": 140
       }
     },
     {
@@ -129,7 +129,7 @@
       "flag": "BUGS=HD-05",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 155
+        "line": 161
       }
     },
     {
@@ -154,7 +154,7 @@
       "flag": "BUGS=HD-06",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 101
+        "line": 103
       }
     },
     {
@@ -261,7 +261,7 @@
       "flag": "BUGS=HD-10",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 120
+        "line": 122
       }
     },
     {
@@ -374,7 +374,7 @@
       "flag": "BUGS=HD-14",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 175
+        "line": 181
       }
     },
     {
@@ -403,7 +403,7 @@
       "flag": "BUGS=HD-15",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 230
+        "line": 249
       }
     },
     {
@@ -430,7 +430,7 @@
       "flag": "BUGS=HD-16",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 200
+        "line": 219
       }
     },
     {
@@ -488,7 +488,7 @@
       "flag": "BUGS=HD-18",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 245
+        "line": 264
       }
     },
     {
@@ -594,7 +594,7 @@
       "flag": "BUGS=HD-22",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 136
+        "line": 142
       }
     },
     {
@@ -649,7 +649,7 @@
       "flag": "BUGS=HD-24",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 188
+        "line": 194
       }
     },
     {
@@ -760,6 +760,32 @@
       }
     },
     {
+      "id": "HD-29",
+      "app": "demo-helpdesk",
+      "class": "dead-control",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P2",
+      "title": "The Export button does nothing",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Open the home page",
+        "Click Export under the ticket list"
+      ],
+      "expected": "tickets.csv is downloaded and a message says so",
+      "actual": "Nothing happens",
+      "oracle": [
+        "dead-control"
+      ],
+      "flag": "BUGS=HD-29",
+      "source": {
+        "file": "apps/demo-helpdesk/index.html",
+        "line": 206
+      }
+    },
+    {
       "id": "SH-01",
       "app": "demo-shop",
       "class": "broken-image",
@@ -837,7 +863,7 @@
       "flag": "BUGS=SH-03",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 219
+        "line": 229
       }
     },
     {
@@ -888,7 +914,7 @@
       "flag": "BUGS=SH-05",
       "source": {
         "file": "apps/demo-shop/index.html",
-        "line": 152
+        "line": 153
       }
     },
     {
@@ -914,7 +940,7 @@
       "flag": "BUGS=SH-06",
       "source": {
         "file": "apps/demo-shop/index.html",
-        "line": 188
+        "line": 189
       }
     },
     {
@@ -992,7 +1018,7 @@
       "flag": "BUGS=SH-09",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 199
+        "line": 209
       }
     },
     {
@@ -1017,7 +1043,7 @@
       "flag": "BUGS=SH-10",
       "source": {
         "file": "apps/demo-shop/index.html",
-        "line": 136
+        "line": 137
       }
     },
     {
@@ -1100,7 +1126,7 @@
       "flag": "BUGS=SH-13",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 197
+        "line": 207
       }
     },
     {
@@ -1128,7 +1154,7 @@
       "flag": "BUGS=SH-14",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 210
+        "line": 220
       }
     },
     {
@@ -1156,7 +1182,7 @@
       "flag": "BUGS=SH-15",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 244
+        "line": 254
       }
     },
     {
@@ -1185,7 +1211,7 @@
       "flag": "BUGS=SH-16",
       "source": {
         "file": "apps/demo-shop/index.html",
-        "line": 184
+        "line": 185
       }
     },
     {
@@ -1213,7 +1239,7 @@
       "flag": "BUGS=SH-17",
       "source": {
         "file": "apps/demo-shop/index.html",
-        "line": 190
+        "line": 191
       }
     },
     {
@@ -1241,7 +1267,7 @@
       "flag": "BUGS=SH-18",
       "source": {
         "file": "apps/demo-shop/index.html",
-        "line": 204
+        "line": 205
       }
     },
     {
@@ -1266,7 +1292,7 @@
       "flag": "BUGS=SH-19",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 169
+        "line": 179
       }
     },
     {
@@ -1293,7 +1319,7 @@
       "flag": "BUGS=SH-20",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 174
+        "line": 184
       }
     },
     {
@@ -1343,7 +1369,7 @@
       "flag": "BUGS=SH-22",
       "source": {
         "file": "apps/demo-shop/index.html",
-        "line": 152
+        "line": 153
       }
     },
     {
@@ -1395,7 +1421,32 @@
       "flag": "BUGS=SH-24",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 205
+        "line": 215
+      }
+    },
+    {
+      "id": "SH-25",
+      "app": "demo-shop",
+      "class": "blank-error-page",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P2",
+      "title": "An unknown product opens an empty white page",
+      "routes": [
+        "/products/:slug"
+      ],
+      "trigger_steps": [
+        "Open /products/no-such-product"
+      ],
+      "expected": "A page that says the product was not found",
+      "actual": "HTTP 404 with an empty page",
+      "oracle": [
+        "blank-error-page"
+      ],
+      "flag": "BUGS=SH-25",
+      "source": {
+        "file": "apps/demo-shop/app.py",
+        "line": 174
       }
     },
     {

@@ -123,7 +123,8 @@
         card.className = 'card';
         const img = document.createElement('img');
         img.src = product.image; img.alt = product.name; img.width = 240; img.height = 160;
-        const title = document.createElement('h3'); title.textContent = product.name;
+        const title = document.createElement('h3'); const link = document.createElement('a');
+        link.href = '/products/' + product.slug; link.textContent = product.name; link.style.color = 'inherit'; title.append(link);
         const price = document.createElement('p'); price.className = 'price'; price.textContent = money(product.price);
         const add = document.createElement('button');
         add.className = 'btn'; add.textContent = 'Add to basket';

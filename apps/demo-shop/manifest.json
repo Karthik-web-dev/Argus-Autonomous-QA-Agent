@@ -80,6 +80,10 @@
     {"id": "SH-24", "class": "security", "severity": "P2", "title": "The secure shop loads a product image over http",
      "trigger": "Start the shop with HTTPS=1; Open the https home page",
      "expected": "Every image loads over https", "actual": "The Cold Brew Coffee image is requested from http://",
-     "detected_by": "security-mixed-content (HeadersOracle)"}
+     "detected_by": "security-mixed-content (HeadersOracle)"},
+    {"id": "SH-25", "class": "network", "severity": "P2", "title": "An unknown product opens an empty white page",
+     "trigger": "Open /products/no-such-product",
+     "expected": "A page that says the product was not found", "actual": "HTTP 404 with an empty page",
+     "detected_by": "blank-error-page (playbook page-missing-route)"}
   ]
 }

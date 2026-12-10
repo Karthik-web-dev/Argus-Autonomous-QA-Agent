@@ -44,6 +44,7 @@ from argus.models import (
     ModelTier,
     StructuredModel,
 )
+from argus.oracles.reaction import BLANK_ERROR_PAGE, DEAD_CONTROL
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +61,7 @@ BATCH_SIZE = 4
 #: Oracles whose evidence is itself the defect; the model is never asked about these.
 DETERMINISTIC_ORACLES = frozenset({"http-status", "console-error", "correlation", "invariant",
                                    "security-missing-headers", "security-cookie-flags",
-                                   "security-mixed-content"})
+                                   "security-mixed-content", BLANK_ERROR_PAGE})
 #: Test cases from the fixed security/UX playbook assert a concrete rule, not a model's guess.
 PLAYBOOK_CASE_PREFIX = "playbook-"
 # Built-in checks whose verdict depends on the app's own rules (is an empty basket allowed
@@ -191,8 +192,9 @@ def claim_for_finding(finding: Finding, spec: Spec, claim_ids: Sequence[str] = (
 
 
 def requires_red_team_confirmation(finding: Finding) -> bool:
-    """Low-confidence temporal findings are only reported once the Red Team has CONFIRMED them."""
-    return "temporal" in finding.oracle_id.lower() and finding.confidence < LOW_CONFIDENCE
+    """Low-confidence temporal and dead-control findings are only reported once CONFIRMED."""
+    return (("temporal" in finding.oracle_id.lower() or finding.oracle_id == DEAD_CONTROL)
+            and finding.confidence < LOW_CONFIDENCE)
 
 
 def assert_red_team_independent(settings: ModelSettings) -> None:

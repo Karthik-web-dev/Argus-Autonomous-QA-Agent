@@ -18,6 +18,7 @@ what Argus measures is the page's own behaviour.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -57,6 +58,8 @@ TEMPORAL_OBSERVER_SCRIPT = """
     // For the temporal oracles (drained per step): loaders/animations with lifetimes,
     // short feedback text shown after an action, and what each click revealed.
     tracked: [], textUpdates: [], reveals: [], pendingChecks: 0, lastActionAt: null,
+    // For the dead-control rule: what each click changed, and events that leave no mutation.
+    clicks: [], lastClick: null, notices: 0,
   };
   const visible = (el) => !!el && el.nodeType === 1 && el.isConnected && (
     typeof el.checkVisibility === 'function' ? el.checkVisibility({ checkVisibilityCSS: true })
@@ -184,6 +187,53 @@ TEMPORAL_OBSERVER_SCRIPT = """
     return trigger.hasAttribute('aria-expanded') ? trigger.nextElementSibling : null;
   };
   const REVEAL_CHECK_MS = 400;
+
+  // Did a click change anything a user could notice? Some changes leave no DOM mutation:
+  // scrolling, a form reset, a field's value, a CSS-only menu, native validation.
+  const DEAD_CHECK_MS = 1000;
+  for (const type of ['scroll', 'invalid', 'reset'])
+    document.addEventListener(type, () => { state.notices += 1; }, true);
+  const reaction = () => {
+    const fields = [...document.querySelectorAll('input,select,textarea')].slice(0, 200)
+      .map((el) => (el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value)).join('\u0001');
+    let shown = 0;
+    for (const el of [...document.querySelectorAll('body *')].slice(0, 2000)) if (visible(el)) shown += 1;
+    return { mutations: state.mutationCount, notices: state.notices, fields, shown,
+             url: location.href.replace(/#$/, ''), active: document.activeElement };
+  };
+  // Menus often open on press, so compare with the moment before the press, not the click.
+  let pressed = null;
+  document.addEventListener('pointerdown', () => { pressed = { t: now(), before: reaction() }; }, true);
+  const isExempt = (event, trigger) => {
+    const path = event.composedPath();
+    if (path.some((node) => node instanceof ShadowRoot || (node.nodeType === 1 && node.tagName.includes('-')))) return true;
+    if (event.detail > 1 || trigger.closest('[aria-disabled="true"]')) return true;  // also: second half of a double click
+    if ((trigger.getAttribute('aria-current') || 'false') !== 'false') return true;
+    if (trigger.getAttribute('aria-selected') === 'true' || trigger.getAttribute('aria-checked') === 'true') return true;
+    if (document.querySelector('canvas,video,audio')) return true;  // these react without touching the DOM
+    const href = trigger.getAttribute('href') || '';
+    return trigger.hasAttribute('download') || trigger.getAttribute('target') === '_blank'
+      || /^(mailto|tel|sms):/i.test(href) || (/^#./.test(href) && !!document.getElementById(href.slice(1)));
+  };
+  const watchClick = (event, trigger) => {
+    const before = pressed && now() - pressed.t < 2000 ? pressed.before : reaction();
+    pressed = null;
+    const record = { t: now(), trigger: describe(trigger), url: location.href, exempt: isExempt(event, trigger), changed: false };
+    push(state.clicks, record);
+    state.lastClick = record;
+    const check = (last) => {
+      const after = reaction();
+      const active = after.active;
+      const focusMoved = !!active && active !== before.active && active !== document.body && !active.contains(trigger);
+      record.changed = focusMoved || ['mutations', 'notices', 'fields', 'shown', 'url'].some((key) => after[key] !== before[key]);
+      if (record.changed || last) state.pendingChecks -= 1;
+      else setTimeout(() => check(true), DEAD_CHECK_MS - REVEAL_CHECK_MS);  // a slow reaction still counts
+    };
+    state.pendingChecks += 1;
+    setTimeout(() => check(record.exempt), REVEAL_CHECK_MS);
+  };
+  const focusIds = new WeakMap();
+  let nextFocusId = 1;
   const noteAction = () => { state.lastActionAt = now(); };
   document.addEventListener('keydown', noteAction, true);
   document.addEventListener('input', noteAction, true);
@@ -192,6 +242,7 @@ TEMPORAL_OBSERVER_SCRIPT = """
     const trigger = event.target && event.target.closest
       ? event.target.closest('button,[role="button"],a[href],[aria-expanded],[aria-haspopup]') : null;
     if (!trigger || trigger.closest('summary')) return;
+    watchClick(event, trigger);
     const controlled = controlledOf(trigger);
     const before = {
       expanded: trigger.getAttribute('aria-expanded'), controlledVisible: controlled ? visible(controlled) : null,
@@ -234,6 +285,13 @@ TEMPORAL_OBSERVER_SCRIPT = """
   Object.defineProperty(window, '__argusTemporal', {
     value: Object.freeze({
       waitForSettle,
+      lastClick: () => state.lastClick,
+      // Changes whenever the page reacts to something.
+      reactionKey: () => {
+        const { active, ...rest } = reaction();
+        if (active && !focusIds.has(active)) focusIds.set(active, nextFocusId++);
+        return JSON.stringify([rest, active ? focusIds.get(active) : 0]);
+      },
       // Rule data since the last drain; lifetimes still running stay tracked.
       drain: () => {
         const t = now();
@@ -245,6 +303,7 @@ TEMPORAL_OBSERVER_SCRIPT = """
             running_ms: (rec.ended_at === null ? t : rec.ended_at) - rec.started_at, active: rec.ended_at === null,
           })),
           text_updates: state.textUpdates.splice(0), reveals: state.reveals.splice(0),
+          clicks: state.clicks.splice(0),
         };
         state.tracked = state.tracked.filter((rec) => rec.ended_at === null);
         return out;
@@ -343,6 +402,38 @@ async def collect_temporal(page: Page) -> dict[str, Any] | None:
         return None
 
 
+# What a person sees on the page: its text, described pictures, and anything else drawn.
+_PAGE_CONTENT_JS = """() => {
+  const shown = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+  const any = (selector, test = () => true) => [...document.querySelectorAll(selector)].some(el => shown(el) && test(el));
+  return {
+    text: (document.body ? document.body.innerText : '').trim().slice(0, 80),
+    described: any('img[alt],[role=img][aria-label]', el => !!(el.getAttribute('alt') || el.getAttribute('aria-label')))
+      || any('iframe,canvas,object,embed,frame'),
+    drawn: any('img,svg,video,input,button,select,textarea'),
+  };
+}"""
+#: A page that renders in the browser gets this long to show something before it counts as empty.
+BLANK_GRACE_SECONDS = 2.5
+
+
+async def page_content(page: Page, grace: float = BLANK_GRACE_SECONDS) -> dict[str, Any] | None:
+    """What the page shows, waiting a little while it is empty; None if it cannot be read."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + grace
+    while True:
+        if page.url.startswith("chrome-error:"):
+            # The server sent an error with no body, so Chrome shows its own page instead.
+            return {"text": "", "described": False, "drawn": False}
+        try:
+            content = await page.evaluate(_PAGE_CONTENT_JS)
+        except PlaywrightError:
+            content = None
+        if (content and any(content.values())) or loop.time() >= deadline:
+            return content
+        await asyncio.sleep(0.1)
+
+
 async def confirm_stuck(page: Page, chunk: dict[str, Any] | None,
                         threshold_ms: int = STUCK_LOADER_MS) -> dict[str, Any] | None:
     """When a loader is still running at the end of a case, wait (at most until it passes
@@ -388,6 +479,7 @@ __all__ = [
     "collect_temporal",
     "confirm_stuck",
     "install_temporal_observer",
+    "page_content",
     "read_timeline",
     "settle_page",
     "wait_for_settle",

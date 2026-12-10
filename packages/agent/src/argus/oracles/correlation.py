@@ -142,7 +142,7 @@ class CorrelationOracle:
             step, method, endpoint, _body = key
             if count < 2 or step is None:
                 continue
-            if evidence.steps[step].action == "assert_double_submit":
+            if evidence.steps[step].action in {"assert_double_submit", "assert_single_submit"}:
                 continue  # that check already reports its own failure through the spec oracle
             path = url_path(first_url[key])
             findings.append(make_finding(

@@ -4,9 +4,8 @@ CHECK = define_check(
     id="list-keyboard-navigation",
     title="Keyboard list navigation",
     category="lists",
-    family="list",
-    action="click",
+    family="control",
+    action="assert_keyboard_operable",
     value=None,
-    expected="List controls remain operable with keyboard focus and activation.",
+    expected="The control can be reached with the keyboard, and Enter works like a click.",
 )
-

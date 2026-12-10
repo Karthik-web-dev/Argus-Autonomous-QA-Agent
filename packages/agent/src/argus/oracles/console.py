@@ -44,7 +44,8 @@ def _was_cancelled(failure: str | None) -> bool:
 _EXPECTS_4XX = frozenset({"goto", "assert_input_rejected", "assert_empty_action_rejected",
                           "assert_inputs_kept", "assert_all_errors_shown",
                           "assert_offline_feedback", "assert_slow_submit",
-                          "assert_stale_row_action", "assert_page_beyond_last"})
+                          "assert_stale_row_action", "assert_page_beyond_last",
+                          "assert_missing_page_explained"})
 
 
 def _is_typed_url_miss(evidence, step_index: int | None, message: str) -> bool:

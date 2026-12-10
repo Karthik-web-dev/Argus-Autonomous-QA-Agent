@@ -7,7 +7,7 @@ The benchmark measures how many planted bugs Argus finds and how much noise it r
 | File | What it holds |
 |---|---|
 | `benchmarks/manifest.schema.json` | JSON Schema for a manifest (draft 2020-12). |
-| `benchmarks/manifest.json` | The **dev** split: 77 planted bugs, with source locations. |
+| `benchmarks/manifest.json` | The **dev** split: 79 planted bugs, with source locations. |
 | Private held-out manifest (not in this repo) | The **held-out** split, same schema, **no `source` field** (the schema rejects one). Kept by the benchmark lead. |
 | `benchmarks/classes.json` | The bug classes Argus claims: for each, its detector, planted bugs, claim status and the signals that identify it. |
 | `benchmarks/overrides.json` | Human decisions that beat the matching rule. |
@@ -66,7 +66,7 @@ python benchmarks/scripts/classes_report.py --check            # exit 1 if the c
 
 The report prints the proven, built-unproven and planned counts, a row per class with its latest-run evidence (`found/bugs`), and the counts per family.
 
-## The 77 dev bugs
+## The 79 dev bugs
 
 | ID | App | Class | Layer |
 |---|---|---|---|
@@ -98,6 +98,7 @@ The report prints the proven, built-unproven and planned counts, a row per class
 | HD-26 | demo-helpdesk | long-name-breaks-layout | FE |
 | HD-27 | demo-helpdesk | list-detail-mismatch | BE |
 | HD-28 | demo-helpdesk | security-missing-headers | BE |
+| HD-29 | demo-helpdesk | dead-control | FE |
 | SH-01 | demo-shop | broken-image | BE |
 | SH-02 | demo-shop | wrong-total | BE |
 | SH-03 | demo-shop | failure-behind-success | BE |
@@ -122,6 +123,7 @@ The report prints the proven, built-unproven and planned counts, a row per class
 | SH-22 | demo-shop | spec-claim-unmet | FE |
 | SH-23 | demo-shop | security-cookie-flags | BE |
 | SH-24 | demo-shop | security-mixed-content | BE |
+| SH-25 | demo-shop | blank-error-page | BE |
 | BUG-FN-01 | sample-realworld | double-count | BE |
 | BUG-FN-02 | sample-realworld | invalid-email-accepted | BE |
 | BUG-FN-03 | sample-realworld | server-error-on-input | BE |
@@ -148,7 +150,7 @@ The report prints the proven, built-unproven and planned counts, a row per class
 | TR-05 | temporal-rig | focus-menu | FE |
 | TR-06 | temporal-rig | focus-lost | FE |
 
-All 77 are **dev**: every one was seen while Argus was being built. Held-out bugs must be planted by someone who is not tuning the agent, and kept out of this repo until the final measurement.
+All 79 are **dev**: every one was seen while Argus was being built. Held-out bugs must be planted by someone who is not tuning the agent, and kept out of this repo until the final measurement.
 
 SH-24 shows only when the shop is served over https. Start it with `HTTPS=1` (it uses the self-signed `apps/demo-shop/localhost-dev.pem`), let Argus accept that certificate with `ARGUS_IGNORE_HTTPS_ERRORS=1`, and pass `--url https://127.0.0.1:3101/` to `run_benchmark.py`. `mutation_check.py` serves apps over http, so it cannot catch SH-24.
 
