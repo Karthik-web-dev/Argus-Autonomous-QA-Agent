@@ -57,6 +57,16 @@ def _is_typed_url_miss(evidence, step_index: int | None, message: str) -> bool:
             and evidence.steps[step_index].action in _EXPECTS_4XX and bool(_DOCUMENT_4XX.search(message)))
 
 
+# What each engine's fetch() rejects with when there is no network.
+_FETCH_FAILED = re.compile(r"Failed to fetch|NetworkError when attempting to fetch|^(?:TypeError: )?Load failed$")
+
+
+def _is_offline_by_design(evidence, step_index: int | None) -> bool:
+    """A check that takes the browser offline expects its own requests to fail."""
+    return (step_index is not None and step_index < len(evidence.steps)
+            and evidence.steps[step_index].action == "assert_offline_feedback")
+
+
 class ConsoleOracle:
     """Report uncaught/framework errors and failed non-telemetry resources."""
 
@@ -71,6 +81,8 @@ class ConsoleOracle:
             if _NOISE.search(message):
                 continue
             if _is_typed_url_miss(evidence, event.step_index, message):
+                continue
+            if _is_offline_by_design(evidence, event.step_index) and _FETCH_FAILED.search(message):
                 continue
             if event.level != "error" and not (
                 event.level == "warning" and _FRAMEWORK_ERROR.search(message)
@@ -95,9 +107,7 @@ class ConsoleOracle:
                 continue
             if _was_cancelled(event.failure):
                 continue
-            # A check that takes the browser offline expects its own requests to fail.
-            if (event.step_index is not None and event.step_index < len(evidence.steps)
-                    and evidence.steps[event.step_index].action == "assert_offline_feedback"):
+            if _is_offline_by_design(evidence, event.step_index):
                 continue
             endpoint = normalize_endpoint(event.url)
             normalized = f"failed resource load {event.method.upper()} {endpoint}"

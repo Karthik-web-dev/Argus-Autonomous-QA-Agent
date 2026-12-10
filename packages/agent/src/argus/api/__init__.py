@@ -405,7 +405,7 @@ async def cancel_run(run_id: str) -> dict[str, str]:
         # Left over from an API process that has since stopped: nothing is running to cancel.
         run_service.store.update(run_id, status="cancelled", error="Stopped by user")
         return {"run_id": run_id, "status": "cancelled"}
-    # The pipeline stops at its next checkpoint (next step, case or phase).
+    # Interrupts the current model call or browser work (see argus.cancellation).
     cancel_run_flag(run_id)
     return {"run_id": run_id, "status": "cancelling"}
 

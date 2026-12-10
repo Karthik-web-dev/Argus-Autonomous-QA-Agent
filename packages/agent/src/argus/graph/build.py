@@ -37,8 +37,9 @@ from argus.spec.grounding import split_grounded
 
 def _attach_other_screencasts(reports: list[BugReport], findings: list[Finding],
                               evidence: dict[str, Evidence]) -> list[BugReport]:
-    """When other tests hit the same bug, attach one screencast from each of them."""
+    """Merge reports of the same bug and attach one screencast from each other test that hit it."""
     from argus.reporter.deduplicator import deduplicate_findings
+    from argus.reporter.document import merge_reports
 
     by_member: dict[str, list[Finding]] = {}
     for group in deduplicate_findings(findings, evidence):
@@ -55,7 +56,7 @@ def _attach_other_screencasts(reports: list[BugReport], findings: list[Finding],
                 seen.add(ref.path)
                 extra.append(ref)
         out.append(report.model_copy(update={"also_seen": extra}) if extra else report)
-    return out
+    return merge_reports(out)
 
 
 PHASES = (

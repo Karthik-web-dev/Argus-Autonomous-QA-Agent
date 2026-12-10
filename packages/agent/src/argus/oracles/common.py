@@ -7,9 +7,16 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import PurePosixPath
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
-from argus_contracts.models import Finding, ReplayInfo, ReplayRef, TestCase, TestResult
+from argus_contracts.models import (
+    Finding,
+    NetworkEvent,
+    ReplayInfo,
+    ReplayRef,
+    TestCase,
+    TestResult,
+)
 
 _UUID = re.compile(r"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b")
 _LONG_HEX = re.compile(r"(?i)\b[0-9a-f]{16,}\b")
@@ -50,6 +57,20 @@ def normalize_message(message: str) -> str:
     value = re.sub(r"https?://[^\s'\"]+", lambda match: normalize_endpoint(match.group(0)), value)
     value = re.sub(r"\b\d+\b", ":n", value)
     return _SPACE.sub(" ", value).strip().casefold()
+
+
+_CRASH_INPUTS = (("'", "a quote"), ('"', "a quote"), ("%", "a % sign"), ("<", "markup"))
+
+
+def crash_input(event: NetworkEvent) -> str:
+    """The special input in the query of a request that crashed ("a quote"), or "".
+
+    It tells apart two crashes of one endpoint, such as a search that fails on a quote and
+    on a percent sign. The response body would say more, but browsers do not always give it."""
+    if event.status is None or event.status < 500:
+        return ""
+    typed = "".join(value for _, value in parse_qsl(urlsplit(event.url).query))
+    return next((name for character, name in _CRASH_INPUTS if character in typed), "")
 
 
 def is_ignored_resource(url: str) -> bool:

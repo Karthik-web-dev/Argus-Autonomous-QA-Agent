@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import re
 import uuid
+from collections.abc import Awaitable
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import TracebackType
@@ -23,6 +24,24 @@ BrowserTypeName = Literal["chromium", "firefox", "webkit"]
 DEFAULT_VIEWPORT = {"width": 1280, "height": 720}
 _MUTATION_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _MAX_KEPT_BODY = 4096
+# Playwright calls on a crashed page can wait forever, so opening and closing are bounded.
+_OPEN_SECONDS = 60.0
+_CLOSE_SECONDS = 15.0
+
+
+class BrowserUnresponsive(RuntimeError):
+    """The browser did not open a page in time, even after a fresh launch."""
+
+
+async def _close_quietly(closing: Awaitable[Any]) -> bool:
+    """Await a clean-up call; False if it got no answer in time."""
+    try:
+        await asyncio.wait_for(closing, _CLOSE_SECONDS)
+    except TimeoutError:
+        return False
+    except PlaywrightError:
+        pass
+    return True
 
 
 def _request_event(request: Any) -> dict[str, Any]:
@@ -98,20 +117,13 @@ class BrowserSession:
         self._closed = True
         try:
             if self.recording.trace:
-                try:
-                    await self.context.tracing.stop(path=str(self.trace_path))
-                except PlaywrightError:
-                    pass
+                await _close_quietly(self.context.tracing.stop(path=str(self.trace_path)))
             if self.cdp_session is not None:
-                try:
-                    await self.cdp_session.detach()
-                except PlaywrightError:
-                    pass
+                await _close_quietly(self.cdp_session.detach())
         finally:
             try:
-                await self.context.close()
-            except PlaywrightError:
-                pass
+                if not await _close_quietly(self.context.close()) and self._factory is not None:
+                    self._factory._retire(self.browser_type)
             finally:
                 if self._factory is not None:
                     self._factory._release(self)
@@ -147,6 +159,7 @@ class BrowserSessionFactory:
         self._slots = asyncio.Semaphore(concurrency_cap)
         self._playwright: Playwright | None = None
         self._browsers: dict[str, Browser] = {}
+        self._retired: list[Browser] = []
         self._launch_lock = asyncio.Lock()
         self._sessions: list[BrowserSession] = []
         self._closed = False
@@ -187,6 +200,28 @@ class BrowserSessionFactory:
 
         await self.start()
         await self._slots.acquire()
+        try:
+            for _ in range(2):
+                try:
+                    async with asyncio.timeout(_OPEN_SECONDS):
+                        return await self._open(browser_type, viewport, storage_state, options,
+                                                scripts, artifact_id)
+                except TimeoutError:
+                    self._retire(browser_type)  # the next attempt launches a fresh browser
+            raise BrowserUnresponsive(f"{browser_type} did not open a page within {_OPEN_SECONDS:.0f} s")
+        except BaseException:
+            self._slots.release()
+            raise
+
+    async def _open(
+        self,
+        browser_type: BrowserTypeName,
+        viewport: dict[str, int] | None,
+        storage_state: str | Path | dict[str, Any] | None,
+        options: RecordingOptions,
+        scripts: list[str],
+        artifact_id: str | None,
+    ) -> tuple[BrowserSession, CDPSession | None]:
         context: BrowserContext | None = None
         try:
             browser = await self._browser(browser_type)
@@ -231,12 +266,15 @@ class BrowserSessionFactory:
             self._sessions.append(session)
             return session, session.cdp_session
         except BaseException:
-            try:
-                if context is not None:
-                    await context.close()
-            finally:
-                self._slots.release()
+            if context is not None:
+                await _close_quietly(context.close())
             raise
+
+    def _retire(self, browser_type: str) -> None:
+        """Stop giving out a browser that no longer answers; ``close`` still shuts it down."""
+        browser = self._browsers.pop(browser_type, None)
+        if browser is not None:
+            self._retired.append(browser)
 
     async def _browser(self, browser_type: BrowserTypeName) -> Browser:
         browser = self._browsers.get(browser_type)
@@ -283,12 +321,13 @@ class BrowserSessionFactory:
         self._closed = True
         for session in list(self._sessions):
             await session.close()
-        for browser in self._browsers.values():
+        for browser in [*self._browsers.values(), *self._retired]:
             if browser.is_connected():
-                await browser.close()
+                await _close_quietly(browser.close())
         self._browsers.clear()
+        self._retired.clear()
         if self._playwright is not None:
-            await self._playwright.stop()
+            await _close_quietly(self._playwright.stop())
             self._playwright = None
 
     async def __aenter__(self) -> Self:

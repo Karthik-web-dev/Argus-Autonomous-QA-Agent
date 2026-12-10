@@ -581,13 +581,17 @@ def compute_coverage(
         if not steps:
             continue
         current_route = default_route
+        # Security checks open guessed URLs (/account, say). A 404 is not a page of the app.
+        missing = {normalize_route(item.url, base_url=base_url) for item in result.evidence.network
+                   if item.status == 404 and item.resource_type in (None, "document")}
         for step in steps:
             if step.action == "goto":
                 target = normalize_route(step.value or step.locator, base_url=base_url)
                 if target is not None:
                     current_route = target
-                    visited_routes_raw.append(target)
-                    discovered_routes_raw.append(target)
+                    if target not in missing:
+                        visited_routes_raw.append(target)
+                        discovered_routes_raw.append(target)
             elif step.action in INTERACTION_ACTIONS and step.locator.strip():
                 interactions.append(
                     _RecordedInteraction(route=current_route, locator=step.locator.strip())

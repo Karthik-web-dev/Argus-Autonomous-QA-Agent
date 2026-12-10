@@ -574,3 +574,17 @@ def test_benchmark_docs_sync_sample_realworld_and_cli(tmp_path: Path) -> None:
     assert last_event.type == "coverage_update"
     assert last_event.payload["phase"] == "summary"
     assert compute_coverage_for_run(run_dir, denominators=BENCHMARK_DENOMINATORS["conduit"]).route.ratio == 2 / 8
+
+
+def test_a_guessed_url_that_does_not_exist_is_not_a_route() -> None:
+    def opened(path: str, status: int) -> tuple[TestCase, TestResult]:
+        steps = [Step(action="goto", value=path)]
+        case = TestCase(id=f"open{path}", journey="Open", description="Open a page", steps=steps)
+        network = [{"url": f"http://shop.test{path}", "status": status, "resource_type": "document"}]
+        return case, TestResult(test_id=case.id, verdict="PASS", duration_ms=1,
+                                evidence=Evidence(steps=steps, expected="", actual="", network=network))
+
+    cases, results = zip(opened("/account", 404), opened("/deals", 200), strict=True)
+    report = compute_coverage(target_url="http://shop.test/", test_cases=cases, test_results=results)
+    assert "/deals" in report.route.covered_items
+    assert "/account" not in report.route.denominator_items

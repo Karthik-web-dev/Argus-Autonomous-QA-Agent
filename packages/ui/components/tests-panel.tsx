@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type MouseEvent } from "react";
 import { argusApiUrl } from "@/lib/api";
+import { savedArtifacts } from "@/lib/artifacts";
 import type {
   BugReport,
   Evidence,
@@ -276,6 +277,9 @@ export function TestsPanel({
     () => (selectedTestId ? rows.find((row) => row.id === selectedTestId) ?? null : null),
     [rows, selectedTestId],
   );
+  // Close-ups of single controls are left out: the page screenshots show them in context.
+  const pageShots = (selectedRow?.evidence?.screenshots ?? []).filter((path) => !path.endsWith("-element.png"));
+  const shotFiles = savedArtifacts(pageShots, artifacts);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -593,11 +597,22 @@ export function TestsPanel({
                 selectedRow.evidence?.dom_snapshot_after) && (
                 <section className="argus-tests-dialog-section">
                   <h2>Captured artifacts</h2>
+                  {shotFiles.length > 0 && (
+                    <ul className="argus-tests-shots">
+                      {shotFiles.map((shot, index) => (
+                        <li key={shot.path}>
+                          <a href={`${apiBaseUrl}${shot.url}`} target="_blank" rel="noreferrer">
+                            <img src={`${apiBaseUrl}${shot.url}`} alt={`Page screenshot ${index + 1}`} loading="lazy" />
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <ul className="argus-tests-list">
-                    {selectedRow.evidence?.screenshots?.map((shot) => (
+                    {pageShots.filter((shot) => !savedArtifacts([shot], artifacts).length).map((shot) => (
                       <li key={shot}>
                         <code>Screenshot</code>
-                        <code>{shot}</code>
+                        <code>{shot.split(/[\\/]/).pop()}</code>
                       </li>
                     ))}
                     {selectedRow.evidence?.trace_path && (
@@ -614,9 +629,14 @@ export function TestsPanel({
                     )}
                   </ul>
                   {selectedRow.evidence?.dom_snapshot_after && (
-                    <pre className="argus-tests-code-block" style={{ marginTop: 8 }}>
-                      {selectedRow.evidence.dom_snapshot_after}
-                    </pre>
+                    <details className="argus-tests-snapshot">
+                      <summary>Page structure after the last step</summary>
+                      <p>
+                        A text outline of the headings, links, buttons and fields on the page when the test
+                        ended, as a screen reader would see them. Useful for debugging a failed test.
+                      </p>
+                      <pre className="argus-tests-code-block">{selectedRow.evidence.dom_snapshot_after}</pre>
+                    </details>
                   )}
                 </section>
               )}
