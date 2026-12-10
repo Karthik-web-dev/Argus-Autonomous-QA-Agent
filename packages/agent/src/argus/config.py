@@ -57,6 +57,10 @@ class Settings:
     allow_destructive: bool = os.getenv("ARGUS_ALLOW_DESTRUCTIVE", "0").strip().lower() in {
         "1", "true", "yes", "on",
     }
+    # Accept self-signed certificates, for https builds of an app on your own machine.
+    ignore_https_errors: bool = os.getenv("ARGUS_IGNORE_HTTPS_ERRORS", "0").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
     guard_max_actions_per_minute: int = max(1, int(os.getenv("ARGUS_GUARD_MAX_ACTIONS_PER_MINUTE", "600")))
 
 

@@ -7,7 +7,7 @@ different model (the ``strong_alt`` tier, never the Explorer's) sees only the sp
 evidence bundle and decides whether the evidence really contradicts the claim.
 
 Findings from deterministic oracles (HTTP status, console errors, network correlation,
-invariants, and the playbook's fixed checks) are not sent to the model: their evidence is the
+invariants, security headers, and the playbook's fixed checks) are not sent to the model: their evidence is the
 bug, and a model second-guessing a 404 or a 500 only adds false rejections. Those get
 ``SKIPPED``.
 
@@ -58,7 +58,9 @@ REVIEW_MAX_TOKENS = argus_settings.red_team_max_tokens
 #: Findings reviewed per model call. Each costs ~1-1.5k prompt tokens.
 BATCH_SIZE = 4
 #: Oracles whose evidence is itself the defect; the model is never asked about these.
-DETERMINISTIC_ORACLES = frozenset({"http-status", "console-error", "correlation", "invariant"})
+DETERMINISTIC_ORACLES = frozenset({"http-status", "console-error", "correlation", "invariant",
+                                   "security-missing-headers", "security-cookie-flags",
+                                   "security-mixed-content"})
 #: Test cases from the fixed security/UX playbook assert a concrete rule, not a model's guess.
 PLAYBOOK_CASE_PREFIX = "playbook-"
 # Built-in checks whose verdict depends on the app's own rules (is an empty basket allowed

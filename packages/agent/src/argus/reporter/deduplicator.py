@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 from argus_contracts.models import BugReport, Evidence, Finding
 
 from argus.oracles.common import crash_input
+from argus.oracles.headers import RULE_IDS as HEADER_RULE_IDS
 
 
 @dataclass(frozen=True)
@@ -98,7 +99,7 @@ def deduplicate_findings(
         causes = set()
         for finding in group:
             item = evidence.get(finding.id)
-            if item is not None:
+            if item is not None and finding.oracle_id not in _PASSIVE_ORACLES:
                 causes |= root_causes(finding, item) | script_error_causes(finding, item)
         target = next((by_cause[cause] for cause in sorted(causes) if cause in by_cause), None)
         if target is None:
@@ -116,6 +117,8 @@ def deduplicate_findings(
 #: Which finding best describes a shared root cause: "the page said it worked but the
 #: order failed" beats "HTTP 500", which beats a named check, which beats a console line.
 _ORACLE_RANK = {"correlation": 0, "http-status": 1, "spec-assertion": 2, "invariant": 3, "console-error": 4}
+#: Origin-wide rules that any test can trip: never a side effect or cause of that test's failure.
+_PASSIVE_ORACLES = frozenset(HEADER_RULE_IDS)
 _URL = re.compile(r"(?:https?://)?(?:localhost|127\.0\.0\.1|[\w.-]+\.\w{2,})(?::\d+)?(/[^\s'\"),;]*)")
 #: A path named right after an HTTP method, with no host ("POST /api/tickets returned 500").
 _METHOD_PATH = re.compile(r"\b(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(/[^\s'\"),;?#]*)")
@@ -135,7 +138,7 @@ def _fold_console_symptoms(groups: list[list[Finding]]) -> list[list[Finding]]:
     stronger finding is a side effect of that finding, not a bug of its own: fold it in."""
     lead_by_case: dict[str, int] = {}
     for index, group in enumerate(groups):
-        if any(item.oracle_id != "console-error" for item in group):
+        if any(item.oracle_id != "console-error" and item.oracle_id not in _PASSIVE_ORACLES for item in group):
             for item in group:
                 case = _case_of(item)
                 if case:

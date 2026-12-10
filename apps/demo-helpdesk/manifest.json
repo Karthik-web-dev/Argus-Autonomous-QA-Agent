@@ -95,6 +95,10 @@
     {"id": "HD-27", "class": "data-integrity", "severity": "P2", "title": "A ticket's page shows Closed while the list shows Open",
      "trigger": "Open the home page; Click View on any ticket",
      "expected": "The ticket page shows the same status as its row", "actual": "The ticket page says Closed",
-     "detected_by": "invariant cross-view (playbook data-list-detail-agree)"}
+     "detected_by": "invariant cross-view (playbook data-list-detail-agree)"},
+    {"id": "HD-28", "class": "security", "severity": "P2", "title": "Pages are sent without security headers, so any site can frame them",
+     "trigger": "Open the home page",
+     "expected": "Pages send a Content-Security-Policy and X-Content-Type-Options, and refuse framing", "actual": "None of those headers is sent",
+     "detected_by": "security-missing-headers (HeadersOracle)"}
   ]
 }

@@ -50,6 +50,43 @@
       "title": "ConsoleEvent",
       "type": "object"
     },
+    "CookieFlags": {
+      "additionalProperties": false,
+      "description": "One Set-Cookie header without its value: only the name and protection flags are saved.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "http_only": {
+          "default": false,
+          "title": "Http Only",
+          "type": "boolean"
+        },
+        "secure": {
+          "default": false,
+          "title": "Secure",
+          "type": "boolean"
+        },
+        "same_site": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Same Site"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "CookieFlags",
+      "type": "object"
+    },
     "NetworkEvent": {
       "additionalProperties": false,
       "properties": {
@@ -166,6 +203,40 @@
           ],
           "default": null,
           "title": "Failure"
+        },
+        "page_origin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page Origin"
+        },
+        "response_headers": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Response Headers"
+        },
+        "set_cookies": {
+          "items": {
+            "$ref": "#/$defs/CookieFlags"
+          },
+          "title": "Set Cookies",
+          "type": "array"
         }
       },
       "required": [
