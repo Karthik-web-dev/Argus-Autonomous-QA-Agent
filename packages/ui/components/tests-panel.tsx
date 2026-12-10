@@ -15,6 +15,14 @@ import "./tests-panel.css";
 export type TestStatus = TestResult["verdict"] | "PENDING";
 export type VerdictFilter = "ALL" | TestStatus;
 
+/** The API's explanation of a result: each step's outcome, and problems that did not decide it. */
+export interface ExplainedResult extends TestResult {
+  checks?: { status: "pass" | "fail" | "unsure" | "skipped"; text: string }[];
+  also_noticed?: string[];
+}
+
+const CHECK_LABEL = { pass: "Worked", fail: "Failed", unsure: "Unclear", skipped: "Not run" } as const;
+
 export interface RunArtifactRef {
   path: string;
   url: string;
@@ -35,6 +43,8 @@ export interface TestRowData {
   expected: string;
   actual: string;
   evidenceCount: number;
+  checks: NonNullable<ExplainedResult["checks"]>;
+  alsoNoticed: string[];
 }
 
 export interface TestsPanelState {
@@ -47,7 +57,7 @@ export interface TestsPanelProps {
   runId: string;
   live?: boolean;
   testCases?: TestCase[];
-  testResults?: TestResult[];
+  testResults?: ExplainedResult[];
   bugs?: BugReport[];
   artifacts?: RunArtifactRef[];
   events?: RunEvent[];
@@ -121,7 +131,7 @@ export function reduceTestsPanelState({
   apiBaseUrl = argusApiUrl,
 }: {
   testCases?: TestCase[];
-  testResults?: TestResult[];
+  testResults?: ExplainedResult[];
   bugs?: BugReport[];
   artifacts?: RunArtifactRef[];
   events?: RunEvent[];
@@ -156,7 +166,7 @@ export function reduceTestsPanelState({
     caseById.set(testCase.id, testCase);
     pushId(testCase.id);
   }
-  const resultById = new Map<string, TestResult>();
+  const resultById = new Map<string, ExplainedResult>();
   for (const result of testResults) {
     resultById.set(result.test_id, result);
     if (!streamingReplay || runCompleted || streamedResults.has(result.test_id)) {
@@ -190,10 +200,14 @@ export function reduceTestsPanelState({
     // `test_result` streams in or `run_completed` reconciles fixture results.
     let verdict: TestStatus = "PENDING";
     let durationMs: number | null = null;
-    if (streamed) {
+    if (staticResult && !streamingReplay) {
+      // The saved result is explained by the API; events of older runs carry the raw verdict.
+      verdict = staticResult.verdict;
+      durationMs = staticResult.duration_ms;
+    } else if (streamed) {
       verdict = streamed.verdict;
       durationMs = streamed.durationMs ?? staticResult?.duration_ms ?? null;
-    } else if (staticResult && (!streamingReplay || runCompleted)) {
+    } else if (staticResult && runCompleted) {
       verdict = staticResult.verdict;
       durationMs = staticResult.duration_ms;
     }
@@ -231,6 +245,8 @@ export function reduceTestsPanelState({
       fileUrl,
       expected,
       actual,
+      checks: staticResult?.checks ?? [],
+      alsoNoticed: staticResult?.also_noticed ?? [],
       evidenceCount: countEvidenceArtifacts(evidence ?? (bug ? bug.evidence : null), bug),
     };
   });
@@ -492,9 +508,9 @@ export function TestsPanel({
                   <span className="argus-tests-cat-pill">{categoryLabel(selectedRow.category)}</span>
                   {selectedRow.bug && <span className="argus-tests-stat">{selectedRow.bug.id} · {selectedRow.bug.severity}</span>}
                 </div>
-                <h1 id={dialogTitleId}>{selectedRow.id} · {selectedRow.journey}</h1>
+                <h1 id={dialogTitleId}>{selectedRow.journey}</h1>
                 <p className="argus-tests-dialog-sub">
-                  Duration: {formatTestDuration(selectedRow.durationMs)}
+                  {selectedRow.id} · Duration: {formatTestDuration(selectedRow.durationMs)}
                   {selectedRow.evidence?.reproduction?.attempts
                     ? ` · Reproduced ${selectedRow.evidence.reproduction.successes ?? 0}/${selectedRow.evidence.reproduction.attempts} fresh contexts`
                     : ""}
@@ -532,7 +548,24 @@ export function TestsPanel({
                 </div>
               </section>
 
-              {(selectedRow.evidence?.steps?.length || selectedRow.bug?.steps?.length) ? (
+              {selectedRow.alsoNoticed.length > 0 && (
+                <section className="argus-tests-dialog-section">
+                  <h2>Also noticed during this test</h2>
+                  <p className="argus-tests-note">Separate problems, listed under findings. They did not decide this result.</p>
+                  <ul className="argus-tests-steps">{selectedRow.alsoNoticed.map((item) => <li key={item}>{item}</li>)}</ul>
+                </section>
+              )}
+
+              {selectedRow.checks.length > 0 ? (
+                <section className="argus-tests-dialog-section">
+                  <h2>What was done and checked</h2>
+                  <ol className="argus-tests-checks">
+                    {selectedRow.checks.map((check, index) => (
+                      <li key={index} data-status={check.status}><b>{CHECK_LABEL[check.status]}</b><span>{check.text}</span></li>
+                    ))}
+                  </ol>
+                </section>
+              ) : (selectedRow.evidence?.steps?.length || selectedRow.bug?.steps?.length) ? (
                 <section className="argus-tests-dialog-section">
                   <h2>Recorded steps</h2>
                   <ol className="argus-tests-steps">

@@ -97,6 +97,7 @@ async def _execute_case(session: BrowserSession, case: TestCase, layout: RunArti
                        record_replay: bool = False,
                        replay_worker_id: int | None = None,
                        on_replay_events: Callable[[list[dict[str, Any]]], None] | None = None,
+                       save_replay: bool = True,
                        ) -> tuple[str, Evidence, int]:
     started = asyncio.get_running_loop().time()
     page = session.page
@@ -150,14 +151,14 @@ async def _execute_case(session: BrowserSession, case: TestCase, layout: RunArti
     guard = guard or get_run_guard(layout.run_dir.name, initial_url)
     await install_navigation_guard(session.context, guard)
     if record_replay:
-        # C-08: only the case's own run records a replay; gate and Red Team replays of the
-        # same case pass record_replay=False so they never overwrite it.
+        # C-08: only the case's own run saves a replay. The gate records some of its re-runs
+        # for the live view with save_replay=False, so they never overwrite it.
         from argus.config import settings
 
         if settings.replay_enabled:
             await recorder.attach_replay(worker_id=replay_worker_id,
                                          max_bytes=int(settings.replay_max_mb * 1024 * 1024),
-                                         on_events=on_replay_events)
+                                         on_events=on_replay_events, save=save_replay)
     if initial_url:
         recorder.current_step_index = None
         if verdict == "PASS":

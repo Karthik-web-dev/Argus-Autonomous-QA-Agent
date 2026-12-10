@@ -621,7 +621,7 @@ export function CoverageGraph({
   const [filterStatus, setFilterStatus] = useState<CoverageFilterStatus>("all");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<"graph" | "table">("graph");
+  const [viewMode, setViewMode] = useState<"graph" | "table">("table");
   const [zoom, setZoom] = useState(1);
   const [isPanning, setIsPanning] = useState(false);
 

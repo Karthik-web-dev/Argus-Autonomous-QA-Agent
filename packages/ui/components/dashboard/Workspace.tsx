@@ -4,13 +4,14 @@ import { CrewDock } from "@/components/crew/crew-dock";
 import { HomeScreen } from "@/components/dashboard/home-screen";
 import { NewRunScreen, type RunDraft } from "@/components/dashboard/new-run-screen";
 import { RunRail } from "@/components/dashboard/run-rail";
-import { FocusModeToggle, isEditableTarget, useFocusMode } from "@/components/focus-mode";
 import { ReportScreen } from "@/components/report/report-screen";
 import { LiveRunScreen } from "@/components/run/live-run-screen";
 import { Modal } from "@/components/ui/modal";
 import { StatusPill } from "@/components/ui/status";
+import { isShortcut } from "@/lib/keys";
 import { hostName, isFinished, runOutcome, runSeconds, specText, type RunSummary } from "@/lib/run-model";
 import { formatDuration, runElapsedMs } from "@/lib/run-progress";
+import { useRail } from "@/lib/use-rail";
 import { RunStreamContext } from "@/lib/use-run-events";
 import { useRunSession } from "@/lib/use-run-session";
 
@@ -34,13 +35,11 @@ export function Workspace() {
   const onRun = run !== null && (screen === "live" || screen === "report");
   const finished = isFinished(status);
   const now = useNow(onRun && !finished);
-  const focus = useFocusMode({ events: stream.events, runStatus: status, shortcutDisabled: screen !== "live" });
-  const focused = focus.enabled && screen === "live";
+  const rail = useRail(screen === "live");
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.key.toLowerCase() !== "n" || isEditableTarget(event.target) || document.querySelector("dialog[open]")) return;
+      if (event.key.toLowerCase() !== "n" || !isShortcut(event)) return;
       event.preventDefault();
       setScreen("new");
     };
@@ -61,7 +60,7 @@ export function Workspace() {
   const downloadHint = session.reportsReady ? undefined : finished ? "This run ended before its reports were filed" : "Available when the run finishes";
 
   return (
-    <div className="dash" data-focus={focused || undefined}>
+    <div className="dash" data-rail={rail.collapsed ? "collapsed" : undefined}>
       <header className="dash-top">
         <a className="dash-brand" href="/" aria-label="Argus home"><img src="/logo/argus-wordmark.svg" alt="Argus" width={88} height={17} /></a>
         {onRun && (
@@ -73,7 +72,6 @@ export function Workspace() {
         )}
         <CrewDock />
         <div className="dash-actions">
-          {screen === "live" && <FocusModeToggle enabled={focus.enabled} phase={focus.phase} onToggle={focus.toggle} />}
           {onRun && !finished && (
             <button type="button" className="btn btn-danger btn-sm" onClick={() => void session.stop()} disabled={busy.stopping} title="Stops within a few seconds">
               {busy.stopping ? "Stopping…" : "Stop run"}
@@ -93,7 +91,7 @@ export function Workspace() {
         </div>
       </header>
 
-      {!focused && <RunRail session={session} onNew={() => setScreen("new")} onDelete={setDeleting} />}
+      <RunRail session={session} onNew={() => setScreen("new")} onDelete={setDeleting} collapsed={rail.collapsed} onToggle={rail.toggle} />
 
       <main className="dash-main">
         {session.error && screen !== "new" && (
@@ -104,7 +102,7 @@ export function Workspace() {
             {screen === "home" && <HomeScreen session={session} onNew={() => setScreen("new")} onDelete={setDeleting} />}
             {screen === "new" && <NewRunScreen draft={draft} onChange={setDraft} starting={busy.starting} error={session.error}
               onSubmit={() => void session.start(draft.url, draft.spec, draft.mode)} />}
-            {screen === "live" && run && <LiveRunScreen key={run.run_id} session={session} run={run} now={now} focus={focus} />}
+            {screen === "live" && run && <LiveRunScreen key={run.run_id} session={session} run={run} now={now} />}
             {screen === "report" && run && <ReportScreen key={run.run_id} session={session} run={run} elapsed={elapsed} />}
           </BuildCrew>
         </RunStreamContext.Provider>

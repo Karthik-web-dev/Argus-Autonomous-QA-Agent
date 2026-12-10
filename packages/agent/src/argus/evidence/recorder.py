@@ -148,6 +148,7 @@ class EvidenceRecorder:
         self._finished = False
         # C-08 DOM replay of this case, when the caller records one (see attach_replay).
         self.replay: DomReplayRecorder | None = None
+        self.save_replay = True
         self.page.on("request", self._on_request)
         self.page.on("response", self._on_response)
         self.page.on("requestfailed", self._on_request_failed)
@@ -321,8 +322,11 @@ class EvidenceRecorder:
         ))
 
     async def attach_replay(self, *, worker_id: int | None = None, max_bytes: int,
-                            on_events=None) -> None:
-        """Record a DOM replay of this case (C-08). Call before the first navigation."""
+                            on_events=None, save: bool = True) -> None:
+        """Record a DOM replay of this case (C-08). Call before the first navigation.
+
+        ``save=False`` only passes the events on, leaving the case's saved replay alone.
+        """
         from argus.evidence.dom_replay import DomReplayRecorder
 
         replay = DomReplayRecorder(run_dir=self.layout.run_dir, case_id=self.artifact_id,
@@ -333,6 +337,7 @@ class EvidenceRecorder:
         except PlaywrightError:
             return  # no replay for this case; the trace and screenshots still cover it
         self.replay = replay
+        self.save_replay = save
 
     async def begin_step(self, step_index: int, element: Locator | None = None,
                          *, step: Step | None = None, sensitive: bool = False) -> None:
@@ -431,7 +436,7 @@ class EvidenceRecorder:
         if self.replay is not None:
             await self.replay.flush()
             try:
-                replay_info = self.replay.save()
+                replay_info = self.replay.save() if self.save_replay else None
             except OSError:
                 replay_info = None
         await self.session.close()

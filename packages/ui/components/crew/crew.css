@@ -1,4 +1,4 @@
-/* Agents' cursors, selection frames and the crew tray. */
+/* Agents' cursors and selection frames. */
 .crew-layer{position:absolute;inset:0;z-index:3;overflow:hidden;pointer-events:none}
 
 .crew-cursor{position:absolute;top:0;left:0;opacity:0;transition:opacity .2s;will-change:transform}
@@ -32,23 +32,4 @@
 .crew-frame i:nth-child(4){right:-4px;bottom:-4px}
 .crew-frame span{position:absolute;right:-4px;bottom:calc(100% + 7px);padding:1px 6px;border-radius:4px;background:var(--crew);color:var(--crew-ink);font:500 11px/1.5 var(--mono);white-space:nowrap}
 .crew-frame[data-failed="true"]{--crew:var(--coral)!important;--crew-ink:#fff!important;box-shadow:0 0 22px color-mix(in srgb,var(--coral) 35%,transparent)}
-
-.crew-tray ul{display:flex;gap:8px;margin:0;padding:0;overflow-x:auto;list-style:none;scrollbar-width:thin}
-.crew-tray li{flex:1 1 0;min-width:118px}
-.crew-tray li>*{display:flex;align-items:center;gap:8px;width:100%;min-height:54px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);text-align:left;transition:border-color .25s,background .25s}
-.crew-tray button{cursor:pointer}
-.crew-tray button:hover{border-color:var(--line-strong);background:var(--surface-2)}
-.crew-tray button[aria-pressed="true"]{border-color:var(--crew);background:color-mix(in srgb,var(--crew) 12%,var(--surface))}
-.crew-tray :focus-visible{outline-offset:-2px}
-.crew-seat{flex:none;display:grid;place-items:center;width:28px;height:28px;border:1px solid var(--line-strong);border-radius:50%;background:rgb(255 255 255/.04)}
-.crew-seat>i{width:7px;height:7px;border-radius:50%;background:var(--muted)}
-.crew-tray li[data-state="active"] .crew-seat{border-style:dashed;border-color:var(--crew,var(--lime))}
-.crew-tray li[data-state="active"] .crew-seat>i{background:var(--lime)}
-.crew-tray li[data-state="done"] .crew-seat>i{background:var(--text-2)}
-.crew-docked svg{display:block;width:16px;height:16px;transition:transform .4s var(--ease)}
-.crew-tray li[data-state="queued"] .crew-docked{opacity:.4}
-.crew-tray li[data-state="active"] .crew-docked svg{transform:translate(3px,-3px) scale(1.12)}
-.crew-who{min-width:0;display:grid;gap:1px}
-.crew-who strong,.crew-who small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.crew-who strong{font-size:13px;font-weight:600}
-.crew-who small{color:var(--muted);font-size:12px}
+.crew-docked svg{display:block;width:16px;height:16px}

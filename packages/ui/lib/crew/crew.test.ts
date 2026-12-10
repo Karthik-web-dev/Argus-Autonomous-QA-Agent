@@ -4,7 +4,6 @@ import type { RunEvent } from "../generated/contracts";
 import { projectPage } from "./geometry.ts";
 import { canStart, nextUnit, visibleFraction, type BuildUnit } from "./build-queue.ts";
 import { actionMember, BUILDERS, EXPLORER, GATE, inkFor, testerMember } from "./identity.ts";
-import { crewRoster } from "./roster.ts";
 import { isSettled, stepSpring } from "./spring.ts";
 import { targetAt, targetsByCase } from "./targets.ts";
 import { CaseTrack, pointOnWatchedPage } from "./track.ts";
@@ -78,23 +77,6 @@ test("another worker's pointer shows only on the same page, adjusted for scrolli
   assert.deepEqual(pointOnWatchedPage(recording("http://app/", 300, 50, 60).at(40, 450), watched), { x: 50, y: 260 });
   assert.equal(pointOnWatchedPage(recording("http://app/cart", 100, 50, 60).at(40, 450), watched), null);
   assert.equal(watched.click?.x, 5);
-});
-
-test("the tray has one slot per worker and follows its phase events", () => {
-  const events = [
-    event("1", "phase_changed", { phase: "explore" }, 0, "supervisor"),
-    event("2", "phase_changed", { phase: "explore", status: "completed" }, 1, "supervisor"),
-    event("3", "phase_changed", { phase: "test", worker: 0, workers: 2 }, 2, "supervisor"),
-    event("4", "phase_changed", { phase: "test", worker: 1, workers: 2 }, 2, "supervisor"),
-    event("5", "phase_changed", { phase: "test", worker: 0, status: "completed" }, 3, "supervisor"),
-  ];
-  const slots = crewRoster(events, new Map([[1, "Step 2: click"]]));
-  const byId = new Map(slots.map((slot) => [slot.id, slot]));
-  assert.equal(byId.get("explorer")?.state, "done");
-  assert.equal(byId.get("tester-0")?.state, "done");
-  assert.equal(byId.get("tester-1")?.detail, "Step 2: click");
-  assert.equal(byId.get("red_team")?.member, null);
-  assert.ok(!byId.has("tester"));
 });
 
 test("the build crew shares no name with the agents on the screencasts", () => {

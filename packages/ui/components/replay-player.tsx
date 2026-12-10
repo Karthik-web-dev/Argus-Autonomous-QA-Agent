@@ -11,7 +11,7 @@ import { RecordedCrew } from "@/components/crew/recorded-crew";
 import { testerMember } from "@/lib/crew/identity";
 import type { TargetStep } from "@/lib/crew/targets";
 import { CaseTrack } from "@/lib/crew/track";
-import "@/components/run/live-stage.css";
+import "@/components/run/live-panes.css";
 import "./replay.css";
 
 const SPEEDS = [1, 1.5, 2] as const;

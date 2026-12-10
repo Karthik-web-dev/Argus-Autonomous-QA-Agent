@@ -121,7 +121,8 @@ def test_real_run_start_and_api_token_protection(tmp_path, monkeypatch):
         journey="Continue",
         description="Click the Continue button.",
         expected="The target remains available.",
-        steps=[Step(action="click", locator='role=button[name="Continue"]')],
+        steps=[Step(action="click", locator='role=button[name="Continue"]'),
+               Step(action="assert", value="Target ready")],
     )
 
     def parse_spec_without_provider(_self, description: str) -> Spec:
@@ -188,6 +189,7 @@ def test_real_run_start_and_api_token_protection(tmp_path, monkeypatch):
             assert detail["status"] == "completed"
             assert detail["summary"]["app_graph"]["nodes"]
             assert detail["summary"]["test_results"][0]["verdict"] == "PASS"
+            assert detail["summary"]["test_results"][0]["evidence"]["actual"] == 'The page showed "Target ready".'
     finally:
         target_server.shutdown()
         target_server.server_close()

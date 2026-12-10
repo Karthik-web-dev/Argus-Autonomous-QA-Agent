@@ -768,16 +768,13 @@ def run_supervisor(
             description=str(result.get("spec_description") or ""),
             explicit_journeys=bool(result.get("explicit_journeys")),
         )
+        from argus.reporter.outcome import explained
+
+        verdicts = [item.verdict for item in explained(ordered_results, planned_cases, target_url)]
         run_metrics: dict[str, Any] = {
             "journeys": len(result.get("test_results", [])),
-            "passed": sum(
-                item.verdict == "PASS"
-                for item in (TestResult.model_validate(row) for row in result.get("test_results", []))
-            ),
-            "failed": sum(
-                item.verdict == "FAIL"
-                for item in (TestResult.model_validate(row) for row in result.get("test_results", []))
-            ),
+            "passed": verdicts.count("PASS"),
+            "failed": verdicts.count("FAIL"),
             "raw_findings": len(findings),
             **_test_phase_metrics(result.get("test_worker_timings", [])),
             "run_seconds": round(time.monotonic() - run_started_at, 1),

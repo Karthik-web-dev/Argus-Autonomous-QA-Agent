@@ -93,3 +93,39 @@ export function formatDuration(ms: number): string {
   const minutes = Math.floor(seconds / 60);
   return minutes ? `${minutes}m ${String(seconds % 60).padStart(2, "0")}s` : `${seconds}s`;
 }
+
+export interface RunStatus {
+  phase: string;
+  counts: { label: string; value: string }[];
+}
+
+const DOING: Record<string, string> = {
+  plan: "Planning", explorer: "Exploring", tester: "Testing", oracle: "Checking results",
+  gate: "Reproducing findings", red_team: "Red Team review", reporter: "Writing reports",
+};
+
+/** The phase a run is in and the counts that show it moving. */
+export function runStatus(events: RunEvent[]): RunStatus {
+  const controls = new Map<string, number>();
+  const gated = new Map<string, boolean>();
+  const findings = new Set<string>();
+  let tests = 0;
+  for (const event of events) {
+    const data = payload(event);
+    if (event.type === "page_discovered" && typeof data.url === "string") controls.set(data.url, Number(data.element_count) || 0);
+    else if (event.type === "test_result") tests += 1;
+    else if (event.type === "finding_created") findings.add(String(data.id));
+    else if (event.type === "gate_result") gated.set(String(data.finding_id), data.verdict === "ACCEPTED");
+  }
+  const active = stageProgress(events).filter((stage) => stage.state === "active").at(-1);
+  const ended = events.some((event) => event.type === "run_completed");
+  const phase = active ? DOING[active.id] ?? "Working" : ended ? "Finished" : "Starting";
+  const found = { label: "findings", value: String(findings.size) };
+  if (gated.size || active?.id === "gate") {
+    const confirmed = [...gated.values()].filter(Boolean).length;
+    return { phase, counts: [{ label: "checked", value: `${gated.size}/${findings.size}` }, { label: "confirmed", value: String(confirmed) }, found] };
+  }
+  if (tests || active?.id === "tester") return { phase, counts: [{ label: "tests", value: String(tests) }, found] };
+  const controlCount = [...controls.values()].reduce((sum, count) => sum + count, 0);
+  return { phase, counts: [{ label: controls.size === 1 ? "page" : "pages", value: String(controls.size) }, { label: "controls", value: String(controlCount) }] };
+}

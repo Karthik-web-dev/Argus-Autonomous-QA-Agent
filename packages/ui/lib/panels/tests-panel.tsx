@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { TestsPanel, type RunArtifactRef } from "@/components/tests-panel";
+import { TestsPanel, type ExplainedResult, type RunArtifactRef } from "@/components/tests-panel";
 import { apiHeaders, argusApiUrl } from "@/lib/api";
 import type { BugReport, TestCase, TestResult } from "@/lib/generated/contracts";
 import { useRunStore } from "@/lib/run-store";
@@ -15,7 +15,7 @@ const fixtureBugReports = fixtureBugReportsJson as unknown as BugReport[];
 
 interface LiveTestsContext {
   testCases: TestCase[];
-  testResults: TestResult[];
+  testResults: ExplainedResult[];
   bugs: BugReport[];
   artifacts: RunArtifactRef[];
 }
@@ -41,7 +41,7 @@ function LiveTestsPanel({ runId }: { runId: string }) {
           artifacts?: RunArtifactRef[];
           summary?: {
             test_cases?: TestCase[];
-            test_results?: TestResult[];
+            test_results?: ExplainedResult[];
             bugs_found?: BugReport[];
           } | null;
         };
