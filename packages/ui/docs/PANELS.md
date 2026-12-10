@@ -2,14 +2,9 @@
 
 The UI keeps the repository's React + Vite setup. D-02 adds a run workspace at `/replay`; it uses the F-01 generated `RunEvent` type and replays the golden `fixtures/run_events.ndjson` file without starting a browser or calling the API.
 
-## Layout zones
+## Layout
 
-- **Run context:** run id and current replay state in the top bar.
-- **Panel navigation:** panel registry entries appear in the left rail (horizontal on narrow screens).
-- **Primary panel:** the selected panel renders in the main workspace.
-- **Replay controls and activity:** speed, play/pause/reset, and typed event activity.
-
-The source dossier reference is not present in this checkout (the local dossier is a placeholder), so these zones provide the repo's current run workspace scaffold rather than claiming exact parity with §14.1.
+`/replay` plays one recorded test, then the sample run: transport controls, scoreboard, findings, agent activity, and every registered panel in order. The dashboard's report screen uses the coverage and tests panels with live data.
 
 ## Add a panel in one file
 

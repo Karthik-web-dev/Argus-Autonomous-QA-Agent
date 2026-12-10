@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import json
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 from types import SimpleNamespace
 
 from argus import api
 from argus.api import RunService
+from argus.cancellation import raise_if_cancelled
 from argus.run_store import RunStore
 from argus_contracts.models import Spec, Step, TestCase
 from fastapi.testclient import TestClient
@@ -72,6 +74,42 @@ def test_fixture_run_sse_resume_run_index_and_artifact_urls(tmp_path, monkeypatc
         assert listed["total"] == 1
         assert listed["items"][0]["run_id"] == run_id
         assert RunStore(tmp_path).get(run_id)["status"] == "completed"
+
+
+def test_stopping_a_run_marks_it_cancelled_and_ends_its_event_stream(tmp_path, monkeypatch):
+    monkeypatch.delenv("ARGUS_API_TOKEN", raising=False)
+    _configure_api(monkeypatch, tmp_path)
+    started = Event()
+
+    def run_until_cancelled(_components, *, run_id, **_kwargs):
+        started.set()
+        while True:
+            raise_if_cancelled(run_id)
+            time.sleep(0.01)
+
+    monkeypatch.setattr(api, "build_live_components", lambda **_kwargs: {})
+    monkeypatch.setattr(api, "run_supervisor", run_until_cancelled)
+    with TestClient(api.app) as client:
+        run_id = client.post("/runs", json={"url": "http://localhost:3100", "spec": "Stop me"}).json()["run_id"]
+        assert started.wait(timeout=10)
+        assert client.post(f"/runs/{run_id}/cancel").json()["status"] == "cancelling"
+        # The stream only closes once the run has a final status.
+        events = [event for _, event in _sse_frames(client.get(f"/runs/{run_id}/events").text)]
+        detail = client.get(f"/runs/{run_id}").json()
+
+    assert events[-1]["payload"] == {"code": "run_cancelled", "message": "Run stopped by user"}
+    assert detail["status"] == "cancelled"
+    assert detail["error"] == "Stopped by user"
+
+
+def test_stopping_a_run_left_by_an_earlier_api_process_cancels_it_at_once(tmp_path, monkeypatch):
+    monkeypatch.delenv("ARGUS_API_TOKEN", raising=False)
+    _configure_api(monkeypatch, tmp_path)
+    api.run_service.store.create("orphan", "http://localhost:3100", "Interrupted run")
+    api.run_service.store.update("orphan", status="running")
+    with TestClient(api.app) as client:
+        assert client.post("/runs/orphan/cancel").json() == {"run_id": "orphan", "status": "cancelled"}
+        assert client.get("/runs/orphan").json()["status"] == "cancelled"
 
 
 def test_real_run_start_and_api_token_protection(tmp_path, monkeypatch):

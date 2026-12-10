@@ -177,7 +177,8 @@ class RunService:
             logger.info("Run %s stopped by user", run_id)
             RunArtifactLayout(self.store.runs_root, run_id).append_event(RunEvent(
                 id=uuid4().hex, run_id=run_id, agent="api", correlation_id=run_id,
-                type="run_cancelled", payload={"message": "Run stopped by user"},
+                # RunEventType has no cancelled type; the run's status says how it ended.
+                type="error", payload={"code": "run_cancelled", "message": "Run stopped by user"},
             ))
             self.store.update(run_id, status="cancelled", error="Stopped by user")
         except Exception as exc:
@@ -400,6 +401,10 @@ async def cancel_run(run_id: str) -> dict[str, str]:
         raise HTTPException(status_code=404, detail="Run not found")
     if row["status"] not in {"queued", "running"}:
         return {"run_id": run_id, "status": row["status"]}
+    if run_id not in run_service._tasks:
+        # Left over from an API process that has since stopped: nothing is running to cancel.
+        run_service.store.update(run_id, status="cancelled", error="Stopped by user")
+        return {"run_id": run_id, "status": "cancelled"}
     # The pipeline stops at its next checkpoint (next step, case or phase).
     cancel_run_flag(run_id)
     return {"run_id": run_id, "status": "cancelling"}

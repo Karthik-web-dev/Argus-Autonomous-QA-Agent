@@ -1,8 +1,8 @@
 .cov-graph-panel {
   border: 1px solid #ffffff14;
   border-radius: 7px;
-  background: #111613;
-  color: #e4e8e2;
+  background: var(--surface);
+  color: var(--text);
   overflow: hidden;
 }
 
@@ -21,15 +21,15 @@
   margin: 4px 0 0;
   font-size: 14px;
   font-weight: 550;
-  color: #edf0e9;
+  color: var(--text);
 }
 
 .cov-graph-title small {
   display: block;
   margin-top: 3px;
   font-family: var(--mono);
-  font-size: 9px;
-  color: #7c867d;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .cov-graph-summary {
@@ -51,19 +51,19 @@
   justify-content: space-between;
   gap: 10px;
   font-family: var(--mono);
-  font-size: 10px;
-  color: #aeb7ae;
+  font-size: 12px;
+  color: var(--text-2);
 }
 
 .cov-graph-meter-row strong {
-  color: #e6e4b7;
+  color: var(--lime);
   font-weight: 600;
 }
 
 .cov-graph-bar {
   height: 5px;
   border-radius: 99px;
-  background: #232b24;
+  background: var(--surface-3);
   overflow: hidden;
 }
 
@@ -71,7 +71,7 @@
   display: block;
   height: 100%;
   border-radius: 99px;
-  background: linear-gradient(90deg, #629b79, #b8c287);
+  background: linear-gradient(90deg, var(--lime), var(--lime));
   transition: width 0.28s ease-out;
 }
 
@@ -85,22 +85,22 @@
   padding: 4px 8px;
   border: 1px solid #ffffff14;
   border-radius: 4px;
-  background: #161d18;
+  background: var(--surface-2);
   font-family: var(--mono);
-  font-size: 9px;
-  color: #b7c0b7;
+  font-size: 12px;
+  color: var(--text-2);
   white-space: nowrap;
 }
 
 .cov-metric-pill strong {
-  color: #87c49a;
+  color: var(--lime);
   font-weight: 600;
 }
 
 .cov-graph-toolbar {
   padding: 9px 15px;
   border-bottom: 1px solid #ffffff0e;
-  background: #0e130f;
+  background: var(--surface);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -119,20 +119,20 @@
 .cov-toolbar-btn {
   min-height: 28px;
   padding: 0 9px;
-  border: 1px solid #2f3830;
+  border: 1px solid var(--line-strong);
   border-radius: 4px;
-  background: #151b16;
-  color: #aeb7ae;
+  background: var(--surface-2);
+  color: var(--text-2);
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 12px;
   cursor: pointer;
   transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 
 .cov-toolbar-btn:hover:not(:disabled) {
-  background: #1d251f;
-  border-color: #4f5c51;
-  color: #edf0e9;
+  background: var(--surface-3);
+  border-color: var(--line-strong);
+  color: var(--text);
 }
 
 .cov-toolbar-btn:disabled {
@@ -141,9 +141,9 @@
 }
 
 .cov-toolbar-btn[aria-pressed="true"] {
-  background: #232d25;
-  border-color: #7da889;
-  color: #edf4ea;
+  background: var(--surface-3);
+  border-color: var(--lime);
+  color: var(--text);
 }
 
 .cov-search-wrap {
@@ -157,16 +157,16 @@
   min-height: 28px;
   width: min(210px, 46vw);
   padding: 0 9px;
-  border: 1px solid #2f3830;
+  border: 1px solid var(--line-strong);
   border-radius: 4px;
-  background: #141a15;
-  color: #e4e8e2;
+  background: var(--surface-2);
+  color: var(--text);
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .cov-search-input::placeholder {
-  color: #6b756c;
+  color: var(--muted);
 }
 
 .cov-graph-viewport {
@@ -175,10 +175,10 @@
   overflow: auto;
   background:
     radial-gradient(circle at 1px 1px, #ffffff0a 1px, transparent 0) 0 0 / 24px 24px,
-    #0c100d;
+    var(--surface);
   cursor: grab;
   scrollbar-width: thin;
-  scrollbar-color: #394239 transparent;
+  scrollbar-color: var(--surface-3) transparent;
 }
 
 .cov-graph-viewport.is-panning {
@@ -201,18 +201,18 @@
 
 .cov-edge-path {
   fill: none;
-  stroke: #344036;
+  stroke: var(--muted);
   stroke-width: 1.6;
   transition: stroke 0.22s ease, opacity 0.22s ease, stroke-width 0.22s ease;
 }
 
 .cov-edge-path.is-active {
-  stroke: #79b890;
+  stroke: var(--lime);
   stroke-width: 2.2;
 }
 
 .cov-edge-path.is-highlighted {
-  stroke: #e6e4b7;
+  stroke: var(--lime);
   stroke-width: 2.4;
 }
 
@@ -223,10 +223,10 @@
 .cov-graph-node {
   position: absolute;
   padding: 7px 10px;
-  border: 1px solid #353f37;
+  border: 1px solid var(--line-strong);
   border-radius: 6px;
-  background: #141a16;
-  color: #c7d0c7;
+  background: var(--surface-2);
+  color: var(--text-2);
   text-align: left;
   display: grid;
   grid-template-rows: auto auto;
@@ -241,7 +241,7 @@
 }
 
 .cov-graph-node:hover {
-  border-color: #778778;
+  border-color: var(--line-strong);
 }
 
 .cov-graph-node.is-dimmed {
@@ -249,31 +249,31 @@
 }
 
 .cov-graph-node.is-selected {
-  box-shadow: 0 0 0 2px #e6e4b788;
+  box-shadow: 0 0 0 2px color-mix(in srgb,var(--lime) 53%,transparent);
 }
 
 .cov-graph-node.status-discovered {
-  border-color: #8b8248;
-  background: #1b1d14;
-  color: #eae3b5;
+  border-color: var(--amber);
+  background: var(--surface-2);
+  color: var(--lime);
 }
 
 .cov-graph-node.status-tested {
-  border-color: #4b7d5b;
-  background: #15281c;
-  color: #ddf0e0;
+  border-color: var(--lime);
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .cov-graph-node.status-failed {
-  border-color: #9e6549;
-  background: #271914;
-  color: #f2cab8;
+  border-color: var(--coral);
+  background: var(--surface-2);
+  color: var(--coral);
 }
 
 .cov-graph-node.status-finding {
-  border-color: #b75c55;
-  background: #2b1615;
-  color: #f8cbc5;
+  border-color: var(--coral);
+  background: var(--surface-3);
+  color: var(--coral);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -284,10 +284,10 @@
 
 @keyframes cov-node-pulse {
   0% {
-    box-shadow: 0 0 0 0 #87c49a88;
+    box-shadow: 0 0 0 0 color-mix(in srgb,var(--lime) 53%,transparent);
   }
   100% {
-    box-shadow: 0 0 0 10px #87c49a00;
+    box-shadow: 0 0 0 10px color-mix(in srgb,var(--lime) 0%,transparent);
   }
 }
 
@@ -305,33 +305,33 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 700;
-  background: #252d26;
-  color: #8d978e;
+  background: var(--surface-3);
+  color: var(--muted);
 }
 
 .status-discovered .cov-node-icon {
-  background: #36331b;
-  color: #dfd080;
+  background: var(--surface-3);
+  color: var(--amber);
 }
 
 .status-tested .cov-node-icon {
-  background: #21402c;
-  color: #85c799;
+  background: var(--surface-3);
+  color: var(--lime);
 }
 
 .status-failed .cov-node-icon,
 .status-finding .cov-node-icon {
-  background: #462320;
-  color: #eb9d95;
+  background: color-mix(in srgb,var(--coral) 14%,var(--surface));
+  color: var(--coral);
 }
 
 .cov-node-route {
   min-width: 0;
   flex: 1;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -344,8 +344,8 @@
   justify-content: space-between;
   gap: 6px;
   font-family: var(--mono);
-  font-size: 8px;
-  color: #8c968d;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .cov-node-fill {
@@ -354,35 +354,35 @@
   right: 0;
   bottom: 0;
   height: 3px;
-  background: #232b24;
+  background: var(--surface-3);
 }
 
 .cov-node-fill > i {
   display: block;
   height: 100%;
-  background: #6f9e7f;
+  background: var(--lime);
   transition: width 0.3s ease-out, background-color 0.25s ease;
 }
 
 .status-discovered .cov-node-fill > i {
-  background: #c7b86a;
+  background: var(--amber);
 }
 
 .status-failed .cov-node-fill > i,
 .status-finding .cov-node-fill > i {
-  background: #d77970;
+  background: var(--coral);
 }
 
 .cov-graph-inspector {
   padding: 10px 15px;
   border-top: 1px solid #ffffff12;
-  background: #121814;
+  background: var(--surface-2);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .cov-inspector-main {
@@ -394,8 +394,8 @@
 
 .cov-inspector-route {
   font-family: var(--mono);
-  font-size: 11px;
-  color: #eef2eb;
+  font-size: 12px;
+  color: var(--text);
 }
 
 .cov-inspector-stats {
@@ -403,28 +403,28 @@
   flex-wrap: wrap;
   gap: 10px;
   font-family: var(--mono);
-  font-size: 10px;
-  color: #939d94;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .cov-table-wrap {
   max-height: 360px;
   overflow: auto;
-  background: #0c100d;
+  background: var(--surface);
 }
 
 .cov-routes-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .cov-routes-table caption {
   text-align: left;
   padding: 10px 15px 6px;
   font-family: var(--mono);
-  font-size: 10px;
-  color: #879188;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .cov-routes-table th,
@@ -436,17 +436,17 @@
 
 .cov-routes-table th {
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #838d84;
-  background: #101511;
+  color: var(--muted);
+  background: var(--surface);
 }
 
 .cov-routes-table td code {
   font-family: var(--mono);
-  font-size: 10px;
-  color: #dce2da;
+  font-size: 12px;
+  color: var(--text);
 }
 
 .cov-status-badge {
@@ -454,29 +454,29 @@
   padding: 2px 7px;
   border-radius: 4px;
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 12px;
   text-transform: uppercase;
 }
 
 .cov-status-badge.status-untested {
-  background: #1d231e;
-  color: #8b948b;
+  background: var(--surface-3);
+  color: var(--muted);
 }
 
 .cov-status-badge.status-discovered {
-  background: #2d2a16;
-  color: #e0cf7f;
+  background: var(--surface-3);
+  color: var(--amber);
 }
 
 .cov-status-badge.status-tested {
-  background: #1d3526;
-  color: #8ad0a0;
+  background: var(--surface-3);
+  color: var(--lime);
 }
 
 .cov-status-badge.status-failed,
 .cov-status-badge.status-finding {
-  background: #3a1f1d;
-  color: #eda199;
+  background: var(--surface-3);
+  color: var(--coral);
 }
 
 .cov-graph-legend {
@@ -485,8 +485,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 14px;
-  color: #858f86;
-  font-size: 9px;
+  color: var(--muted);
+  font-size: 12px;
   font-family: var(--mono);
 }
 
@@ -500,19 +500,19 @@
   width: 8px;
   height: 8px;
   border-radius: 2px;
-  background: #353f37;
+  background: var(--surface-3);
 }
 
 .cov-legend-swatch.discovered {
-  background: #c7b86a;
+  background: var(--amber);
 }
 
 .cov-legend-swatch.tested {
-  background: #67ad80;
+  background: var(--lime);
 }
 
 .cov-legend-swatch.finding {
-  background: #d77970;
+  background: var(--coral);
 }
 
 .cov-visually-hidden:where(:not(:focus-within, :active)) {
@@ -529,7 +529,7 @@
 
 .cov-graph-panel button:focus-visible,
 .cov-graph-panel input:focus-visible {
-  outline: 2px solid #e6e4b7;
+  outline: 2px solid var(--lime);
   outline-offset: 2px;
 }
 

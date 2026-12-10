@@ -6,7 +6,8 @@
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "lint": "eslint . --ext .ts,.tsx --ignore-pattern dist"
+    "lint": "eslint . --ext .ts,.tsx --ignore-pattern dist",
+    "test": "node --test \"lib/**/*.test.ts\""
   },
   "dependencies": {
     "@rrweb/record": "2.3.1",

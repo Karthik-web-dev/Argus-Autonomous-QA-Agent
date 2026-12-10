@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import type { RunEvent, RunMetrics } from "@/lib/generated/contracts";
-import { argusApiUrl } from "@/lib/api";
+import { apiHeaders, argusApiUrl } from "@/lib/api";
 
 export type RunEventStreamStatus =
   | "idle"
@@ -45,10 +45,8 @@ const eventTypes = new Set<RunEvent["type"]>([
   "run_completed",
 ]);
 
-function apiHeaders(lastEventId?: string | null): Headers {
-  const headers = new Headers();
-  const token = import.meta.env.VITE_ARGUS_API_TOKEN;
-  if (token) headers.set("Authorization", `Bearer ${token}`);
+function streamHeaders(lastEventId: string | null): Headers {
+  const headers = apiHeaders();
   if (lastEventId) headers.set("Last-Event-ID", lastEventId);
   return headers;
 }
@@ -104,7 +102,7 @@ export function useRunEvents(runId: string | null): RunEventStream {
         let response: Response;
         try {
           response = await fetch(`${argusApiUrl}/runs/${runId}/events`, {
-            headers: apiHeaders(lastEventId),
+            headers: streamHeaders(lastEventId),
             signal,
           });
         } catch (error) {
@@ -142,6 +140,7 @@ export function useRunEvents(runId: string | null): RunEventStream {
             if (done) break;
             buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
             let boundary = buffer.indexOf("\n\n");
+            const received: RunEvent[] = [];
             while (boundary >= 0) {
               const frame = buffer.slice(0, boundary);
               buffer = buffer.slice(boundary + 2);
@@ -151,16 +150,18 @@ export function useRunEvents(runId: string | null): RunEventStream {
               if (idLine) lastEventId = idLine.slice(3).trim();
               const data = lines.filter((line) => line.startsWith("data:"))
                 .map((line) => line.slice(5).trimStart()).join("\n");
-              if (!data) continue;
-              const event = parseRunEvent(data);
-              setStream((current) => ({
-                ...current,
-                events: [...current.events, event],
-                lastEventId,
-                status: "streaming",
-                error: null,
-              }));
+              if (data) received.push(parseRunEvent(data));
             }
+            if (!received.length) continue;
+            // One update per network chunk: opening a finished run delivers hundreds at once.
+            const resumeFrom = lastEventId;
+            setStream((current) => ({
+              ...current,
+              events: [...current.events, ...received],
+              lastEventId: resumeFrom,
+              status: "streaming",
+              error: null,
+            }));
           }
         } catch (error) {
           if (signal.aborted) return;
@@ -216,4 +217,15 @@ export function useRunEvents(runId: string | null): RunEventStream {
   }, [runId]);
 
   return stream;
+}
+
+/** The dashboard's stream for its open run, so panels inside it need not open another. */
+export const RunStreamContext = createContext<{ runId: string; stream: RunEventStream } | null>(null);
+
+/** A run's events: the surrounding dashboard's stream when it has this run, else a new one. */
+export function useSharedRunEvents(runId: string): RunEventStream {
+  const shared = useContext(RunStreamContext);
+  const reuse = shared?.runId === runId;
+  const own = useRunEvents(reuse ? null : runId);
+  return reuse ? shared.stream : own;
 }

@@ -2,6 +2,9 @@ import { useId, useRef, useState, type KeyboardEvent } from "react";
 import type { BugReport, GateResult, VerificationResult } from "@/lib/generated/contracts";
 import { formatStep, reportToMarkdown } from "@/lib/report-markdown";
 import { ReplayPlayer } from "@/components/replay-player";
+import { argusApiUrl } from "@/lib/api";
+import { savedArtifacts, type ArtifactRef } from "@/lib/artifacts";
+import type { TargetStep } from "@/lib/crew/targets";
 import "./report-card.css";
 
 type Tone = "green" | "orange" | "grey" | "neutral";
@@ -14,8 +17,10 @@ export interface ReportCardProps {
   gate?: GateResult | null;
   /** Red Team verdict for this report's finding, if a review has run. */
   verification?: VerificationResult | null;
-  /** Turns `playwright_repro_path` into a link; without it the path is shown as text. */
-  reproHref?: (path: string) => string | undefined;
+  /** The run's saved files, so evidence can link to them; without it paths are shown as text. */
+  artifacts?: ArtifactRef[];
+  /** Each case's steps and their targets, framed in the replay. */
+  targets?: Map<string, TargetStep[]>;
   /** The run this report belongs to; enables the "Watch it happen" replay tab (C-08). */
   runId?: string;
 }
@@ -51,14 +56,14 @@ export function reproBadge(successes: number, attempts: number): { label: string
   return { label, tone: "orange" };
 }
 
-export function ReportCard({ report, gate, verification, reproHref, runId }: ReportCardProps) {
+export function ReportCard({ report, gate, verification, artifacts = [], targets, runId }: ReportCardProps) {
   const evidence = report.evidence;
   const state = reportState(gate, verification);
   const badge = reproBadge(evidence.reproduction?.successes ?? 0, evidence.reproduction?.attempts ?? 0);
   const gateView = gate ? gateChip[gate.verdict] : { label: "Awaiting gate", tone: "neutral" as Tone };
   const redTeamView = verification ? redTeamChip[verification.verdict] : { label: "Red Team: pending", tone: "neutral" as Tone };
   const steps = report.steps ?? [];
-  const reproLink = report.playwright_repro_path ? reproHref?.(report.playwright_repro_path) : undefined;
+  const reproLink = report.playwright_repro_path ? savedArtifacts([report.playwright_repro_path], artifacts)[0] : undefined;
 
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   async function copyMarkdown() {
@@ -93,6 +98,8 @@ export function ReportCard({ report, gate, verification, reproHref, runId }: Rep
       </div>
       {verification?.reason ? <p className="report-reason">{verification.reason}</p> : null}
 
+      <EvidenceTabs report={report} runId={runId} artifacts={artifacts} targets={targets} />
+
       <section aria-label="Steps to reproduce">
         <h4>Steps to reproduce</h4>
         {steps.length ? (
@@ -105,12 +112,10 @@ export function ReportCard({ report, gate, verification, reproHref, runId }: Rep
         <section aria-label="Actual behaviour"><h4>Actual</h4><p>{report.actual}</p></section>
       </div>
 
-      <EvidenceTabs report={report} runId={runId} />
-
       {report.playwright_repro_path ? (
         <p className="report-repro">
           <span>Repro test</span>
-          {reproLink ? <a href={reproLink}>{report.playwright_repro_path}</a> : <code>{report.playwright_repro_path}</code>}
+          {reproLink ? <a href={`${argusApiUrl}${reproLink.url}`} target="_blank" rel="noreferrer">{report.playwright_repro_path}</a> : <code>{report.playwright_repro_path}</code>}
           <small>Run <code>argus verify {report.id} --url &lt;target&gt;</code> to re-run it.</small>
         </p>
       ) : null}
@@ -125,9 +130,10 @@ function replayLabel(path: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-function EvidenceTabs({ report, runId }: { report: BugReport; runId?: string }) {
+function EvidenceTabs({ report, runId, artifacts, targets }: { report: BugReport; runId?: string; artifacts: ArtifactRef[]; targets?: Map<string, TargetStep[]> }) {
   const evidence = report.evidence;
-  const screenshots = evidence.screenshots ?? [];
+  const screenshots = (evidence.screenshots ?? []).filter((path) => !path.endsWith("-element.png"));
+  const images = savedArtifacts(screenshots, artifacts);
   const network = evidence.network ?? [];
   const consoleEvents = evidence.console ?? [];
   const traceFiles = [evidence.trace_path, evidence.video_path].filter((path): path is string => Boolean(path));
@@ -189,10 +195,14 @@ function EvidenceTabs({ report, runId }: { report: BugReport; runId?: string }) 
                 ))}
               </div>
             ) : null}
-            <ReplayPlayer key={shownReplay.path} runId={runId} path={shownReplay.path} startAtMs={shownReplay.offset_ms} />
+            <ReplayPlayer key={shownReplay.path} runId={runId} path={shownReplay.path} startAtMs={shownReplay.offset_ms} targets={targets} />
           </>
         )}
-        {active === "screenshots" && (screenshots.length
+        {active === "screenshots" && (images.length
+          ? <ul className="report-shots">{images.map((image, index) => (
+              <li key={image.path}><a href={`${argusApiUrl}${image.url}`} target="_blank" rel="noreferrer"><img src={`${argusApiUrl}${image.url}`} alt={`The page at step ${index + 1}`} loading="lazy" /></a></li>
+            ))}</ul>
+          : screenshots.length
           ? <ul className="report-files">{screenshots.map((path) => <li key={path}><code>{path}</code></li>)}</ul>
           : <p className="report-empty">No screenshots captured.</p>)}
         {active === "network" && (network.length
@@ -211,8 +221,11 @@ function EvidenceTabs({ report, runId }: { report: BugReport; runId?: string }) 
           : <p className="report-empty">No console output recorded.</p>)}
         {active === "trace" && (traceFiles.length
           ? <>
-              <ul className="report-files">{traceFiles.map((path) => <li key={path}><code>{path}</code></li>)}</ul>
-              {evidence.trace_path ? <p className="report-hint">Open with <code>npx playwright show-trace {evidence.trace_path}</code></p> : null}
+              <ul className="report-files">{traceFiles.map((path) => {
+                const file = savedArtifacts([path], artifacts)[0];
+                return <li key={path}>{file ? <a href={`${argusApiUrl}${file.url}`}>Download {path.split(/[\\/]/).pop()}</a> : <code>{path}</code>}</li>;
+              })}</ul>
+              {evidence.trace_path ? <p className="report-hint">Open it with <code>npx playwright show-trace trace.zip</code></p> : null}
             </>
           : <p className="report-empty">No trace recorded.</p>)}
       </div>

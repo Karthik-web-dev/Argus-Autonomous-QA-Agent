@@ -1,22 +1,26 @@
 import { DashboardPage } from "./DashboardPage";
 import LandingPage from "./LandingPage";
-import HomePage from "./HomePage";
-import DashboardRunPage from "./DashboardRunPage";
-import ChatRunPage from "./ChatRunPage";
 import ReplayPage from "./ReplayPage";
 import "./styles/globals.css";
 
+/** The early /app pages were replaced by the dashboard; keep their links working. */
+function dashboardUrlFor(path: string): string | null {
+  if (path === "/app") return "/dashboard";
+  const run = path.match(/^\/app\/(?:dashboard|chat)\/([^/]+)$/);
+  return run ? `/dashboard?run=${run[1]}` : null;
+}
+
 export default function App() {
-  const path = window.location.pathname;
+  let path = window.location.pathname.replace(/\/+$/, "") || "/";
+  const moved = dashboardUrlFor(path);
+  if (moved) {
+    window.history.replaceState(null, "", moved);
+    path = "/dashboard";
+  }
 
-  if (path === "/dashboard") return <DashboardPage />;
   if (path === "/") return <LandingPage />;
+  if (path === "/dashboard") return <DashboardPage />;
   if (path === "/replay") return <ReplayPage />;
-  const dashboardRun = path.match(/^\/app\/dashboard\/([^/]+)\/?$/);
-  if (dashboardRun) return <DashboardRunPage id={decodeURIComponent(dashboardRun[1])} />;
-  const chatRun = path.match(/^\/app\/chat\/([^/]+)\/?$/);
-  if (chatRun) return <ChatRunPage id={decodeURIComponent(chatRun[1])} />;
-  if (path === "/app") return <HomePage />;
 
-  return <main className="shell"><p className="eyebrow">404</p><h1>Page not found</h1><a href="/">Return to Argus</a></main>;
+  return <main className="not-found"><p>404</p><h1>Page not found</h1><a className="button button-cream" href="/">Return to Argus</a></main>;
 }

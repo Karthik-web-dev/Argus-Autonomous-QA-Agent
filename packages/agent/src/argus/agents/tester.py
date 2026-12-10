@@ -392,6 +392,19 @@ _LIST_ROWS_JS = """selector => {
   return [...box.children].filter(c => c.getClientRects().length && c.innerText.trim())
     .map(c => c.innerText.replace(/\\s+/g, ' ').trim());
 }"""
+# The first item's visible text, one entry per text node so neighbouring elements never run
+# together ("View" + "Archive"), and without button labels, which are not the item's data.
+_FIRST_ROW_TEXTS_JS = """selector => {
+  const box = document.querySelector(selector);
+  const row = box && [...box.children].find(c => c.getClientRects().length && c.innerText.trim());
+  if (!row) return [];
+  const texts = [], walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (parent.getClientRects().length && !parent.closest('button, [role=button], select')) texts.push(node.nodeValue);
+  }
+  return texts;
+}"""
 # Is the row holding ``marker`` laid out sanely: no sideways page overflow, and every
 # control in the row on screen and not covered?
 _LONG_ROW_JS = """marker => {
@@ -1324,10 +1337,12 @@ async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = 
         selector, first = await _list_snapshot(page, None)
         if selector is None or not first:
             raise TestStepInconclusive("No list with items on this page.")
-        words = sorted((word for word in re.findall(r"[A-Za-z]{5,}", first[0])), key=len, reverse=True)
+        texts = await page.evaluate(_FIRST_ROW_TEXTS_JS, selector)
+        words = sorted(re.findall(r"[A-Za-z]{5,}", " ".join(texts)), key=len, reverse=True)
         if not words or not step.value:
             raise TestStepInconclusive("No filter term or next-page control to use.")
         term = words[0]
+        start_url = page.url
         moved = 0
         for _ in range(2):
             control = _semantic_locator(page, step.value)
@@ -1343,6 +1358,15 @@ async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = 
         await field.press("Enter", timeout=step.timeout_ms)
         _, rows = await _list_snapshot(page, selector)
         if not any(term.casefold() in row.casefold() for row in rows):
+            # The filter may not cover this word at all (a status, say): only blame the page
+            # when the same filter does find it from page 1.
+            await page.goto(start_url, wait_until="domcontentloaded", timeout=step.timeout_ms)
+            await _list_snapshot(page, selector)
+            await field.fill(term, timeout=step.timeout_ms)
+            await field.press("Enter", timeout=step.timeout_ms)
+            _, from_first = await _list_snapshot(page, selector)
+            if not any(term.casefold() in row.casefold() for row in from_first):
+                raise TestStepInconclusive(f"The filter does not find {term!r} from page 1 either.")
             raise AssertionError(
                 f"Filtering for a word from page 1 while on page {moved + 1} shows no match: "
                 f"the filter kept the old page [seen: searched {term!r}]")

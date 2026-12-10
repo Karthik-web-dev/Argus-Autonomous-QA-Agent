@@ -736,6 +736,13 @@ def build_live_components(
     on_replay: Callable[[dict], None] | None = None,
 ) -> dict:
     """Return runtime roles for the actual browser pipeline."""
+
+    def actions_from(agent: str) -> Callable[[dict], None] | None:
+        """Name the acting agent on each live cue, so viewers can label its cursor."""
+        if on_action is None:
+            return None
+        return lambda action: on_action({**action, "agent": agent})
+
     from argus.components import ROLE_PROTOCOLS
     from argus.stubs import GoldenFixtures, build_demo_registry
 
@@ -757,14 +764,14 @@ def build_live_components(
             gateway=gateway,
             run_id=run_id,
             on_screencast_frame=on_screencast_frame,
-            on_action=on_action,
+            on_action=actions_from("explorer"),
         ),
         "playbook": LivePlaybook,
         "binder": lambda: LiveBinder(run_id, gateway),
         "tester": lambda: LiveTester(
             layout,
             on_screencast_frame=on_screencast_frame,
-            on_action=on_action,
+            on_action=actions_from("tester"),
             finding_cases=finding_cases,
             on_replay=on_replay,
         ),
@@ -772,7 +779,7 @@ def build_live_components(
         "gate": lambda: LiveGate(
             target_url, layout, finding_cases,
             on_screencast_frame=on_screencast_frame,
-            on_action=on_action,
+            on_action=actions_from("gate"),
         ),
         "red_team": lambda: LiveRedTeam(run_id, gateway, target_url, layout, finding_cases),
         "reporter": LiveReporter,

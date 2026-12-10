@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ReportCard } from "@/components/report-card";
-import { argusApiUrl } from "@/lib/api";
+import { apiHeaders, argusApiUrl } from "@/lib/api";
 import type { BugReport, GateResult, VerificationResult } from "@/lib/generated/contracts";
 import bugReportsJson from "../../../../fixtures/bug_reports.json";
 import gateResultsJson from "../../../../fixtures/gate_results.json";
@@ -19,22 +19,13 @@ const fixtureReports: RunReports = {
   verifications: verificationResultsJson as unknown as VerificationResult[],
 };
 
-type LoadState = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; data: RunReports };
+export type ReportsState = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; data: RunReports };
 
-function apiHeaders(): Headers {
-  const headers = new Headers();
-  const token = import.meta.env.VITE_ARGUS_API_TOKEN;
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  return headers;
-}
-
-function useRunReports(runId: string, live: boolean): LoadState {
-  const [state, setState] = useState<LoadState>(live ? { status: "loading" } : { status: "ready", data: fixtureReports });
+/** A run's filed reports, fetched once ``filed``. */
+export function useRunReports(runId: string, filed: boolean): ReportsState {
+  const [state, setState] = useState<ReportsState>({ status: "loading" });
   useEffect(() => {
-    if (!live) {
-      setState({ status: "ready", data: fixtureReports });
-      return;
-    }
+    if (!filed) return;
     const controller = new AbortController();
     setState({ status: "loading" });
     fetch(`${argusApiUrl}/runs/${encodeURIComponent(runId)}/reports`, { headers: apiHeaders(), signal: controller.signal })
@@ -48,12 +39,13 @@ function useRunReports(runId: string, live: boolean): LoadState {
         setState({ status: "error", message: error instanceof Error ? error.message : "Could not load reports." });
       });
     return () => controller.abort();
-  }, [runId, live]);
+  }, [runId, filed]);
   return state;
 }
 
 export function ReportsPanel({ runId, live = false }: PanelProps) {
-  const state = useRunReports(runId, live);
+  const fetched = useRunReports(runId, live);
+  const state: ReportsState = live ? fetched : { status: "ready", data: fixtureReports };
   const data = state.status === "ready" ? state.data : null;
   const gateByFinding = new Map((data?.gates ?? []).map((gate) => [gate.finding_id, gate]));
   const verificationByFinding = new Map((data?.verifications ?? []).map((result) => [result.finding_id, result]));

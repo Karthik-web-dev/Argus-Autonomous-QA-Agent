@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { CoverageGraph } from "@/components/coverage-graph";
-import { argusApiUrl } from "@/lib/api";
+import { apiHeaders, argusApiUrl } from "@/lib/api";
 import type { AppGraph, Finding, TestCase } from "@/lib/generated/contracts";
 import { useRunStore } from "@/lib/run-store";
-import { useRunEvents } from "@/lib/use-run-events";
+import { useSharedRunEvents } from "@/lib/use-run-events";
 import fixtureAppGraphJson from "../../../../fixtures/app_graph.json";
 import fixtureFindingsJson from "../../../../fixtures/findings.json";
 import fixtureTestCasesJson from "../../../../fixtures/test_cases.json";
@@ -19,15 +19,8 @@ interface LiveRunContext {
   findings: Finding[];
 }
 
-function apiHeaders(): Headers {
-  const headers = new Headers();
-  const token = import.meta.env.VITE_ARGUS_API_TOKEN;
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  return headers;
-}
-
 function LiveCoveragePanel({ runId }: { runId: string }) {
-  const stream = useRunEvents(runId);
+  const stream = useSharedRunEvents(runId);
   const [context, setContext] = useState<LiveRunContext>({
     appGraph: null,
     testCases: [],
