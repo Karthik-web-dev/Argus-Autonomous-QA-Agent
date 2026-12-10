@@ -210,9 +210,11 @@
         const send = () => fetch('/api/orders', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name: $('#full-name').value, email: $('#email').value})});
         // SH-18 (planted): "retry if slow": with no answer after 2.5 s the order is sent
         // again, so a slow network places it twice.
+        let answered = false;
+        const first = send().finally(() => { answered = true; });
         const res = bug('SH-18')
-          ? await Promise.race([send(), new Promise(resolve => setTimeout(resolve, 2500)).then(send)])
-          : await send();
+          ? await Promise.race([first, new Promise(resolve => setTimeout(resolve, 2500)).then(() => answered ? first : send())])
+          : await first;
         const data = await res.json();
         note.hidden = false;
         if (res.ok || bug('SH-03')) {

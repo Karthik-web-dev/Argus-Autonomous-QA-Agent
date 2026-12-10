@@ -72,7 +72,7 @@ export function Workspace() {
         <div className="dash-actions">
           {screen === "live" && <FocusModeToggle enabled={focus.enabled} phase={focus.phase} onToggle={focus.toggle} />}
           {onRun && !finished && (
-            <button type="button" className="btn btn-danger btn-sm" onClick={() => void session.stop()} disabled={busy.stopping} title="Stops at the next checkpoint">
+            <button type="button" className="btn btn-danger btn-sm" onClick={() => void session.stop()} disabled={busy.stopping} title="Stops within a few seconds">
               {busy.stopping ? "Stopping…" : "Stop run"}
             </button>
           )}

@@ -149,6 +149,28 @@ def _merge(reports: list[BugReport]) -> tuple[list[BugReport], dict[str, int]]:
     return sorted(merged.values(), key=_severity), seen_in
 
 
+def merge_reports(reports: list[BugReport]) -> list[BugReport]:
+    """One report per problem, keyed like the PDF, so every view of a run counts the same bugs.
+
+    The first report stays and lists the other tests' replays under ``also_seen``."""
+    groups: dict[str, list[BugReport]] = {}
+    for report in reports:
+        groups.setdefault(_title(report).casefold(), []).append(report)
+    merged = []
+    for first, *others in groups.values():
+        if others:
+            refs = [*first.also_seen]
+            for other in others:
+                refs += [*([other.replay_ref] if other.replay_ref else []), *other.also_seen]
+            own = first.replay_ref.path if first.replay_ref else None
+            unique = {ref.path: ref for ref in reversed(refs) if ref.path != own}
+            paths = dict.fromkeys(path for item in (first, *others) for path in item.affected_paths)
+            first = first.model_copy(update={"also_seen": list(reversed(unique.values())),
+                                             "affected_paths": list(paths)})
+        merged.append(first)
+    return merged
+
+
 def _where(report: BugReport, target_url: str) -> str:
     named = _named_paths(report)
     return ", ".join(named[:3]) if named else target_url

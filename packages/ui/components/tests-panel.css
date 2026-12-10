@@ -496,6 +496,40 @@
   word-break: break-word;
 }
 
+.argus-tests-shots {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+
+.argus-tests-shots img {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.argus-tests-shots a:hover img {
+  border-color: var(--lime);
+}
+
+.argus-tests-snapshot {
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.argus-tests-snapshot summary {
+  cursor: pointer;
+}
+
+.argus-tests-snapshot p {
+  margin: 8px 0;
+  color: var(--text-2);
+}
+
 .argus-tests-file-box {
   padding: 12px 14px;
   border: 1px solid color-mix(in srgb,var(--lime) 22%,transparent);

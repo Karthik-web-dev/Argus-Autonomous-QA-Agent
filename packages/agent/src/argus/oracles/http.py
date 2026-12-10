@@ -7,7 +7,13 @@ from urllib.parse import urlsplit
 
 from argus_contracts.models import Finding
 
-from .common import Execution, is_ignored_resource, make_finding, normalize_endpoint
+from .common import (
+    Execution,
+    crash_input,
+    is_ignored_resource,
+    make_finding,
+    normalize_endpoint,
+)
 
 _USER_ACTIONS = {"click", "double_click", "fill", "type_text", "press", "assert_keyboard_submit"}
 _EXPECTED_STATUS = re.compile(r"\b([45]\d\d)\b")
@@ -46,7 +52,8 @@ class HttpOracle:
             if is_ignored_resource(event.url) or _status_is_expected(expected, event.status):
                 continue
             endpoint = normalize_endpoint(event.url)
-            signature_key = f"{event.method.upper()} {endpoint} {event.step_index}"
+            crash = crash_input(event)
+            signature_key = f"{event.method.upper()} {endpoint} {event.step_index} {crash}"
             if signature_key in seen:
                 continue
             seen.add(signature_key)
@@ -54,10 +61,10 @@ class HttpOracle:
             findings.append(make_finding(
                 execution,
                 oracle_id=self.oracle_id,
-                normalized_signal=f"{event.method.upper()} {endpoint}",
+                normalized_signal=f"{event.method.upper()} {endpoint} {crash}".rstrip(),
                 step_index=event.step_index,
                 expected=expected,
-                actual=f"{event.method.upper()} {endpoint} returned HTTP {event.status}.",
+                actual=f"{event.method.upper()} {endpoint} returned HTTP {event.status}{f' with {crash} in the input' if crash else ''}.",
                 affected_path=path,
             ))
         return findings

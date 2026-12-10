@@ -11,6 +11,8 @@ from urllib.parse import urlparse
 
 from argus_contracts.models import BugReport, Evidence, Finding
 
+from argus.oracles.common import crash_input
+
 
 @dataclass(frozen=True)
 class DeduplicatedGroup:
@@ -150,8 +152,17 @@ def _fold_console_symptoms(groups: list[list[Finding]]) -> list[list[Finding]]:
     return [group for _, group in sorted(folded.items())]
 
 
+#: "one click sent POST /api/orders 2 times": the bug is the repeat, however each request ended.
+_REPEATED_REQUEST = re.compile(r"\bsent (?:GET|POST|PUT|PATCH|DELETE) \S+ \d+ times|\bsent duplicate [A-Z]+ requests")
+
+
 def root_causes(finding: Finding, evidence: Evidence) -> set[tuple[str, int]]:
-    """The failing requests (path, status) a finding is about; empty when it is not about one."""
+    """The failing requests (path, status) a finding is about; empty when it is not about one.
+
+    A crash on special input (a quote, say) names it after the path, so two different
+    crashes of one endpoint stay two bugs."""
+    if _REPEATED_REQUEST.search(finding.actual or ""):
+        return set()
     failing = [event for event in evidence.network
                if event.status is not None and event.status >= 400]
     if not failing:
@@ -168,7 +179,8 @@ def root_causes(finding: Finding, evidence: Evidence) -> set[tuple[str, int]]:
             chosen = [event for event in failing if event.status >= 500]
         else:
             chosen = []
-    return {(urlparse(event.url).path, int(event.status)) for event in chosen}
+    return {(" ".join(filter(None, (urlparse(event.url).path, crash_input(event)))), int(event.status))
+            for event in chosen}
 
 
 _SCRIPT_ERROR_PREFIX = re.compile(r"^(?:Uncaught\s+)?(?:TypeError|ReferenceError|RangeError|SyntaxError|Error):\s*")

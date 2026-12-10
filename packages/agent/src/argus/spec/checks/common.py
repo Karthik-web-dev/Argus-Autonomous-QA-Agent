@@ -43,6 +43,8 @@ _ROLES = {
     "sort": {"combobox", "button", "link"},
     "any": None,
 }
+# Checks about search and filter input: a search box is their first target when there is one.
+_SEARCH_FIRST = {"security-sql-injection", "list-malformed-filter", "list-whitespace-filter"}
 _SUBMIT_WORDS = ("submit", "save", "create", "publish", "register", "comment", "post")
 _PRIVATE_LINK = re.compile(
     r"\b(my\s+\w+|account|profile|settings|dashboard|admin|billing|orders?)\b", re.IGNORECASE)
@@ -139,7 +141,12 @@ def define_check(
                 "protected_route", "query_payload", "repeat_add", "page_beyond_last", "large_page",
                 "stale_row", "sort_order", "pages_distinct", "filter_resets_page", "open_detail"}:
             return found[:1]
-        return _spread_across_forms(found)
+        spread = _spread_across_forms(found)
+        if id in _SEARCH_FIRST:
+            # Live runs try only the first few targets, and a search box is where these
+            # inputs reach a query. The sort is stable, so the rest keep their order.
+            spread.sort(key=lambda item: not _is_search_field(item))
+        return spread
 
     def build(elements: Sequence[ElementCatalogEntry], target: ElementCatalogEntry) -> TestCase:
         if target not in candidates(elements):

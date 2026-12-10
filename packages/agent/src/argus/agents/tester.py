@@ -42,7 +42,52 @@ class TestStepInconclusive(RuntimeError):
     """The current page lacks the data needed to evaluate a step reliably."""
 
 
+_MULTI_REQUEST_PROBES = frozenset({"assert_idor_isolation", "assert_no_open_redirect",
+                                   "assert_csrf_protected", "assert_session_invalidated"})
+#: Start of ``Evidence.actual`` when the browser, not the app under test, ended the case.
+BROWSER_LOST = "Browser stopped responding"
+# Room per case, and per step on top of its own timeout, for loading, settling and evidence.
+_CASE_GRACE_SECONDS = 60.0
+_STEP_GRACE_SECONDS = 15.0
+
+
+def browser_lost(evidence: Evidence) -> bool:
+    return evidence.actual.startswith(BROWSER_LOST)
+
+
 async def execute_case(session: BrowserSession, case: TestCase, layout: RunArtifactLayout,
+                       **options: Any) -> tuple[str, Evidence, int]:
+    """Run one case; a crashed or frozen page makes it INCONCLUSIVE instead of hanging the run.
+
+    Many Playwright calls (``evaluate``, for one) have no timeout and never return once the
+    page's process is gone. Options are those of ``_execute_case``.
+    """
+    from argus.spec.parser import _bounded_step
+
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    crashed = asyncio.Event()
+    session.page.on("crash", lambda _page: crashed.set())
+    limit = _CASE_GRACE_SECONDS + sum(
+        _bounded_step(step).timeout_ms / 1000 + _STEP_GRACE_SECONDS for step in case.steps)
+    work = asyncio.ensure_future(_execute_case(session, case, layout, **options))
+    crash = asyncio.ensure_future(crashed.wait())
+    try:
+        await asyncio.wait({work, crash}, timeout=limit, return_when=asyncio.FIRST_COMPLETED)
+        if work.done():
+            return work.result()
+    finally:
+        crash.cancel()
+        if not work.done():
+            work.cancel()
+            await asyncio.wait({work}, timeout=5)
+    reason = "its page crashed" if crashed.is_set() else f"no result within {limit:.0f} s"
+    return "INCONCLUSIVE", Evidence(
+        steps=case.steps, expected=case.expected, actual=f"{BROWSER_LOST}: {reason}.", failure_kind="setup",
+    ), int((loop.time() - started) * 1000)
+
+
+async def _execute_case(session: BrowserSession, case: TestCase, layout: RunArtifactLayout,
                        *, initial_url: str | None = None,
                        synthetic_values: tuple[str, ...] = (),
                        data_factory: TestDataFactory | None = None,
@@ -208,7 +253,12 @@ async def execute_case(session: BrowserSession, case: TestCase, layout: RunArtif
             failure_kind, failed_step_index = "setup", step_index
         except (TimeoutError, PlaywrightTimeoutError) as exc:
             failed_step_index = step_index
-            if step.action == "assert" or step.action.startswith("assert_"):
+            if step.action in _MULTI_REQUEST_PROBES:
+                # These raise AssertionError when they see the problem. Running out of time
+                # only means the probe did not finish.
+                verdict, failure_kind = "INCONCLUSIVE", "timeout"
+                actual = f"The check {step.action} did not finish within {step.timeout_ms} ms."
+            elif step.action == "assert" or step.action.startswith("assert_"):
                 verdict = "FAIL"
                 failure_kind = "assertion"
                 if step.action == "assert":

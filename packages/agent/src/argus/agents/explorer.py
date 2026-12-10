@@ -70,6 +70,8 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_STEPS = 100
 DEFAULT_NO_PROGRESS_LIMIT = 3
+# Exploration stops asking the model once the run has used this share of its tokens.
+MAX_TOKEN_SHARE = 0.5
 _INTERACTIVE_CLICK_ROLES = {"link", "button", "tab", "menuitem"}
 # Guard truly destructive, financial, or session-ending actions during LLM-guided
 # exploration while still allowing safe spec forms (sign up, login, publish, submit).
@@ -381,6 +383,9 @@ class GuidedExplorer:
         discovered_urls: list[str] = []
         recent_actions: list[str] = []
         tried_actions: set[tuple[tuple[str, str], str, str]] = set()
+        # (page URL, action, target) already done, whatever state the page was in. A repeat
+        # that only changes a message or a count is not progress, so it cannot loop forever.
+        done_on_page: dict[str, dict[tuple[str, str], None]] = {}
 
         def register_discovered(candidate_url: str) -> None:
             if not self.navigation_guard(origin_url, candidate_url):
@@ -474,6 +479,7 @@ class GuidedExplorer:
                 visited_urls=visited_urls,
                 unexplored_urls=unexplored_urls,
                 recent_actions=recent_actions,
+                done_on_page=[f"{name}:{ref}" for name, ref in done_on_page.get(current_node.url, {})],
                 step_index=self.steps_taken,
                 max_steps=self.max_steps,
             )
@@ -500,6 +506,11 @@ class GuidedExplorer:
             try:
                 if run_budget is not None:
                     run_budget.check(phase="explore")
+                    used = run_budget.snapshot()
+                    if used["max_tokens"] and used["tokens_used"] >= used["max_tokens"] * MAX_TOKEN_SHARE:
+                        # Leave the rest of the run enough to test and report what was found.
+                        self._activate_fallback("token_share")
+                        break
                 decision = await self.gateway.generate(
                     tier=effective_tier,
                     run_id=self.run_id,
@@ -582,7 +593,11 @@ class GuidedExplorer:
             target_ref = str(decision.get("element_id", "")).strip() or str(decision.get("target_url", "")).strip()
             recent_actions.append(f"{action}:{target_ref or action_locator or next_node.url}")
 
-            if state_changed or step_progressed:
+            done_here = done_on_page.setdefault(current_node.url, {})
+            repeated = (action, target_ref) in done_here
+            done_here[(action, target_ref)] = None
+            reached_new_page = next_node.url != current_node.url and next_node.url not in done_on_page
+            if reached_new_page or ((state_changed or step_progressed) and not repeated):
                 no_progress_streak = 0
             else:
                 no_progress_streak += 1

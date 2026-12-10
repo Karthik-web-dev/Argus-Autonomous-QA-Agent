@@ -27,6 +27,7 @@ from argus_contracts.models import (
 )
 
 from argus.browser.screencast import CdpScreencastCapture
+from argus.cancellation import run_stoppable
 from argus.models import ModelGateway
 
 logger = logging.getLogger(__name__)
@@ -111,7 +112,7 @@ class LiveSpecParser:
                     finally:
                         await factory.close()
 
-        return asyncio.run(parse_with_preview())
+        return run_stoppable(self.run_id, parse_with_preview())
 
 
 class LiveExplorer:
@@ -139,7 +140,8 @@ class LiveExplorer:
         from argus.agents.explorer import explore_app
 
         graph_path = self.layout.run_dir / "app_graph.json"
-        graph = asyncio.run(
+        graph = run_stoppable(
+            self.run_id or self.layout.run_dir.name,
             explore_app(
                 target_url,
                 graph_path,
@@ -150,7 +152,7 @@ class LiveExplorer:
                 on_screencast_frame=self.on_screencast_frame,
                 on_action=self.on_action,
                 emit_coverage=False,
-            )
+            ),
         )
         # The graph has a capture of each control per state it was seen in. Take each
         # from a state where it is visible, recording the clicks (a "Sign in" button
@@ -172,7 +174,7 @@ class LiveExplorer:
         if not urls:
             return elements
         try:
-            results = asyncio.run(probe_pages_hover(
+            results = run_stoppable(self.run_id or self.layout.run_dir.name, probe_pages_hover(
                 urls[: self.HOVER_PROBE_MAX_PAGES], target_url=target_url, layout=self.layout,
                 run_id=self.run_id or self.layout.run_dir.name))
         except Exception:
@@ -194,6 +196,10 @@ class LivePlaybook:
     SKIPPED_IN_LIVE: ClassVar[frozenset[str]] = frozenset({
         "form-max-length-1024", "form-max-length-10000",
     })
+    # Each required field is validated by its own rule, so checking two says nothing about
+    # the third. These get more targets than the usual per-check limit.
+    EVERY_FIELD: ClassVar[frozenset[str]] = frozenset({"form-empty-required"})
+    EVERY_FIELD_MAX: ClassVar[int] = 8
     # Page-level checks first: one run each, and they find the most real bugs.
     PRIORITY: ClassVar[tuple[str, ...]] = (
         "list-broken-images", "list-broken-links", "list-console-errors", "list-accessible-names",
@@ -213,7 +219,10 @@ class LivePlaybook:
             if check_id in self.SKIPPED_IN_LIVE:
                 continue
             bucket = per_check.setdefault(check_id, [])
-            if len(bucket) < settings.playbook_max_targets_per_check:
+            limit = settings.playbook_max_targets_per_check
+            if check_id in self.EVERY_FIELD:
+                limit = max(limit, self.EVERY_FIELD_MAX)
+            if len(bucket) < limit:
                 bucket.append(case)
         rank = {check_id: index for index, check_id in enumerate(self.PRIORITY)}
         ordered = sorted(per_check, key=lambda check_id: (rank.get(check_id, len(rank)), check_id))
@@ -235,7 +244,7 @@ class LiveBinder:
     def bind(self, test_cases: Sequence[TestCase], elements: Sequence[ElementCatalogEntry]) -> list[TestCase]:
         from argus.spec.binder import bind_cases
 
-        self.last_results = asyncio.run(bind_cases(
+        self.last_results = run_stoppable(self.run_id, bind_cases(
             test_cases, elements, gateway=self.gateway, run_id=self.run_id,
         ))
         return [item.test_case for item in self.last_results]
@@ -292,8 +301,8 @@ class LiveTester:
 
     def _run(self, test_cases: Sequence[TestCase], target_url: str, *, concurrency: int,
              worker_id: int | None) -> list[TestResult]:
-        from argus.agents.tester import execute_case
-        from argus.browser.session import BrowserSessionFactory
+        from argus.agents.tester import BROWSER_LOST, execute_case
+        from argus.browser.session import BrowserSessionFactory, BrowserUnresponsive
         from argus.config import settings
         from argus.oracles import Execution, evaluate
 
@@ -323,11 +332,20 @@ class LiveTester:
                 # Only one case at a time owns the live view (screencast + cursor),
                 # paced so a viewer can follow it; the rest run headless in parallel.
                 foreground = self._claim_viewer()
-                session, cdp_session = await factory.new_context(
-                    settings.browser,
-                    record={"trace": True},
-                    artifact_id="case-" + re.sub(r"[^A-Za-z0-9._-]", "_", case.id)[:100],
-                )
+                try:
+                    session, cdp_session = await factory.new_context(
+                        settings.browser,
+                        record={"trace": True},
+                        artifact_id="case-" + re.sub(r"[^A-Za-z0-9._-]", "_", case.id)[:100],
+                    )
+                except BaseException as exc:
+                    if foreground:
+                        self._release_viewer()
+                    if not isinstance(exc, BrowserUnresponsive):
+                        raise
+                    return TestResult(test_id=case.id, verdict="INCONCLUSIVE", duration_ms=0, evidence=Evidence(
+                        steps=case.steps, expected=case.expected, actual=f"{BROWSER_LOST}: {exc}.",
+                        failure_kind="setup"))
                 screencast = (
                     CdpScreencastCapture(cdp_session, self.on_screencast_frame, page=session.page)
                     if foreground and cdp_session is not None else None
@@ -385,7 +403,7 @@ class LiveTester:
 
                 return list(await asyncio.gather(*(run_and_report(case) for case in test_cases)))
 
-        return asyncio.run(execute())
+        return run_stoppable(self.layout.run_dir.name, execute())
 
 
 class LiveOracle:
@@ -427,7 +445,7 @@ class LiveGate:
                     [finding], target_url=self.target_url, browser_factory=factory, layout=self.layout,
                 )
 
-        decisions = asyncio.run(gate())
+        decisions = run_stoppable(self.layout.run_dir.name, gate())
         if not decisions:
             return GateResult(
                 finding_id=finding.id, verdict="FLAKY", attempts=0, successes=0, threshold=2 / 3,
@@ -445,8 +463,8 @@ class LiveGate:
         result, raise a finding with the identical symptom signature. Duplicate
         symptoms share one set of replays; every finding still gets a result.
         """
-        from argus.agents.tester import execute_case
-        from argus.browser.session import BrowserSessionFactory
+        from argus.agents.tester import browser_lost, execute_case
+        from argus.browser.session import BrowserSessionFactory, BrowserUnresponsive
         from argus.cancellation import is_cancelled
         from argus.config import settings
         from argus.oracles import Execution, evaluate
@@ -480,10 +498,13 @@ class LiveGate:
                             # accept, 2 misses reject (or leave it flaky).
                             if successes >= 2 or completed - successes >= 2:
                                 break
-                            session, cdp_session = await factory.new_context(
-                                settings.browser,
-                                artifact_id=f"gate-{representative.id[:32]}-{attempt + 1}",
-                            )
+                            try:
+                                session, cdp_session = await factory.new_context(
+                                    settings.browser,
+                                    artifact_id=f"gate-{representative.id[:32]}-{attempt + 1}",
+                                )
+                            except BrowserUnresponsive:
+                                continue
                             # One replay at a time is shown in the live view so the
                             # verification phase is visibly working, not frozen.
                             foreground = (not viewer["busy"] and cdp_session is not None
@@ -506,6 +527,8 @@ class LiveGate:
                                 await session.close()
                                 if foreground:
                                     viewer["busy"] = False
+                            if browser_lost(evidence):
+                                continue  # says nothing about the bug, so it is not a miss
                             completed += 1
                             result = TestResult(test_id=case.id, verdict=verdict, evidence=evidence,
                                                 duration_ms=duration)
@@ -542,7 +565,7 @@ class LiveGate:
             self.published_live = True
 
         results: list[GateResult] = []
-        for group, completed, successes in asyncio.run(gate_all()):
+        for group, completed, successes in run_stoppable(self.layout.run_dir.name, gate_all()):
             reproduction = ReproductionResult(attempts=completed, successes=successes,
                                               contexts=["fresh"] * completed)
             for finding in group:
@@ -598,7 +621,7 @@ class LiveRedTeam:
                                             case.id if case else None)))
         if items:
             reviewer = RedTeamReviewer(self.gateway, run_id=self.run_id)
-            reviewed = asyncio.run(reviewer.review_many([item for _, item in items]))
+            reviewed = run_stoppable(self.run_id, reviewer.review_many([item for _, item in items]))
             for (index, _), result in zip(items, reviewed, strict=True):
                 results[index] = result
         return [results[index] for index in range(len(findings))]
@@ -682,7 +705,7 @@ class LiveExporter:
 
         project_root = destination.parent if destination.name == "tests" else destination
         run_id = self.run_id or "flake"
-        checks = asyncio.run(check_cases_stability_async(
+        checks = run_stoppable(run_id, check_cases_stability_async(
             test_cases,
             attempts=settings.flake_attempts,
             target_url=self.target_url,

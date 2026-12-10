@@ -173,9 +173,9 @@ def human_title(oracle_id: str, actual: str, steps: list[Step] | None = None) ->
     match = re.search(r'With an empty state, "(.+?)" was accepted', actual)
     if match:
         return f'"{match.group(1)}" works even when there is nothing to act on'
-    match = re.search(r"\b(GET|POST|PUT|PATCH|DELETE)\s+(\S+?)\s+returned HTTP (\d{3})", actual)
+    match = re.search(r"\b(GET|POST|PUT|PATCH|DELETE)\s+(\S+?)\s+returned HTTP (\d{3})( with [^.]+ in the input)?", actual)
     if match:
-        method, endpoint, status = match.groups()
+        method, endpoint, status, crash = match.groups()
         path = "/" + endpoint.split("/", 1)[1] if "/" in endpoint else endpoint
         filename = path.rstrip("/").rsplit("/", 1)[-1]
         if method == "GET" and re.search(r"\.(png|jpe?g|gif|svg|webp|ico|css|js|woff2?)$", filename, re.IGNORECASE):
@@ -185,7 +185,7 @@ def human_title(oracle_id: str, actual: str, steps: list[Step] | None = None) ->
                 else "Request rejected")
         doing = {"GET": "loading", "POST": "submitting to", "PUT": "saving to",
                  "PATCH": "updating", "DELETE": "deleting"}[method]
-        return f"{kind} (HTTP {status}) when {doing} {path}"
+        return f"{kind} (HTTP {status}) when {doing} {path}{crash or ''}"
     match = re.search(r"Failed resource load: \w+ (\S+?)\.?$", actual)
     if match:
         return f"A file failed to load: {match.group(1).rsplit('/', 1)[-1]}"

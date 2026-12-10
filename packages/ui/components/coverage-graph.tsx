@@ -323,9 +323,12 @@ export function reduceCoverageGraphState({
       const testId = payloadStr(event, "test_id");
       const verdict = payloadStr(event, "verdict")?.toUpperCase() ?? "PASS";
       const explicitUrl = payloadStr(event, "url");
-      const targetRoutes = explicitUrl
+      const openedRoutes = explicitUrl
         ? [normalizeRoutePath(explicitUrl)]
         : (testId ? (routesByTestId.get(testId) ?? []) : []);
+      // Security checks open guessed URLs such as /account; those are not pages of the app.
+      const targetRoutes = onPages(openedRoutes);
+      if (openedRoutes.length && !targetRoutes.length) return;
       const resolvedRoutes = targetRoutes.length ? targetRoutes : (lastDiscoveredRoute ? [lastDiscoveredRoute] : ["/"]);
 
       for (const route of resolvedRoutes) {
@@ -1031,7 +1034,7 @@ export function CoverageGraph({
             <code className="cov-inspector-route">{activeNode.route}</code>
           </div>
           <div className="cov-inspector-stats">
-            <span>Elements: {activeNode.elementCount ?? "—"}</span>
+            <span>Controls found: {activeNode.elementCount ?? "—"}</span>
             <span>Passed: {activeNode.passCount}</span>
             <span>Failed: {activeNode.failCount}</span>
             <span>Findings: {activeNode.findings.length}</span>

@@ -63,18 +63,19 @@ class CdpScreencastCapture:
 
         self._listener = on_frame
         try:
-            await self.session.send("Page.enable")
-            self.session.on("Page.screencastFrame", on_frame)
-            await self.session.send(
-                "Page.startScreencast",
-                {
-                    "format": "jpeg",
-                    "quality": self.quality,
-                    "maxWidth": self.max_width,
-                    "maxHeight": self.max_height,
-                    "everyNthFrame": 1,
-                },
-            )
+            async with asyncio.timeout(10):
+                await self.session.send("Page.enable")
+                self.session.on("Page.screencastFrame", on_frame)
+                await self.session.send(
+                    "Page.startScreencast",
+                    {
+                        "format": "jpeg",
+                        "quality": self.quality,
+                        "maxWidth": self.max_width,
+                        "maxHeight": self.max_height,
+                        "everyNthFrame": 1,
+                    },
+                )
         except Exception as exc:  # noqa: BLE001 - any CDP failure falls back to screenshots
             logger.warning("CDP screencast start failed: %s; relying on screenshot fallback", exc)
         self._started = True
@@ -96,9 +97,9 @@ class CdpScreencastCapture:
             self.session.remove_listener("Page.screencastFrame", self._listener)
             self._listener = None
         try:
-            await self.session.send("Page.stopScreencast")
-        except PlaywrightError:
-            # The browser may already have closed the target while shutting down.
+            await asyncio.wait_for(self.session.send("Page.stopScreencast"), 5)
+        except (PlaywrightError, TimeoutError):
+            # The browser may already have closed the target, or its page has crashed.
             pass
 
     def _schedule_ack(self, session_id: int) -> None:
