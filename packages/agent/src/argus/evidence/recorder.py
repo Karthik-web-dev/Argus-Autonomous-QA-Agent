@@ -5,13 +5,16 @@ import asyncio
 import json
 import re
 from collections import defaultdict, deque
-from collections.abc import Iterable
+from collections.abc import Coroutine, Iterable
 from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
 from argus_contracts.artifacts import RunArtifactLayout
 from argus_contracts.models import (
     ConsoleEvent,
+    CookieFlags,
     Evidence,
     NetworkEvent,
     Step,
@@ -39,6 +42,9 @@ _SETTLE_MAX_SECONDS = 1.5
 _SETTLE_RENDER_SECONDS = 0.06
 _BODY_READ_SECONDS = 3.0
 _CAPTURE_TIMEOUT_MS = 3000
+# The only response headers kept in evidence; HeadersOracle reads them.
+_SECURITY_HEADERS = ("content-security-policy", "content-type", "x-content-type-options", "x-frame-options")
+_COOKIE_RESOURCE_TYPES = _API_RESOURCE_TYPES | {"document"}
 
 _SECRET_LOCATOR = re.compile(r"password|passcode|secret|token|api[-_ ]?key|authorization|credential", re.IGNORECASE)
 _SECRET_ASSIGNMENT = re.compile(
@@ -46,6 +52,31 @@ _SECRET_ASSIGNMENT = re.compile(
 )
 _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*")
 _JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b")
+
+
+def parse_set_cookie(header: str) -> CookieFlags | None:
+    """The name and flags of a Set-Cookie header, or None when it clears the cookie.
+
+    The value is dropped here, so it never reaches saved evidence.
+    """
+    pair, *attributes = header.split(";")
+    name, separator, value = pair.partition("=")
+    flags = {key.strip().lower(): setting.strip()
+             for key, _, setting in (attribute.partition("=") for attribute in attributes)}
+    if not separator or not name.strip() or not value.strip().strip('"'):
+        return None
+    if "max-age" in flags:  # Max-Age beats Expires
+        if re.fullmatch(r"0+|-\d+", flags["max-age"]):
+            return None
+    elif "expires" in flags:
+        try:
+            expires = parsedate_to_datetime(flags["expires"].replace("-", " "))
+            if expires.replace(tzinfo=expires.tzinfo or UTC) <= datetime.now(UTC):
+                return None
+        except ValueError:
+            pass  # an unreadable date is ignored by browsers too
+    return CookieFlags(name=name.strip(), http_only="httponly" in flags, secure="secure" in flags,
+                       same_site=flags.get("samesite") or None)
 
 
 class EvidenceRedactor:
@@ -178,9 +209,29 @@ class EvidenceRecorder:
             "response_seq": None,
             "request_body": self._request_body(request),
             "response_body": None,
+            "page_origin": self._page_origin(request),
         }
         self._network_entries.append(entry)
         self._pending_requests[self._request_key(request)].append(entry)
+
+    @staticmethod
+    def _is_main_document(request: Any) -> bool:
+        try:
+            return request.is_navigation_request() and request.frame.parent_frame is None
+        except PlaywrightError:  # the frame is not known yet, or already gone
+            return False
+
+    @staticmethod
+    def _page_origin(request: Any) -> str | None:
+        """Origin of the document that asked for this request; None for a page's own navigation."""
+        try:
+            frame = request.frame
+            if request.is_navigation_request():
+                frame = frame.parent_frame
+            parts = urlsplit(frame.url) if frame is not None else None
+        except PlaywrightError:  # e.g. a service worker's request has no frame
+            return None
+        return f"{parts.scheme}://{parts.netloc.rpartition('@')[2]}" if parts and parts.netloc else None
 
     def _take_request_entry(self, request: Any) -> dict[str, Any] | None:
         queue = self._pending_requests.get(self._request_key(request))
@@ -210,13 +261,33 @@ class EvidenceRecorder:
             return
         entry["status"] = response.status
         entry["response_seq"] = self._next_seq()
+        if self._is_main_document(response.request):
+            entry["response_headers"] = {
+                name: self.redactor.redact_text(response.headers[name]) or ""
+                for name in _SECURITY_HEADERS if name in response.headers}
+        if entry["resource_type"] in _COOKIE_RESOURCE_TYPES:
+            self._track(self._capture_cookies(response, entry))
         content_type = str(response.headers.get("content-type", "")).lower()
         if (entry["resource_type"] in _API_RESOURCE_TYPES and "json" in content_type
                 and self._captured_bodies < _MAX_CAPTURED_BODIES):
             self._captured_bodies += 1
-            task = asyncio.ensure_future(self._capture_body(response, entry))
-            self._body_tasks.add(task)
-            task.add_done_callback(self._body_tasks.discard)
+            self._track(self._capture_body(response, entry))
+
+    def _track(self, work: Coroutine[Any, Any, None]) -> None:
+        task = asyncio.ensure_future(work)
+        self._body_tasks.add(task)
+        task.add_done_callback(self._body_tasks.discard)
+
+    async def _capture_cookies(self, response: Any, entry: dict[str, Any]) -> None:
+        # response.headers leaves Set-Cookie out; only the full header list has it.
+        try:
+            headers = await asyncio.wait_for(response.headers_array(), timeout=_BODY_READ_SECONDS)
+        except (TimeoutError, PlaywrightError):
+            return
+        # Some engines join several Set-Cookie headers with newlines.
+        cookies = (parse_set_cookie(line) for header in headers if header["name"].lower() == "set-cookie"
+                   for line in header["value"].split("\n"))
+        entry["set_cookies"] = [cookie for cookie in cookies if cookie is not None]
 
     async def _capture_body(self, response: Any, entry: dict[str, Any]) -> None:
         try:

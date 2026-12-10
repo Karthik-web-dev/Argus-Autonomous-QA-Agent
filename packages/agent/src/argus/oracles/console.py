@@ -21,7 +21,8 @@ _FRAMEWORK_ERROR = re.compile(
 _NOISE = re.compile(
     r"(download the react devtools|resizeobserver loop limit exceeded|"
     r"third.party cookie will be blocked|was preloaded using link preload but not used|"
-    r"net::err_aborted|net::err_internet_disconnected)",  # offline is set by the check itself
+    r"net::err_aborted|net::err_internet_disconnected|"  # offline is set by the check itself
+    r"^mixed content:)",  # reported once per origin by HeadersOracle
     re.IGNORECASE,
 )
 
@@ -32,6 +33,7 @@ _DOCUMENT_4XX = re.compile(r"^Failed to load resource: the server responded with
 # How each engine reports a request the browser itself cancelled (navigating away mid-load,
 # an AbortController): not a failed load. Injected faults use ERR_FAILED and still count.
 _CANCELLED = re.compile(r"ERR_ABORTED|NS_BINDING_ABORTED|cancelled", re.IGNORECASE)
+_MIXED_CONTENT = "mixed-content"  # Chromium blocked an http:// load on an https page (HeadersOracle)
 
 
 def _was_cancelled(failure: str | None) -> bool:
@@ -105,7 +107,7 @@ class ConsoleOracle:
         for event in evidence.network:
             if not event.failed or event.status is not None or is_ignored_resource(event.url):
                 continue
-            if _was_cancelled(event.failure):
+            if _was_cancelled(event.failure) or event.failure == _MIXED_CONTENT:
                 continue
             if _is_offline_by_design(evidence, event.step_index):
                 continue

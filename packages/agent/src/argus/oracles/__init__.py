@@ -9,13 +9,14 @@ from argus_contracts.models import Finding
 from .common import Execution
 from .console import ConsoleOracle
 from .correlation import CorrelationOracle
+from .headers import HeadersOracle
 from .http import HttpOracle
 from .invariant import InvariantOracle
 from .spec import SpecOracle
 from .temporal import TemporalOracle
 
 _DEFAULT_ORACLES = (SpecOracle(), HttpOracle(), ConsoleOracle(), CorrelationOracle(), InvariantOracle(),
-                    TemporalOracle())
+                    TemporalOracle(), HeadersOracle())
 
 
 def evaluate(execution: Execution, *, oracles: Sequence[object] = _DEFAULT_ORACLES) -> list[Finding]:
@@ -34,6 +35,6 @@ def evaluate(execution: Execution, *, oracles: Sequence[object] = _DEFAULT_ORACL
 
 
 __all__ = [
-    "ConsoleOracle", "CorrelationOracle", "Execution", "HttpOracle", "InvariantOracle", "SpecOracle", "TemporalOracle",
-    "evaluate",
+    "ConsoleOracle", "CorrelationOracle", "Execution", "HeadersOracle", "HttpOracle", "InvariantOracle", "SpecOracle",
+    "TemporalOracle", "evaluate",
 ]

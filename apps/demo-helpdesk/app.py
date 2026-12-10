@@ -31,9 +31,16 @@ class BugRegistry:
 
 ALL_BUGS = ["HD-01", "HD-02", "HD-03", "HD-04", "HD-05", "HD-06", "HD-07", "HD-08",
             "HD-09", "HD-10", "HD-11", "HD-12", "HD-13", "HD-14", "HD-15", "HD-16", "HD-17",
-            "HD-18", "HD-19", "HD-20", "HD-21", "HD-22", "HD-23", "HD-24", "HD-25", "HD-26", "HD-27"]
+            "HD-18", "HD-19", "HD-20", "HD-21", "HD-22", "HD-23", "HD-24", "HD-25", "HD-26", "HD-27", "HD-28"]
 BUGS = BugRegistry(os.getenv("BUGS"))
 LOCK = threading.RLock()
+# Sent with every response. The pages use inline script and style.
+SECURITY_HEADERS = {
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+                               "style-src 'self' 'unsafe-inline'; img-src * data:; frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+}
 # A dotted domain is required: the browser alone lets "name@localhost" through.
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 PAGE_SIZE = 5
@@ -120,6 +127,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Cache-Control", "no-store")
+        # HD-28 (planted): the security headers were never configured on this server.
+        for name, value in ({} if BUGS.bug("HD-28") else SECURITY_HEADERS).items():
+            self.send_header(name, value)
         if cookie:
             self.send_header("Set-Cookie", cookie)
         self.end_headers()

@@ -20,6 +20,13 @@ from argus_contracts.models import (
     TestCase,
 )
 
+from argus.oracles.headers import (
+    COOKIE_FLAGS,
+    MISSING_HEADERS,
+    MIXED_CONTENT,
+    NOT_SESSION,
+    SESSION_COOKIE,
+)
 from argus.spec.parser import claim_id as derive_claim_id
 
 PlaywrightMode = Literal["pass", "repro"]
@@ -425,6 +432,77 @@ def _infer_repro_checks(
         500 <= code < 600 for code in _expected_http_codes(expected)[0]
     ) and not (5 in _expected_http_codes(expected)[1])
     return check_http_4xx, check_server_5xx, check_console
+
+
+def _security_repro(oracle_id: str | None) -> tuple[list[str], list[str]]:
+    """``(setup, assertions)`` that fail while a HeadersOracle finding is still there."""
+    if oracle_id == MISSING_HEADERS:
+        setup = [
+            "  page.on('response', (response) => {",
+            "    const request = response.request();",
+            "    if (!response.ok() || !request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;",
+            "    const headers = response.headers();",
+            "    if (!/html/i.test(headers['content-type'] ?? '')) return;",
+            "    const csp = headers['content-security-policy'] ?? '';",
+            "    const ancestors = csp.split(/[;,\\n]/).map((part) => part.trim().toLowerCase().split(/\\s+/)).filter((words) => words[0] === 'frame-ancestors');",
+            "    const framingLimited = ancestors.length",
+            "      ? ancestors.some((words) => !words.some((word) => ['*', 'http:', 'https:'].includes(word)))",
+            "      : /\\b(deny|sameorigin)\\b/i.test(headers['x-frame-options'] ?? '');",
+            "    if (!csp && !headers['x-content-type-options']) argusSecurity.push(`${response.url()} has no CSP and no X-Content-Type-Options`);",
+            "    if (!framingLimited) argusSecurity.push(`${response.url()} can be framed by any site`);",
+            "  });",
+        ]
+        symptom = "missing security headers"
+    elif oracle_id == COOKIE_FLAGS:
+        setup = [
+            "  const argusHeaderReads: Promise<void>[] = [];",
+            "  page.on('response', (response) => {",
+            "    argusHeaderReads.push(response.headersArray().then((headers) => {",
+            "      for (const { name, value } of headers) {",
+            "        if (name.toLowerCase() !== 'set-cookie') continue;",
+            "        for (const line of value.split('\\n')) {",
+            "          const cookie = line.split('=')[0].trim();",
+            f"          if (!/{SESSION_COOKIE.pattern}/i.test(cookie) || /{NOT_SESSION.pattern}/i.test(cookie)) continue;",
+            "          if (/^[^=]*=\\s*(;|$)|;\\s*max-age=(0|-)/i.test(line)) continue; // clears the cookie",
+            "          const wanted = ['HttpOnly', 'SameSite', ...(response.url().startsWith('https:') ? ['Secure'] : [])];",
+            "          const missing = wanted.filter((flag) => !new RegExp(`;\\\\s*${flag}\\\\s*(=|;|$)`, 'i').test(line));",
+            "          if (missing.length) argusSecurity.push(`${response.url()} sets ${cookie} without ${missing.join(', ')}`);",
+            "        }",
+            "      }",
+            "    }).catch(() => undefined));",
+            "  });",
+        ]
+        symptom = "session cookie without protection flags"
+    elif oracle_id == MIXED_CONTENT:
+        setup = [
+            "  page.on('request', (request) => {",
+            "    if (!request.isNavigationRequest() && page.url().startsWith('https:') && request.url().startsWith('http:')) argusSecurity.push(request.url());",
+            "  });",
+            "  page.on('console', (message) => {",
+            "    if (message.text().startsWith('Mixed Content:')) argusSecurity.push(message.text());",
+            "  });",
+        ]
+        symptom = "insecure content on an https page"
+    else:
+        return [], []
+    # Responses and images can land after the last step.
+    finish = ["  await page.waitForLoadState('load');"]
+    if oracle_id == MIXED_CONTENT:
+        finish.append("  await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => undefined);")
+    if oracle_id == COOKIE_FLAGS:
+        finish.append("  await Promise.all(argusHeaderReads);")
+    problems = "argusSecurity"
+    if oracle_id != MIXED_CONTENT:  # like the oracle, judge only the app's own host
+        finish.extend([
+            "  const appHost = new URL(page.url()).hostname;",
+            "  const argusInScope = argusSecurity.filter((entry) => {",
+            "    const host = new URL(entry.split(' ')[0]).hostname;",
+            "    return host === appHost || host.endsWith('.' + appHost);",
+            "  });",
+        ])
+        problems = "argusInScope"
+    finish.append(f"  expect({problems}, 'Bug symptom absent: {symptom}').toEqual([]);")
+    return ["  const argusSecurity: string[] = [];", *setup], finish
 
 
 def _emit_telemetry_setup(
@@ -1159,6 +1237,9 @@ def playwright_codegen(
         )
     )
 
+    security_setup, security_checks = _security_repro(oracle_id) if mode == "repro" else ([], [])
+    body_lines.extend(security_setup)
+
     first_non_config = next((idx for idx, s in enumerate(step_list) if s.action not in _CONFIG_STEPS), None)
     needs_initial_goto = (
         not step_list
@@ -1180,6 +1261,7 @@ def playwright_codegen(
             body_lines.extend(_emit_step(step))
 
     if mode == "repro":
+        body_lines.extend(security_checks)
         if track_page_errors:
             body_lines.append("  expect(argusPageErrors, 'Bug symptom absent: uncaught page errors').toEqual([]);")
         if check_console_repro:

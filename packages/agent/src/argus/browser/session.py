@@ -150,12 +150,18 @@ class BrowserSessionFactory:
     """
 
     def __init__(self, *, artifact_dir: str | Path = "artifacts/browser",
-                 concurrency_cap: int = 4, headless: bool = True) -> None:
+                 concurrency_cap: int = 4, headless: bool = True,
+                 ignore_https_errors: bool | None = None) -> None:
         if concurrency_cap < 1:
             raise ValueError("concurrency_cap must be at least 1")
         self.artifact_dir = Path(artifact_dir)
         self.concurrency_cap = concurrency_cap
         self.headless = headless
+        if ignore_https_errors is None:
+            from argus.config import settings
+
+            ignore_https_errors = settings.ignore_https_errors
+        self.ignore_https_errors = ignore_https_errors
         self._slots = asyncio.Semaphore(concurrency_cap)
         self._playwright: Playwright | None = None
         self._browsers: dict[str, Browser] = {}
@@ -230,6 +236,7 @@ class BrowserSessionFactory:
             context_options: dict[str, Any] = {
                 "viewport": viewport if viewport is not None else DEFAULT_VIEWPORT,
                 "storage_state": str(storage_state) if isinstance(storage_state, Path) else storage_state,
+                "ignore_https_errors": self.ignore_https_errors,
             }
             if options.video:
                 (session_dir / "videos").mkdir(parents=True, exist_ok=True)

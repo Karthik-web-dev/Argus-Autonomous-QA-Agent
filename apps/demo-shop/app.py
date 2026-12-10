@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import ssl
+import sys
 import threading
 import uuid
 from html import escape
@@ -31,11 +33,19 @@ class BugRegistry:
 
 
 ALL_BUGS = ["SH-01", "SH-02", "SH-03", "SH-04", "SH-05", "SH-06", "SH-07", "SH-08", "SH-09",
-            "SH-10", "SH-11", "SH-12", "SH-13", "SH-14", "SH-15", "SH-16", "SH-17", "SH-18", "SH-19", "SH-20", "SH-21", "SH-22"]
+            "SH-10", "SH-11", "SH-12", "SH-13", "SH-14", "SH-15", "SH-16", "SH-17", "SH-18", "SH-19", "SH-20", "SH-21", "SH-22",
+            "SH-23", "SH-24"]
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 newsletter: list[str] = []
 BUGS = BugRegistry(os.getenv("BUGS"))
 LOCK = threading.RLock()
+# Sent with every response. The pages use inline script and style.
+SECURITY_HEADERS = {
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+                               "style-src 'self' 'unsafe-inline'; img-src * data:; frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+}
 PRODUCTS = [
     {"slug": "oat-milk", "name": "Oat Milk", "price": 4.50, "color": "#e9d8b4"},
     {"slug": "sourdough-loaf", "name": "Sourdough Loaf", "price": 6.25, "color": "#c99a5b"},
@@ -98,6 +108,9 @@ class Handler(BaseHTTPRequestHandler):
         match = re.search(r"(?:^|;\s*)pantry_sid=([a-f0-9]+)", self.headers.get("Cookie", ""))
         return (match.group(1), False) if match else (uuid.uuid4().hex, True)
 
+    def _https(self) -> bool:
+        return isinstance(self.connection, ssl.SSLSocket)
+
     def _send(self, status: int, body: object = None, content_type: str = "application/json; charset=utf-8") -> None:
         payload = b"" if body is None else (body if isinstance(body, bytes) else json.dumps(body).encode())
         sid, fresh = self._sid()
@@ -105,9 +118,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Cache-Control", "no-store")
+        for name, value in SECURITY_HEADERS.items():
+            self.send_header(name, value)
         if fresh:
             # Each browser context gets its own cart so parallel tests never collide.
-            self.send_header("Set-Cookie", f"pantry_sid={sid}; Path=/; SameSite=Lax")
+            # SH-23 (planted): the basket session cookie is set with no protection flags, so any
+            # script on the page can read it and other sites' requests carry it.
+            flags = "" if BUGS.bug("SH-23") else "; HttpOnly; SameSite=Lax" + ("; Secure" if self._https() else "")
+            self.send_header("Set-Cookie", f"pantry_sid={sid}; Path=/{flags}")
         self.end_headers()
         if payload:
             self.wfile.write(payload)
@@ -184,6 +202,10 @@ class Handler(BaseHTTPRequestHandler):
                 image = f"/static/img/{product['slug']}.svg"
                 if BUGS.bug("SH-01") and product["slug"] == "sourdough-loaf":
                     image = "/static/img/sourdough-loaf.png"  # Planted: asset was never uploaded.
+                if BUGS.bug("SH-24") and product["slug"] == "cold-brew":
+                    # SH-24 (planted): a hard-coded http:// address. It works on the http build;
+                    # on https the browser treats it as mixed content.
+                    image = f"http://{self.headers.get('Host', '')}{image}"
                 products.append({**{k: product[k] for k in ("slug", "name", "price")}, "image": image})
             self._send(200, {"products": products[:limit]})
         elif path == "/api/cart":
@@ -269,10 +291,29 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, {"error": "Not found"})
 
 
+def enable_tls(server: ThreadingHTTPServer) -> None:
+    """Serve https with the self-signed localhost certificate next to this file (local use only)."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(Path(__file__).with_name("localhost-dev.pem"))
+    # Handshake in the request's own thread, so one slow client cannot block the others.
+    server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+    report = server.handle_error
+
+    def handle_error(request: object, client_address: object) -> None:
+        # Browsers drop the connection once before accepting a self-signed certificate.
+        if not isinstance(sys.exc_info()[1], ssl.SSLError):
+            report(request, client_address)
+
+    server.handle_error = handle_error
+
+
 if __name__ == "__main__":
     port = int(os.getenv("PORT", "3101"))
     print(f"Pantry demo listening on 0.0.0.0:{port}; enabled bugs: {BUGS.enabled() or 'none'}")
     # The tester opens many browser contexts at once; the stdlib default
     # backlog of 5 refuses connections under that burst.
     ThreadingHTTPServer.request_queue_size = 128
-    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
+    server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    if os.getenv("HTTPS") == "1":
+        enable_tls(server)
+    server.serve_forever()

@@ -13,6 +13,7 @@ export default defineConfig({
     : [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: process.env.BASE_URL || "http://localhost:3101",
+    ignoreHTTPSErrors: process.env.ARGUS_IGNORE_HTTPS_ERRORS === '1',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',

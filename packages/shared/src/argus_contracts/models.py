@@ -124,6 +124,15 @@ class AppGraph(ContractModel):
     edges: list[AppGraphEdge] = Field(default_factory=list)
 
 
+class CookieFlags(ContractModel):
+    """One Set-Cookie header without its value: only the name and protection flags are saved."""
+
+    name: str
+    http_only: bool = False
+    secure: bool = False
+    same_site: str | None = None
+
+
 class NetworkEvent(ContractModel):
     url: str
     method: str = "GET"
@@ -139,6 +148,12 @@ class NetworkEvent(ContractModel):
     response_body: str | None = None
     # Browser error text for a failed request, e.g. "net::ERR_ABORTED" when navigation cancelled it.
     failure: str | None = None
+    # Passive security checks (Bug-07). Origin of the page that made the request.
+    page_origin: str | None = None
+    # Main-page documents only: the security headers sent ({} = none; None = not captured).
+    response_headers: dict[str, str] | None = None
+    # Cookies this response set (not ones it cleared). Values are never recorded.
+    set_cookies: list[CookieFlags] = Field(default_factory=list)
 
 
 class ConsoleEvent(ContractModel):

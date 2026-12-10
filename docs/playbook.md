@@ -95,3 +95,15 @@ Environment setup actions (viewport, offline state, and Chromium 3G throttling)
 are represented directly in the shared `Step` contract and handled by the
 browser runner. The checks describe intended outcomes; dedicated outcome
 oracles remain the responsibility of the oracle layer.
+
+## Passive security rules
+
+`HeadersOracle` (`packages/agent/src/argus/oracles/headers.py`) runs on every test case and sends no extra requests. Each rule reports at most one finding per origin, and only for the target host and its subdomains.
+
+| Rule | Reports |
+|---|---|
+| `security-missing-headers` | An HTML page sent with neither `Content-Security-Policy` nor `X-Content-Type-Options`, or with nothing that limits framing (`X-Frame-Options`, or CSP `frame-ancestors`). |
+| `security-cookie-flags` | A session cookie (judged by its name; CSRF and analytics cookies are skipped) set without `HttpOnly`, `SameSite` or, on https, `Secure`. |
+| `security-mixed-content` | An https page that asks for an `http://` resource, including images the browser upgrades to https by itself. |
+
+Network evidence keeps only those headers, and each cookie's name and flags. Cookie values are not written to it.

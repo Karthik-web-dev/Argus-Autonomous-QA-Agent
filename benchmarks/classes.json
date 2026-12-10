@@ -1105,6 +1105,48 @@
         "spec-assertion",
         "assert"
       ]
+    },
+    {
+      "id": "security-missing-headers",
+      "family": "security",
+      "title": "Security headers missing",
+      "description": "Pages are sent with no CSP and no X-Content-Type-Options, or any site can frame them.",
+      "detector": "security-missing-headers",
+      "planted_bugs": [
+        "HD-28"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "security-missing-headers"
+      ]
+    },
+    {
+      "id": "security-cookie-flags",
+      "family": "security",
+      "title": "Session cookie not protected",
+      "description": "A session cookie is set without HttpOnly, SameSite or, on https, Secure.",
+      "detector": "security-cookie-flags",
+      "planted_bugs": [
+        "SH-23"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "security-cookie-flags"
+      ]
+    },
+    {
+      "id": "security-mixed-content",
+      "family": "security",
+      "title": "Insecure content on a secure page",
+      "description": "An https page loads images, scripts or data over http.",
+      "detector": "security-mixed-content",
+      "planted_bugs": [
+        "SH-24"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "security-mixed-content"
+      ]
     }
   ],
   "statuses": [

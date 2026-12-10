@@ -162,10 +162,18 @@ _TEMPORAL_TITLES = {
 }
 
 
+#: So do the passive security rules (argus.oracles.headers).
+_FIXED_TITLES = _TEMPORAL_TITLES | {
+    "security-missing-headers": ("Pages are sent without basic security headers", "P2"),
+    "security-cookie-flags": ("The session cookie is missing protection flags", "P2"),
+    "security-mixed-content": ("A secure page loads content over insecure http", "P2"),
+}
+
+
 def human_title(oracle_id: str, actual: str, steps: list[Step] | None = None) -> str:
     """A short readable title for a finding, derived from what was observed."""
-    if oracle_id in _TEMPORAL_TITLES:
-        return _TEMPORAL_TITLES[oracle_id][0]
+    if oracle_id in _FIXED_TITLES:
+        return _FIXED_TITLES[oracle_id][0]
     actual = (actual or "").strip()
     divergence = _divergence_title(actual)
     if divergence:
@@ -231,8 +239,8 @@ _CORE_PATH = re.compile(r"order|checkout|cart|basket|payment|pay\b|login|log-in|
 
 def infer_severity(oracle_id: str, actual: str) -> str | None:
     """Map what was observed onto the P0-P3 rubric; None when there is no signal."""
-    if oracle_id in _TEMPORAL_TITLES:
-        return _TEMPORAL_TITLES[oracle_id][1]
+    if oracle_id in _FIXED_TITLES:
+        return _FIXED_TITLES[oracle_id][1]
     actual = actual or ""
     lowered = actual.casefold()
     # B-06: network-versus-UI divergences. The user is told something false or loses data.

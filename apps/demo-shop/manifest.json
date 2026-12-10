@@ -72,6 +72,14 @@
     {"id": "SH-22", "class": "data-integrity", "severity": "P2", "title": "The free-shipping banner never appears for orders over $50",
      "trigger": "Add Wildflower Honey to the basket 5 times ($58.75)",
      "expected": "'Free shipping unlocked!' shows in the basket", "actual": "No banner at any total",
-     "detected_by": "spec-assertion (spec: orders over $50 show a free-shipping banner)"}
+     "detected_by": "spec-assertion (spec: orders over $50 show a free-shipping banner)"},
+    {"id": "SH-23", "class": "security", "severity": "P2", "title": "The basket session cookie has no HttpOnly or SameSite flag",
+     "trigger": "Open the home page; Read the Set-Cookie header of the response",
+     "expected": "pantry_sid is set with HttpOnly and SameSite (and Secure on https)", "actual": "pantry_sid is set with no flags",
+     "detected_by": "security-cookie-flags (HeadersOracle)"},
+    {"id": "SH-24", "class": "security", "severity": "P2", "title": "The secure shop loads a product image over http",
+     "trigger": "Start the shop with HTTPS=1; Open the https home page",
+     "expected": "Every image loads over https", "actual": "The Cold Brew Coffee image is requested from http://",
+     "detected_by": "security-mixed-content (HeadersOracle)"}
   ]
 }

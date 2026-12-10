@@ -731,7 +731,32 @@
       "flag": "BUGS=HD-27",
       "source": {
         "file": "apps/demo-helpdesk/app.py",
-        "line": 166
+        "line": 176
+      }
+    },
+    {
+      "id": "HD-28",
+      "app": "demo-helpdesk",
+      "class": "security-missing-headers",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P2",
+      "title": "Pages are sent without security headers, so any site can frame them",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Open the home page"
+      ],
+      "expected": "Pages send a Content-Security-Policy and X-Content-Type-Options, and refuse framing",
+      "actual": "None of those headers is sent",
+      "oracle": [
+        "security-missing-headers"
+      ],
+      "flag": "BUGS=HD-28",
+      "source": {
+        "file": "apps/demo-helpdesk/app.py",
+        "line": 131
       }
     },
     {
@@ -1322,6 +1347,58 @@
       }
     },
     {
+      "id": "SH-23",
+      "app": "demo-shop",
+      "class": "security-cookie-flags",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P2",
+      "title": "The basket session cookie has no HttpOnly or SameSite flag",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Open the home page",
+        "Read the Set-Cookie header of the response"
+      ],
+      "expected": "pantry_sid is set with HttpOnly and SameSite (and Secure on https)",
+      "actual": "pantry_sid is set with no flags",
+      "oracle": [
+        "security-cookie-flags"
+      ],
+      "flag": "BUGS=SH-23",
+      "source": {
+        "file": "apps/demo-shop/app.py",
+        "line": 127
+      }
+    },
+    {
+      "id": "SH-24",
+      "app": "demo-shop",
+      "class": "security-mixed-content",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P2",
+      "title": "The secure shop loads a product image over http",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Start the shop with HTTPS=1",
+        "Open the https home page"
+      ],
+      "expected": "Every image loads over https",
+      "actual": "The Cold Brew Coffee image is requested from http://",
+      "oracle": [
+        "security-mixed-content"
+      ],
+      "flag": "BUGS=SH-24",
+      "source": {
+        "file": "apps/demo-shop/app.py",
+        "line": 205
+      }
+    },
+    {
       "id": "BUG-FN-01",
       "app": "sample-realworld",
       "class": "double-count",
@@ -1345,7 +1422,7 @@
       "flag": "BUGS=BUG-FN-01",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 314
+        "line": 325
       }
     },
     {
@@ -1373,7 +1450,7 @@
       "flag": "BUGS=BUG-FN-02",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 245
+        "line": 256
       }
     },
     {
@@ -1402,7 +1479,7 @@
       "flag": "BUGS=BUG-FN-03",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 265
+        "line": 276
       }
     },
     {
@@ -1430,7 +1507,7 @@
       "flag": "BUGS=BUG-FN-04",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 366
+        "line": 377
       }
     },
     {
@@ -1458,7 +1535,7 @@
       "flag": "BUGS=BUG-FN-05",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 186
+        "line": 197
       }
     },
     {
@@ -1597,7 +1674,7 @@
       "flag": "BUGS=BUG-NW-01",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 297
+        "line": 308
       }
     },
     {
@@ -1628,7 +1705,7 @@
       "flag": "BUGS=BUG-NW-02",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 362
+        "line": 373
       }
     },
     {
@@ -1657,7 +1734,7 @@
       "flag": "BUGS=BUG-NW-03",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 316
+        "line": 327
       }
     },
     {
@@ -1817,7 +1894,7 @@
       "flag": "BUGS=BUG-SEC-01",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 175
+        "line": 186
       }
     },
     {
@@ -1845,7 +1922,7 @@
       "flag": "BUGS=BUG-SEC-02",
       "source": {
         "file": "apps/sample-realworld/app.py",
-        "line": 149
+        "line": 160
       }
     },
     {

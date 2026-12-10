@@ -20,6 +20,7 @@ from argus.agents.explorer import explore
 from argus.agents.tester import execute_case
 from argus.browser.session import BrowserSessionFactory
 from argus.oracles import Execution, evaluate
+from argus.oracles.headers import RULE_IDS as HEADER_RULE_IDS
 from argus.perception.faults import delay_responses, stale_responses
 from argus.supervisor.live_components import LivePlaybook
 from argus_contracts.artifacts import RunArtifactLayout
@@ -27,11 +28,11 @@ from argus_contracts.models import Finding, Spec, Step, TestCase, TestResult
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 ThreadingHTTPServer.request_queue_size = 128  # the tester opens several contexts at once
-NEW_ORACLES = {"correlation", "invariant"}
+NEW_ORACLES = {"correlation", "invariant", *HEADER_RULE_IDS}
 
 
 @contextmanager
-def demo_app(name: str, flags: str) -> Iterator[str]:
+def demo_app(name: str, flags: str, *, https: bool = False) -> Iterator[str]:
     """Run a demo app with exactly the given bug flags ("none" = the clean build)."""
     loader = importlib.util.spec_from_file_location(f"b06_{name.replace('-', '_')}_{flags}", REPO_ROOT / "apps" / name / "app.py")
     assert loader is not None and loader.loader is not None
@@ -40,10 +41,12 @@ def demo_app(name: str, flags: str) -> Iterator[str]:
     module.BUGS = module.BugRegistry(flags)
     module.reset_state()
     server = ThreadingHTTPServer(("127.0.0.1", 0), module.Handler)
+    if https:
+        module.enable_tls(server)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield f"http://127.0.0.1:{server.server_port}/"
+        yield f"{'https' if https else 'http'}://127.0.0.1:{server.server_port}/"
     finally:
         server.shutdown()
         server.server_close()
@@ -57,7 +60,8 @@ def run_case(url: str, steps: list[Step], tmp_path: Path, name: str, *,
     layout = RunArtifactLayout(tmp_path / "runs", f"run-{name}").initialize()
 
     async def scenario():
-        async with BrowserSessionFactory(artifact_dir=layout.artifacts_dir) as factory:
+        async with BrowserSessionFactory(artifact_dir=layout.artifacts_dir,
+                                         ignore_https_errors=url.startswith("https:")) as factory:
             session, _ = await factory.new_context("chromium", artifact_id=name)
             try:
                 if install is not None:

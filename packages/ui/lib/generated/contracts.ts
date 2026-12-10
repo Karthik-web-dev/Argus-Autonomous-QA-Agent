@@ -90,6 +90,13 @@ export interface AppGraph {
   "edges"?: Array<AppGraphEdge>;
 }
 
+export interface CookieFlags {
+  "name": string;
+  "http_only"?: boolean;
+  "secure"?: boolean;
+  "same_site"?: string | null;
+}
+
 export interface NetworkEvent {
   "url": string;
   "method"?: string;
@@ -102,6 +109,9 @@ export interface NetworkEvent {
   "request_body"?: string | null;
   "response_body"?: string | null;
   "failure"?: string | null;
+  "page_origin"?: string | null;
+  "response_headers"?: Record<string, string> | null;
+  "set_cookies"?: Array<CookieFlags>;
 }
 
 export interface ConsoleEvent {

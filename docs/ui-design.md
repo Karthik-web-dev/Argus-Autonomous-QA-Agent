@@ -28,7 +28,7 @@ A worker that isn't being watched is drawn faded, and only while it is on the sa
 | Claim | Source |
 | --- | --- |
 | 61 kinds of check | Modules in `packages/agent/src/argus/spec/checks`, without `__init__` and `common` |
-| 74 planted bugs | `bugs` in `benchmarks/manifest.json` |
+| 77 planted bugs | `bugs` in `benchmarks/manifest.json` |
 | 2 of 3 replays must agree | `LiveGate.evaluate_many` in `supervisor/live_components.py` |
 
 Recount them when those change. `/replay` shows a test recorded on `apps/demo-shop` (`public/fixtures/recorded-case.json`).
