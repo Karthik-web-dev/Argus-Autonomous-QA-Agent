@@ -52,6 +52,14 @@ function normalizeModelSpec(raw: unknown): LiveModelUsage | null {
   };
 }
 
+/** The configured models from `/v1/models`, before this run has used any of them. */
+export function modelsFromApi(body: unknown): LiveModelUsage[] {
+  const rows = (body as { data?: unknown } | null)?.data;
+  if (!Array.isArray(rows)) return [];
+  return rows.map(normalizeModelSpec).filter((item): item is LiveModelUsage => item !== null)
+    .map((item) => ({ ...item, calls: 0, tokensUsed: 0, rpmUsed: 0, rpmRemainingPct: 100, estimatedCostUsd: 0 }));
+}
+
 /**
  * Derive per-model live tokens used and 60s sliding RPM utilization from `/v1/models`
  * seed entries plus `run_started`, `budget_update`, and `llm_call` SSE events.
@@ -178,13 +186,10 @@ export function deriveLiveModelUsage(
 
 export function LiveModelTelemetry({ models }: { models: LiveModelUsage[] }) {
   return (
-    <section className="live-models-strip" aria-label="Live model usage" aria-live="polite">
+    <section className="live-models-strip" aria-label="Model usage">
       <div className="live-models-head">
-        <div>
-          <span className="panel-icon coverage-icon" aria-hidden="true">⚡</span>
-          <strong>Model tokens &amp; RPM</strong>
-        </div>
-        <span>{models.length} model{models.length === 1 ? "" : "s"} · live 60s window</span>
+        <strong>Model usage</strong>
+        <span>{models.length} model{models.length === 1 ? "" : "s"}, requests in the last minute</span>
       </div>
 
       {models.length === 0 ? (

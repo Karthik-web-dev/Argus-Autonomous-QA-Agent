@@ -1,12 +1,12 @@
 .focus-toggle-btn {
-  min-height: 30px;
-  padding: 0 10px;
-  border: 1px solid #353d36;
-  border-radius: 5px;
-  background: #141a15;
-  color: #cdd4cd;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
   font-family: var(--font-body), Arial, sans-serif;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   display: inline-flex;
   align-items: center;
@@ -20,20 +20,20 @@
 }
 
 .focus-toggle-btn:hover {
-  border-color: #6b766c;
-  background: #1b221c;
-  color: #f3f5f0;
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .focus-toggle-btn[aria-pressed="true"] {
-  background: #e6e4b7;
-  border-color: #e6e4b7;
-  color: #151813;
+  background: var(--lime);
+  border-color: var(--lime);
+  color:var(--on-accent);
   font-weight: 600;
 }
 
 .focus-toggle-btn:focus-visible {
-  outline: 2px solid #e6e4b7;
+  outline: 2px solid var(--lime);
   outline-offset: 2px;
 }
 
@@ -41,11 +41,11 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #6c766d;
+  background: var(--muted);
 }
 
 .focus-toggle-btn[aria-pressed="true"] .focus-toggle-dot {
-  background: #1b4d2e;
+  background: color-mix(in srgb,var(--lime) 14%,var(--surface));
 }
 
 .focus-toggle-kbd {
@@ -53,16 +53,16 @@
   border: 1px solid currentColor;
   border-radius: 3px;
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 12px;
   line-height: 1.3;
   opacity: 0.72;
 }
 
 .focus-hud {
   padding: 8px 12px;
-  border: 1px solid #6b745466;
+  border: 1px solid color-mix(in srgb,var(--line-strong) 40%,transparent);
   border-radius: 7px;
-  background: linear-gradient(125deg, #1b2119, #111613);
+  background: linear-gradient(125deg, var(--surface-2), var(--surface));
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -81,19 +81,19 @@
 .focus-hud-pill {
   padding: 3px 7px;
   border-radius: 4px;
-  background: #273024;
-  border: 1px solid #6c795488;
-  color: #e6e4b7;
+  background: var(--surface-3);
+  border: 1px solid color-mix(in srgb,var(--lime) 53%,transparent);
+  color: var(--lime);
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
 }
 
 .focus-hud-label span:last-child {
-  color: #b7c0b7;
-  font-size: 11px;
+  color: var(--text-2);
+  font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -111,12 +111,12 @@
 
 .focus-phase-step {
   padding: 4px 8px;
-  border: 1px solid #2b332c;
+  border: 1px solid var(--line);
   border-radius: 4px;
-  background: #121713;
-  color: #828c83;
+  background: var(--surface-2);
+  color: var(--muted);
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 12px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -124,14 +124,14 @@
 }
 
 .focus-phase-step[data-state="active"] {
-  border-color: #89b995;
-  background: #1b2820;
-  color: #edf4ea;
+  border-color: var(--lime);
+  background: var(--surface-3);
+  color: var(--text);
 }
 
 .focus-phase-step[data-state="done"] {
-  border-color: #3f5745;
-  color: #9ec8a8;
+  border-color: var(--line-strong);
+  color: var(--lime);
 }
 
 .focus-stage {
@@ -181,7 +181,7 @@
 .focus-chat-panel {
   border: 1px solid #ffffff14;
   border-radius: 7px;
-  background: #111613;
+  background: var(--surface);
   display: flex;
   flex-direction: column;
   min-height: 300px;
@@ -200,15 +200,15 @@
 
 .focus-chat-header h2 {
   margin: 3px 0 0;
-  color: #edf0e9;
+  color: var(--text);
   font-size: 13px;
   font-weight: 550;
 }
 
 .focus-chat-header > span {
   font-family: var(--mono);
-  font-size: 9px;
-  color: #8bb999;
+  font-size: 12px;
+  color: var(--lime);
   white-space: nowrap;
 }
 
@@ -238,28 +238,28 @@
   justify-content: space-between;
   gap: 8px;
   font-family: var(--mono);
-  font-size: 9px;
-  color: #849085;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .focus-chat-item-role {
-  color: #e6e4b7;
+  color: var(--lime);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
 
 .focus-chat-item.is-finding .focus-chat-item-role {
-  color: #dc9e68;
+  color: var(--amber);
 }
 
 .focus-chat-item.is-complete .focus-chat-item-role {
-  color: #81bd91;
+  color: var(--lime);
 }
 
 .focus-chat-item p {
   margin: 0;
-  color: #d6dcd3;
-  font-size: 11px;
+  color: var(--text);
+  font-size: 12px;
   line-height: 1.45;
 }
 

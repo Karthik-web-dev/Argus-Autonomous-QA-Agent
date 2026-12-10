@@ -595,6 +595,11 @@ export function buildCoverageGraphLayout(
   };
 }
 
+/** Failing a check or raising a finding also means the route was tested. */
+function isTested(node: CoverageGraphNodeData): boolean {
+  return node.status === "tested" || node.status === "failed" || node.status === "finding";
+}
+
 export function CoverageGraph({
   appGraph,
   events = [],
@@ -666,7 +671,7 @@ export function CoverageGraph({
   const visibleNodeIds = new Set(
     layout.nodes
       .filter((node) => {
-        if (filterStatus !== "all" && node.status !== filterStatus) return false;
+        if (filterStatus === "tested" ? !isTested(node) : filterStatus !== "all" && node.status !== filterStatus) return false;
         if (normalizedQuery && !node.route.toLowerCase().includes(normalizedQuery)) return false;
         return true;
       })
@@ -688,7 +693,7 @@ export function CoverageGraph({
   );
 
   const discoveredCount = state.nodes.filter((n) => n.discovered).length;
-  const testedCount = state.nodes.filter((n) => n.status === "tested" || n.status === "failed" || n.status === "finding").length;
+  const testedCount = state.nodes.filter(isTested).length;
   const findingNodeCount = state.nodes.filter((n) => n.status === "finding").length;
   const routePercent = state.nodes.length ? Math.round((testedCount / state.nodes.length) * 100) : 0;
   const reportedPercent = state.summary.ratio !== null ? Math.round(state.summary.ratio * 100) : routePercent;
@@ -768,7 +773,7 @@ export function CoverageGraph({
           {(
             [
               ["all", `All (${state.nodes.length})`],
-              ["tested", `Tested (${state.nodes.filter((n) => n.status === "tested").length})`],
+              ["tested", `Tested (${testedCount})`],
               ["discovered", `Discovered (${state.nodes.filter((n) => n.status === "discovered").length})`],
               ["finding", `Findings (${findingNodeCount})`],
               ["untested", `Untested (${state.nodes.filter((n) => n.status === "untested").length})`],
@@ -826,6 +831,7 @@ export function CoverageGraph({
               type="button"
               className="cov-toolbar-btn"
               onClick={() => setZoom(1)}
+              aria-label={`Zoom is ${Math.round(zoom * 100)}%, reset to 100%`}
             >
               {Math.round(zoom * 100)}%
             </button>

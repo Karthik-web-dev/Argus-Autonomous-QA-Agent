@@ -199,11 +199,11 @@ pnpm install
 pnpm dev
 ```
 
-Open `http://localhost:5173`, enter the target app URL and expected behavior, and submit. The default frontend API address is `http://localhost:8000`; set `VITE_ARGUS_API_URL` in the repository-root `.env` file before starting Vite to point elsewhere. The API rejects hosts outside `ARGUS_ALLOWED_DOMAINS` with HTTP 400.
+Open `http://localhost:5173/dashboard`, press **New run**, enter the target app URL and expected behavior, and submit. The default frontend API address is `http://localhost:8000`; set `VITE_ARGUS_API_URL` in the repository-root `.env` file before starting Vite to point elsewhere. The API rejects hosts outside `ARGUS_ALLOWED_DOMAINS` with HTTP 400.
 
 For the included sample app, start `docker compose up --build sample-app` in a third terminal first. The default API allowlist already permits `localhost`, so the form can submit `http://localhost:3100`. For a public website, set `ARGUS_ALLOWED_DOMAINS` in the API terminal as shown above before starting Uvicorn.
 
-The frontend has both a simple run form at `/` and a sample dashboard at `/dashboard`. The dashboard currently displays fixture content; use the form to submit a real API run. You can instead start the sample app, API, and UI with `docker compose up --build`, then open `http://localhost:3000`; the UI form is configured to call the API on host port 8000.
+The landing page is at `/` and the dashboard, which starts and shows real runs, at `/dashboard`. `/replay` shows saved sample data and needs no API. You can instead start the sample app, API, and UI with `docker compose up --build`, then open `http://localhost:3000`; the UI form is configured to call the API on host port 8000.
 
 ### Run API endpoints
 

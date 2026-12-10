@@ -1,4 +1,4 @@
-import { argusApiUrl } from "@/lib/api";
+import { apiHeaders, argusApiUrl } from "@/lib/api";
 
 /** One rrweb event as Argus saves and streams it (C-08). */
 export interface ReplayEvent {
@@ -51,19 +51,6 @@ export function viewportOf(events: ReplayEvent[]): { width: number; height: numb
     }
   }
   return { width: 1280, height: 720 };
-}
-
-/** Colours for parallel workers' cursors and tiles (D-06 worker ids). */
-export const WORKER_HUES = [168, 32, 280, 210, 350, 90];
-export function workerHue(workerId: number | null | undefined): number {
-  return WORKER_HUES[Math.abs(workerId ?? 0) % WORKER_HUES.length];
-}
-
-function apiHeaders(): Headers {
-  const headers = new Headers();
-  const token = import.meta.env.VITE_ARGUS_API_TOKEN;
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  return headers;
 }
 
 /** Fetch a saved replay; ``path`` is the run-relative path from ReplayInfo / ReplayRef. */

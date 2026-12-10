@@ -2,7 +2,7 @@
 
 Pydantic v2 models in `packages/shared/src/argus_contracts/models.py` are the canonical source. `packages/shared/schemas/*.schema.json` and `packages/ui/lib/generated/contracts.ts` are generated outputs; do not edit them by hand.
 
-Run `make schemas` after changing a model. Run `make check-schemas` to verify generated outputs are current. The dashboard's `Finding` in `packages/ui/lib/dashboard-content.ts` is a display-only demo view model and is deliberately not aliased to the backend `Finding` contract.
+Run `make schemas` after changing a model. Run `make check-schemas` to verify generated outputs are current. The dashboard's `RunFinding` in `packages/ui/lib/run-model.ts` is a display-only view model and is deliberately not aliased to the backend `Finding` contract.
 
 ## Contract ownership
 

@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { TestsPanel, type RunArtifactRef } from "@/components/tests-panel";
-import { argusApiUrl } from "@/lib/api";
+import { apiHeaders, argusApiUrl } from "@/lib/api";
 import type { BugReport, TestCase, TestResult } from "@/lib/generated/contracts";
 import { useRunStore } from "@/lib/run-store";
-import { useRunEvents } from "@/lib/use-run-events";
+import { useSharedRunEvents } from "@/lib/use-run-events";
 import fixtureBugReportsJson from "../../../../fixtures/bug_reports.json";
 import fixtureTestCasesJson from "../../../../fixtures/test_cases.json";
 import fixtureTestResultsJson from "../../../../fixtures/test_results.json";
@@ -20,15 +20,8 @@ interface LiveTestsContext {
   artifacts: RunArtifactRef[];
 }
 
-function apiHeaders(): Headers {
-  const headers = new Headers();
-  const token = import.meta.env.VITE_ARGUS_API_TOKEN;
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  return headers;
-}
-
 function LiveTestsPanel({ runId }: { runId: string }) {
-  const stream = useRunEvents(runId);
+  const stream = useSharedRunEvents(runId);
   const [context, setContext] = useState<LiveTestsContext>({
     testCases: [],
     testResults: [],

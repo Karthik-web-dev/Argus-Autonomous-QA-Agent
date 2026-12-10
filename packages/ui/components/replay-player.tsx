@@ -1,42 +1,20 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Replayer } from "@rrweb/replay";
 import "@rrweb/replay/dist/style.css";
 import {
   fetchReplay,
   formatClock,
   viewportOf,
-  workerHue,
   type ReplayDocument,
-  type ReplayEvent,
 } from "@/lib/replay";
-import { ReplayCursor } from "@/components/replay-cursor";
+import { RecordedCrew } from "@/components/crew/recorded-crew";
+import { testerMember } from "@/lib/crew/identity";
+import type { TargetStep } from "@/lib/crew/targets";
+import { CaseTrack } from "@/lib/crew/track";
+import "@/components/run/live-stage.css";
 import "./replay.css";
 
 const SPEEDS = [1, 1.5, 2] as const;
-
-/** Scale the replayer's fixed-size iframe to fit its container. */
-export function useFitScale(viewport: { width: number; height: number }) {
-  const stageRef = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(1);
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    const update = () => setScale(Math.min(1, stage.clientWidth / viewport.width) || 1);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(stage);
-    return () => observer.disconnect();
-  }, [viewport.width]);
-  return { stageRef, scale };
-}
-
-export function stageStyle(viewport: { width: number; height: number }, scale: number, workerId?: number | null): CSSProperties {
-  return {
-    height: viewport.height * scale,
-    ["--replay-scale" as string]: scale,
-    ["--worker-hue" as string]: `${workerHue(workerId)}deg`,
-  };
-}
 
 export interface ReplayPlayerProps {
   runId: string;
@@ -46,10 +24,12 @@ export interface ReplayPlayerProps {
   startAtMs?: number;
   /** Already-loaded document (tests, fixtures); skips the fetch. */
   document?: ReplayDocument;
+  /** Each case's steps and their targets, framed as they happen. */
+  targets?: Map<string, TargetStep[]>;
 }
 
 /** Post-run replay of one test case, opened at a finding's moment. */
-export function ReplayPlayer({ runId, path, startAtMs = 0, document: preloaded }: ReplayPlayerProps) {
+export function ReplayPlayer({ runId, path, startAtMs = 0, document: preloaded, targets }: ReplayPlayerProps) {
   const [doc, setDoc] = useState<ReplayDocument | null>(preloaded ?? null);
   const [error, setError] = useState<string | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -60,7 +40,17 @@ export function ReplayPlayer({ runId, path, startAtMs = 0, document: preloaded }
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
   const [skipIdle, setSkipIdle] = useState(true);
   const viewport = viewportOf(doc?.events ?? []);
-  const { stageRef, scale } = useFitScale(viewport);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  const actor = useMemo(() => doc && { id: doc.case_id, member: testerMember(doc.worker_id), track: new CaseTrack().update(doc.events) }, [doc]);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const observer = new ResizeObserver(() => setScale(Math.min(1, stage.clientWidth / viewport.width) || 1));
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [doc, viewport.width]);
 
   useEffect(() => {
     if (preloaded) return;
@@ -141,9 +131,11 @@ export function ReplayPlayer({ runId, path, startAtMs = 0, document: preloaded }
 
   return (
     <section className="replay-player" aria-label="Case replay">
-      <div ref={stageRef} className="replay-stage" style={stageStyle(viewport, scale, doc.worker_id)}>
-        <div ref={hostRef} className="replay-host" />
-        <ReplayCursor events={doc.events} clock={replayClock} scale={scale} workerId={doc.worker_id} />
+      <div ref={stageRef} className="replay-stage">
+        <div className="recorded-page" style={{ width: viewport.width * scale, height: viewport.height * scale, ["--page-scale" as string]: scale }}>
+          <div ref={hostRef} className="recorded-host" />
+          {actor && <RecordedCrew watched={actor} steps={targets?.get(doc.case_id) ?? []} clock={replayClock} scale={scale} viewport={viewport} />}
+        </div>
       </div>
       <div className="replay-controls">
         <button type="button" onClick={toggle} aria-label={playing ? "Pause replay" : "Play replay"}>
@@ -199,6 +191,3 @@ export function ReplayPlayer({ runId, path, startAtMs = 0, document: preloaded }
     </section>
   );
 }
-
-/** Events for a live case, as the live panel accumulates them. */
-export type LiveCaseEvents = ReplayEvent[];

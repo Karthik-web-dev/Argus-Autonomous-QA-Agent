@@ -156,7 +156,7 @@ export function summarizeFocusChatMessages(events: RunEvent[], limit = 14): Focu
   return items.slice(-limit).reverse();
 }
 
-function isEditableTarget(target: EventTarget | null): boolean {
+export function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
   const tag = target.tagName;
