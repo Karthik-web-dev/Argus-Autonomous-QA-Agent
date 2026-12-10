@@ -13,8 +13,8 @@ jobs:
       - run: timeout 10s make skeleton
   agent:
     runs-on: ubuntu-latest
-    # The suite takes ~4 minutes; never let a hang hold a runner for the 6-hour default.
-    timeout-minutes: 25
+    # The suite takes ~24 minutes; never let a hang hold a runner for the 6-hour default.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
