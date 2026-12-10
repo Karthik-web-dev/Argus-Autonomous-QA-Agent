@@ -41,6 +41,7 @@
     <div class="right">
       <nav aria-label="Main"><a href="/">Tickets</a><a href="/kb">Knowledge base</a><a href="/account">My account</a></nav>
       <button class="icon" id="notifications" type="button"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg></button>
+      <span id="notifications-note" role="status"></span>
     </div>
   </header>
   <main>
@@ -75,6 +76,7 @@
           <span id="page-label">Page 1 of 1</span>
           <button id="next-page" type="button">Next</button>
           <button id="last-page" type="button">Last</button>
+          <button id="export-tickets" type="button">Export</button>
         </div>
       </div>
       <div class="panel">
@@ -128,6 +130,10 @@
 
     // HD-06: the clean build names the icon-only notifications button.
     if (!bug('HD-06')) $('#notifications').setAttribute('aria-label', 'Notifications');
+    $('#notifications').onclick = () => {
+      const note = $('#notifications-note');
+      note.textContent = note.textContent ? '' : 'No new notifications.';
+    };
 
     async function loadTickets(fromSearch = false) {
       const data = await fetch('/api/tickets?q=' + encodeURIComponent(state.q) + '&page=' + state.page
@@ -196,6 +202,19 @@
       loadTickets(true);
     };
     $('#sort').onchange = () => { state.sort = $('#sort').value; state.page = 1; loadTickets(); };
+
+    // HD-29 (planted): the Export button was shipped without its click handler.
+    if (!bug('HD-29')) $('#export-tickets').onclick = () => {
+      const rows = [...document.querySelectorAll('#ticket-rows tr')].map(row =>
+        [...row.children].slice(0, 4).map(cell => '"' + cell.innerText.replaceAll('"', '""') + '"').join(','));
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([['Number,Subject,Status,Priority', ...rows].join('\n')], {type: 'text/csv'}));
+      link.download = 'tickets.csv';
+      link.click();
+      const note = $('#list-note');
+      note.hidden = false; note.className = 'note'; note.setAttribute('role', 'status');
+      note.textContent = 'Exported ' + rows.length + ' tickets to tickets.csv.';
+    };
 
     async function archiveTicket(id) {
       const res = await fetch('/api/tickets/' + id + '/archive', {method: 'POST'});

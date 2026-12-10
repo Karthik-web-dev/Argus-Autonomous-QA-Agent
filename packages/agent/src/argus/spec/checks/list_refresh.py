@@ -5,8 +5,7 @@ CHECK = define_check(
     title="Refresh list state",
     category="lists",
     family="list",
-    action="click",
+    action="assert_refresh_consistent",
     value=None,
-    expected="Reloading the list returns consistent data and selection state.",
+    expected="Reloading the page shows the same items in the same order.",
 )
-

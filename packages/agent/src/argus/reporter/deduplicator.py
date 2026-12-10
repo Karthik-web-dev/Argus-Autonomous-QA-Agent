@@ -116,7 +116,7 @@ def deduplicate_findings(
 
 #: Which finding best describes a shared root cause: "the page said it worked but the
 #: order failed" beats "HTTP 500", which beats a named check, which beats a console line.
-_ORACLE_RANK = {"correlation": 0, "http-status": 1, "spec-assertion": 2, "invariant": 3, "console-error": 4}
+_ORACLE_RANK = {"blank-error-page": 0, "correlation": 0, "http-status": 1, "spec-assertion": 2, "invariant": 3, "console-error": 4}
 #: Origin-wide rules that any test can trip: never a side effect or cause of that test's failure.
 _PASSIVE_ORACLES = frozenset(HEADER_RULE_IDS)
 _URL = re.compile(r"(?:https?://)?(?:localhost|127\.0\.0\.1|[\w.-]+\.\w{2,})(?::\d+)?(/[^\s'\"),;]*)")

@@ -4,8 +4,8 @@ const COMMAND = "argus run http://localhost:3100 --spec spec.md";
 
 /** Counted from the repository; see docs/landing-spec.md for where each comes from. */
 const FACTS = [
-  { value: "61", label: "kinds of check, from broken links to SQL injection" },
-  { value: "77", label: "planted bugs in the benchmark it is scored on" },
+  { value: "63", label: "kinds of check, from broken links to SQL injection" },
+  { value: "79", label: "planted bugs in the benchmark it is scored on" },
   { value: "2 of 3", label: "fresh-browser replays must agree before a bug is reported" },
 ];
 

@@ -40,7 +40,7 @@ locators from that catalog and validate as shared `TestCase` contracts.
 | `form-offline-toggle` | Offline toggle during request | The form is filled validly, the browser goes offline and submit is clicked: the page must not claim success ("saved", "created"…) for a write that never reached the server (`assert_offline_feedback`). |
 | `form-invalid-email` | Invalid email address | An email field; `not-an-email` is submitted and must be refused, or saved with a visible error (`assert_input_rejected`). |
 | `form-numeric-boundary` | Numeric boundary values | Text input exists; bounds are enforced without overflow. |
-| `form-duplicate-submit` | Rapid duplicate submit | Action control exists; repeated activation produces one operation. |
+| `form-duplicate-submit` | Rapid duplicate submit | A form with a submit button; pressing Enter twice while the first request is unanswered sends it once (`assert_single_submit`). |
 | `form-preserve-valid-input` | Preserve input after validation error | An email field with other text fields in its form: the others are filled, the email gets `argus@localhost` (passes the browser, usually refused by the server). If the form is refused with an error, the valid fields must keep their values (`assert_inputs_kept`). |
 | `form-password-masking` | Password field privacy | Text input exists; password remains masked in rendered text. |
 | `form-validation-order` | Multiple field validation | A form with two or more required fields is submitted empty. If the form marks fields itself (`aria-invalid`), every empty required field must be marked, and no valid one (`assert_all_errors_shown`). Forms using the browser's own messages are inconclusive. |
@@ -58,6 +58,8 @@ locators from that catalog and validate as shared `TestCase` contracts.
 | `list-long-item-name` | Long item names | A text field whose saved value shows in a list: a long name is saved, then its row must not make the page scroll sideways and every control in the row must be on screen and not covered (`assert_long_name_layout`). |
 | `data-list-detail-agree` | List vs detail | A row's View/Details link: opening it lets the invariant oracle's cross-view rule compare the list's copy of the item with the detail's (numbers and status). |
 | `page-duplicate-ids` | Unique ids | Page-level: no element id is used twice, since labels and ARIA references reach only the first (`assert_unique_ids`). |
+| `page-dead-control` | Controls respond to a click | One button of each kind outside a form; a click must have an effect. Reported by the `dead-control` rule (`assert_control_responds`). |
+| `page-missing-route` | Missing pages explain themselves | Page-level: opens addresses that do not exist next to the app's own pages. Reported by the `blank-error-page` rule (`assert_missing_page_explained`). |
 | `list-broken-links` | Broken links | Action control exists; links lead to intended in-app destinations. |
 | `list-broken-images` | Broken images | Action control exists; missing images have a useful fallback. |
 | `list-console-errors` | List console errors | Action control exists; interaction has no uncaught console errors. |
@@ -67,11 +69,11 @@ locators from that catalog and validate as shared `TestCase` contracts.
 | `list-filter-resets-page` | Filter resets pagination | A search field and a Next control: go two pages in, search for a word from page 1's first item; the match must be shown (`assert_filter_resets_page`). |
 | `list-sort-direction` | Sort direction toggle | A "Sort" select: each option naming a direction (newest/oldest, A–Z, low to high…) must put the rows in that order, read from dates, #numbers, prices or text (`assert_sort_order`). |
 | `list-whitespace-filter` | Whitespace-only filter | Action control exists; whitespace is normalized. |
-| `list-keyboard-navigation` | Keyboard list navigation | Action control exists; list controls support keyboard use. |
+| `list-keyboard-navigation` | Keyboard list navigation | A button or link; it takes keyboard focus, and Enter has an effect if a click does (`assert_keyboard_operable`). |
 | `list-page-after-last` | Page beyond final result | A Next control exists: the page is reopened with `?page=999`; it must show items or say there is nothing there, not a blank list (`assert_page_beyond_last`). |
 | `list-stale-row-action` | Action on stale list item | A row action repeated down the list (Archive, Delete…): a second tab does it to the first row, then this tab, still showing that row, does it too; succeeding again with no warning fails (`assert_stale_row_action`). |
-| `list-stable-item-identity` | Stable identity after sorting | Action control exists; sorting does not retarget row actions. |
-| `list-refresh` | Refresh list state | Action control exists; reload returns consistent data and selection. |
+| `list-stable-item-identity` | Stable identity after sorting | A sort control; each row keeps its own links and buttons after sorting (`assert_row_identity`). |
+| `list-refresh` | Refresh list state | Page-level: two reloads show the same items in the same order. Inconclusive if the items themselves changed (`assert_refresh_consistent`). |
 | `list-large-page` | Large result page | A list request seen with a page-size parameter (limit, per_page, …) is re-sent asking for 500: it must not return 5xx or take over 8 s (`assert_large_page`). |
 
 ## Cross-cutting security checks
@@ -107,3 +109,14 @@ oracles remain the responsibility of the oracle layer.
 | `security-mixed-content` | An https page that asks for an `http://` resource, including images the browser upgrades to https by itself. |
 
 Network evidence keeps only those headers, and each cookie's name and flags. Cookie values are not written to it.
+
+## Page reaction rules
+
+`ReactionOracle` (`packages/agent/src/argus/oracles/reaction.py`) also runs on every test case.
+
+| Rule | Reports |
+|---|---|
+| `dead-control` | A click on an enabled button or link after which, for 1 s, no request was sent and the page, its address, field values, scroll position and keyboard focus did not change. Confidence is 0.5, so it is reported only if the Red Team confirms it. |
+| `blank-error-page` | A page that answered 4xx or 5xx and shows no text or described picture. Also a 200 page the app itself led to that shows nothing at all. Pages get 2.5 s to render first. |
+
+`dead-control` skips controls marked `aria-disabled`, the current page or tab, downloads, new-tab, mail and phone links, links to a section of the same page, copy/print/share buttons, web components, and pages with canvas or media. A plain `href="#"` counts only if clicking it changes nothing.

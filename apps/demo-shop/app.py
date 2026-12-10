@@ -34,7 +34,7 @@ class BugRegistry:
 
 ALL_BUGS = ["SH-01", "SH-02", "SH-03", "SH-04", "SH-05", "SH-06", "SH-07", "SH-08", "SH-09",
             "SH-10", "SH-11", "SH-12", "SH-13", "SH-14", "SH-15", "SH-16", "SH-17", "SH-18", "SH-19", "SH-20", "SH-21", "SH-22",
-            "SH-23", "SH-24"]
+            "SH-23", "SH-24", "SH-25"]
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 newsletter: list[str] = []
 BUGS = BugRegistry(os.getenv("BUGS"))
@@ -166,6 +166,16 @@ class Handler(BaseHTTPRequestHandler):
             self._page(200, "Your orders", f"Recent orders:</p><ul>{rows or '<li>No orders yet.</li>'}</ul><p>")
         elif path == "/help":
             self._page(200, "Help", "Orders ship within two working days. Contact help@pantry.test with questions.")
+        elif match := re.fullmatch(r"/products/([^/]+)", path):
+            product = next((item for item in PRODUCTS if item["slug"] == match.group(1)), None)
+            if product is not None:
+                self._page(200, product["name"], f"${product['price']:.2f}. Add it to your basket from the shop page.")
+            elif BUGS.bug("SH-25"):
+                # SH-25 (planted): the product template renders nothing when there is no product.
+                self._send(404, b"<!doctype html><html lang='en'><head><title>Pantry</title></head><body></body></html>",
+                           "text/html; charset=utf-8")
+            else:
+                self._page(404, "Product not found", "We don't sell that product. It may have been removed.")
         elif path == "/favicon.ico":
             self._send(204)
         elif match := re.fullmatch(r"/static/img/([a-z-]+)\.svg", path):

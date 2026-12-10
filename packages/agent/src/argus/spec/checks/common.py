@@ -41,6 +41,9 @@ _ROLES = {
     "text_input": {"textbox", "searchbox"},
     # Sort controls: a "Sort by" select, or a sortable column header.
     "sort": {"combobox", "button", "link"},
+    "any_button": {"button"},
+    # Buttons and links that can be activated from the keyboard.
+    "control": {"button", "link"},
     "any": None,
 }
 # Checks about search and filter input: a search box is their first target when there is one.
@@ -62,7 +65,7 @@ _NON_FILLABLE_TYPES = {"button", "checkbox", "color", "file", "hidden", "image",
 _PAGE_CHECKS = {"assert_no_broken_images", "assert_internal_links", "assert_no_console_errors",
                 "assert_empty_state", "assert_no_text_overflow", "assert_pagination_boundaries",
                 "assert_protected_route", "assert_idor_isolation", "assert_no_open_redirect",
-                "assert_unique_ids"}
+                "assert_unique_ids", "assert_missing_page_explained", "assert_refresh_consistent"}
 # Controls whose click changes saved state without destroying anything (for the CSRF check).
 _STATE_CHANGE = re.compile(r"\b(favou?rite|like|bookmark|follow|subscribe|star|vote|save|add)\b", re.IGNORECASE)
 
@@ -139,8 +142,13 @@ def define_check(
         # Page-level checks run once, whatever element anchors them.
         if action in _PAGE_CHECKS or action == "assert_named_control" or flow in {
                 "protected_route", "query_payload", "repeat_add", "page_beyond_last", "large_page",
-                "stale_row", "sort_order", "pages_distinct", "filter_resets_page", "open_detail"}:
+                "stale_row", "sort_order", "pages_distinct", "filter_resets_page", "open_detail", "row_identity"}:
             return found[:1]
+        if flow == "control_responds":
+            return _one_per_kind(found)
+        if flow == "duplicate_submit":  # one field per form is enough
+            return [element for index, element in enumerate(found)
+                    if element.form_group not in {other.form_group for other in found[:index]}]
         spread = _spread_across_forms(found)
         if id in _SEARCH_FIRST:
             # Live runs try only the first few targets, and a search box is where these
@@ -314,6 +322,10 @@ def define_check(
             steps = [Step(action="fill", locator=target.semantic_locator, value=value or "0"),
                      Step(action="assert_numeric_boundary", locator=target.semantic_locator),
                      Step(action="assert_no_new_console_errors")]
+        elif flow == "duplicate_submit":
+            steps = [*_sibling_fills(elements, target),
+                     Step(action="fill", locator=target.semantic_locator, value=_plausible_value(target)),
+                     Step(action="assert_single_submit", locator=target.semantic_locator)]
         elif flow == "double_submit":
             steps = [Step(action="assert_double_submit", locator=target.semantic_locator)]
         elif flow in {"back", "refresh", "keyboard"}:
@@ -439,9 +451,13 @@ def _list_check_fits(id: str, flow: str | None, elements: Sequence[ElementCatalo
     """Extra conditions for the list checks: each needs the list feature it exercises."""
     if flow == "sort_order":
         return element.role.casefold() == "combobox" and bool(_SORT_NAME.search(element.name))
+    if flow == "duplicate_submit":
+        return not _is_search_field(element) and _submit_for(elements, element) is not None
+    if flow == "control_responds":
+        return element.form_group is None  # a form's own button is covered by the form checks
     if flow == "open_detail":
         return element.role.casefold() == "link" and bool(_VIEW_DETAIL.search(element.name))
-    if flow == "sort_stability":
+    if flow in {"sort_stability", "row_identity"}:
         return (element.state.get("sort_control") is True
                 or element.role.casefold() == "combobox" and bool(_SORT_NAME.search(element.name)))
     if flow in {"page_beyond_last", "pages_distinct"}:
@@ -457,6 +473,15 @@ def _list_check_fits(id: str, flow: str | None, elements: Sequence[ElementCatalo
     if flow == "long_name":
         return _shows_saved_text(elements, element)
     return True
+
+
+def _one_per_kind(found: list[ElementCatalogEntry]) -> list[ElementCatalogEntry]:
+    """One control per first word: "Archive #1" and "Archive #2" share a handler."""
+    kinds: dict[str, ElementCatalogEntry] = {}
+    for element in found:
+        words = element.name.casefold().split()
+        kinds.setdefault(words[0] if words else element.id, element)
+    return list(kinds.values())
 
 
 def _plausible_value(element: ElementCatalogEntry) -> str:

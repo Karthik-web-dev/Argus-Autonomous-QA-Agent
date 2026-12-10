@@ -1128,6 +1128,41 @@ def _emit_step(step: Step) -> list[str]:
             "  expect(page.url()).toBe(urlBeforeBack);",
             f"  await expect({target}).toHaveValue({value_expr});",
         ]
+    if action == "assert_control_responds" and target:
+        return [
+            "  await test.step('the control responds to a click', async () => {",
+            "    let outside = 0;",
+            "    const count = () => { outside += 1; };",
+            "    page.on('request', count);",
+            "    page.on('download', count);",
+            "    page.on('popup', count);",
+            "    const url = page.url();",
+            "    await page.evaluate(() => {",
+            "      const seen = window as unknown as { argusChanges: number };",
+            "      seen.argusChanges = 0;",
+            "      const note = () => { seen.argusChanges += 1; };",
+            "      new MutationObserver(note).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });",
+            "      for (const type of ['scroll', 'invalid', 'reset']) document.addEventListener(type, note, true);",
+            "    });",
+            f"    await {target}.click({{ timeout: {timeout} }});",
+            "    await expect.poll(async () => outside > 0 || page.url() !== url",
+            "      || await page.evaluate(() => (window as unknown as { argusChanges: number }).argusChanges > 0).catch(() => true),",
+            "      { message: 'the click did nothing', timeout: 3000 }).toBe(true);",
+            "  });",
+        ]
+    if action == "assert_missing_page_explained":
+        return [
+            "  await test.step('missing pages explain themselves', async () => {",
+            "    const parents = await page.locator('a[href]').evaluateAll((links) => [...new Set(links",
+            "      .map((link) => new URL((link as HTMLAnchorElement).href))",
+            "      .filter((url) => url.origin === location.origin && url.pathname.split('/').filter(Boolean).length > 1)",
+            "      .map((url) => '/' + url.pathname.split('/').filter(Boolean).slice(0, -1).join('/') + '/'))].slice(0, 3));",
+            "    for (const parent of [...parents, '/']) {",
+            f"      await page.goto(`${{parent}}argus-no-such-page`, {{ waitUntil: 'domcontentloaded', timeout: {timeout} }});",
+            "      await expect(page.locator('body'), `${parent}argus-no-such-page is empty`).toHaveText(/\\S/, { useInnerText: true });",
+            "    }",
+            "  });",
+        ]
     if action == "assert_refresh_mid_flow":
         return [
             f"  await page.waitForLoadState('networkidle', {{ timeout: {min(timeout, 2000)} }}).catch(() => {{}});",

@@ -145,7 +145,8 @@
       "signals": [
         "assert_double_submit",
         "form-double-submit",
-        "form-duplicate-submit"
+        "form-duplicate-submit",
+        "assert_single_submit"
       ]
     },
     {
@@ -1020,7 +1021,8 @@
       "signals": [
         "form-keyboard-submit",
         "list-keyboard-navigation",
-        "assert_keyboard_submit"
+        "assert_keyboard_submit",
+        "assert_keyboard_operable"
       ]
     },
     {
@@ -1146,6 +1148,36 @@
       "status": "built-unproven",
       "signals": [
         "security-mixed-content"
+      ]
+    },
+    {
+      "id": "dead-control",
+      "family": "form-flow",
+      "title": "Button or link does nothing",
+      "description": "Clicking an enabled control sends no request and changes nothing on the page.",
+      "detector": "dead-control",
+      "planted_bugs": [
+        "HD-29"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "dead-control",
+        "assert_control_responds"
+      ]
+    },
+    {
+      "id": "blank-error-page",
+      "family": "network",
+      "title": "Error shown as an empty page",
+      "description": "A missing or failing page is empty instead of saying what went wrong.",
+      "detector": "blank-error-page",
+      "planted_bugs": [
+        "SH-25"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "blank-error-page",
+        "assert_missing_page_explained"
       ]
     }
   ],
