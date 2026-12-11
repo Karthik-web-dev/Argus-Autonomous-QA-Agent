@@ -17,11 +17,13 @@ from playwright.async_api import CDPSession, Locator, Page
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
+from argus import config
 from argus.browser.session import BrowserSession
 from argus.cancellation import is_cancelled
 from argus.evidence.recorder import EvidenceRecorder
 from argus.perception.a11y import resolve_semantic_locator
 from argus.perception.temporal import (
+    BLANK_GRACE_SECONDS,
     collect_temporal,
     confirm_stuck,
     page_content,
@@ -190,6 +192,11 @@ async def _execute_case(session: BrowserSession, case: TestCase, layout: RunArti
     request_baseline = len(session.requests)
     # Per-step temporal data for the temporal oracles (loaders, feedback text, reveals).
     timeline: list[dict] = []
+    # What each page opened by the case showed, and how soon (blank-error-page, perf-slow-response).
+    pages: list[dict] = []
+    page_grace = max(BLANK_GRACE_SECONDS, config.settings.slow_response_ms / 1000 + 2)
+    if verdict == "PASS" and (content := await page_content(page, page_grace)) is not None:
+        pages.append({"step_index": None, "page": content})
     # Results of a click that happen outside the page (for the dead-control rule).
     side_effects: list[str] = []
     for kind in ("download", "popup", "filechooser"):
@@ -299,9 +306,8 @@ async def _execute_case(session: BrowserSession, case: TestCase, layout: RunArti
         chunk = await collect_temporal(page)
         if chunk:
             timeline.append({"step_index": step_index, **chunk, "side_effects": side_effects})
-        if _documents(session) != documents_before and (content := await page_content(page)) is not None:
-            # The step opened a page: what it shows is for the blank-error-page rule.
-            timeline.append({"step_index": step_index, "page": content})
+        if _documents(session) != documents_before and (content := await page_content(page, page_grace)) is not None:
+            pages.append({"step_index": step_index, "page": content})
         await recorder.finish_step(step_index, navigated=step.action == "goto")
         layout.append_event(RunEvent(
             id=uuid4().hex, run_id=layout.run_dir.name, agent="tester",
@@ -333,6 +339,7 @@ async def _execute_case(session: BrowserSession, case: TestCase, layout: RunArti
     confirmed = await confirm_stuck(page, timeline[-1] if timeline else None)
     if confirmed:
         timeline.append({"step_index": timeline[-1]["step_index"], **confirmed})
+    timeline.extend(pages)
     evidence = await recorder.finish(
         actual=actual, failure_kind=failure_kind, failed_step_index=failed_step_index,
     )
@@ -708,14 +715,10 @@ _MOUSE_POSITIONS: weakref.WeakKeyDictionary[Page, tuple[float, float]] = weakref
 
 
 def _settle_timeout() -> float:
-    from argus import config
-
     return config.settings.settle_timeout_ms / 1000
 
 
 def _cursor_glide_enabled() -> bool:
-    from argus import config
-
     return config.settings.cursor_glide
 
 

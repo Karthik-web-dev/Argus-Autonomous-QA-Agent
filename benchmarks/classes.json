@@ -1052,14 +1052,18 @@
       "signals": []
     },
     {
-      "id": "slow-api-response",
+      "id": "perf-slow-response",
       "family": "performance",
       "title": "API request exceeds its latency budget",
       "description": "A request the UI waits on is consistently slower than its budget.",
-      "detector": null,
-      "planted_bugs": [],
-      "status": "planned",
-      "signals": []
+      "detector": "perf-slow-response",
+      "planted_bugs": [
+        "SH-26"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "perf-slow-response"
+      ]
     },
     {
       "id": "list-detail-mismatch",
@@ -1178,6 +1182,20 @@
       "signals": [
         "blank-error-page",
         "assert_missing_page_explained"
+      ]
+    },
+    {
+      "id": "perf-redundant-requests",
+      "family": "performance",
+      "title": "Same data requested repeatedly",
+      "description": "One user action sends the same GET three or more times.",
+      "detector": "perf-redundant-requests",
+      "planted_bugs": [
+        "HD-30"
+      ],
+      "status": "built-unproven",
+      "signals": [
+        "perf-redundant-requests"
       ]
     }
   ],

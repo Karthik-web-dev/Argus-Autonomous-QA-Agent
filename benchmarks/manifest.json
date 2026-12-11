@@ -403,7 +403,7 @@
       "flag": "BUGS=HD-15",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 249
+        "line": 253
       }
     },
     {
@@ -430,7 +430,7 @@
       "flag": "BUGS=HD-16",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 219
+        "line": 223
       }
     },
     {
@@ -488,7 +488,7 @@
       "flag": "BUGS=HD-18",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 264
+        "line": 268
       }
     },
     {
@@ -649,7 +649,7 @@
       "flag": "BUGS=HD-24",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 194
+        "line": 198
       }
     },
     {
@@ -782,7 +782,33 @@
       "flag": "BUGS=HD-29",
       "source": {
         "file": "apps/demo-helpdesk/index.html",
-        "line": 206
+        "line": 210
+      }
+    },
+    {
+      "id": "HD-30",
+      "app": "demo-helpdesk",
+      "class": "perf-redundant-requests",
+      "split": "dev",
+      "layer": "FE",
+      "severity": "P3",
+      "title": "Changing page loads the same tickets three times",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Open the home page",
+        "Click Next under the ticket list"
+      ],
+      "expected": "The tickets are requested once",
+      "actual": "The same request is sent three times",
+      "oracle": [
+        "perf-redundant-requests"
+      ],
+      "flag": "BUGS=HD-30",
+      "source": {
+        "file": "apps/demo-helpdesk/index.html",
+        "line": 194
       }
     },
     {
@@ -807,7 +833,7 @@
       "flag": "BUGS=SH-01",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 167
+        "line": 168
       }
     },
     {
@@ -835,7 +861,7 @@
       "flag": "BUGS=SH-02",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 64
+        "line": 65
       }
     },
     {
@@ -863,7 +889,7 @@
       "flag": "BUGS=SH-03",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 229
+        "line": 230
       }
     },
     {
@@ -966,7 +992,7 @@
       "flag": "BUGS=SH-07",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 134
+        "line": 135
       }
     },
     {
@@ -1018,7 +1044,7 @@
       "flag": "BUGS=SH-09",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 209
+        "line": 210
       }
     },
     {
@@ -1070,7 +1096,7 @@
       "flag": "BUGS=SH-11",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 158
+        "line": 159
       }
     },
     {
@@ -1097,7 +1123,7 @@
       "flag": "BUGS=SH-12",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 137
+        "line": 138
       }
     },
     {
@@ -1126,7 +1152,7 @@
       "flag": "BUGS=SH-13",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 207
+        "line": 208
       }
     },
     {
@@ -1154,7 +1180,7 @@
       "flag": "BUGS=SH-14",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 220
+        "line": 221
       }
     },
     {
@@ -1182,7 +1208,7 @@
       "flag": "BUGS=SH-15",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 254
+        "line": 255
       }
     },
     {
@@ -1292,7 +1318,7 @@
       "flag": "BUGS=SH-19",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 179
+        "line": 180
       }
     },
     {
@@ -1319,7 +1345,7 @@
       "flag": "BUGS=SH-20",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 184
+        "line": 185
       }
     },
     {
@@ -1395,7 +1421,7 @@
       "flag": "BUGS=SH-23",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 127
+        "line": 128
       }
     },
     {
@@ -1421,7 +1447,7 @@
       "flag": "BUGS=SH-24",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 215
+        "line": 216
       }
     },
     {
@@ -1446,7 +1472,34 @@
       "flag": "BUGS=SH-25",
       "source": {
         "file": "apps/demo-shop/app.py",
-        "line": 174
+        "line": 175
+      }
+    },
+    {
+      "id": "SH-26",
+      "app": "demo-shop",
+      "class": "perf-slow-response",
+      "split": "dev",
+      "layer": "BE",
+      "severity": "P3",
+      "title": "Applying a coupon takes four seconds",
+      "routes": [
+        "/"
+      ],
+      "trigger_steps": [
+        "Open the home page",
+        "Enter any coupon code",
+        "Click Apply coupon"
+      ],
+      "expected": "An answer within 3 seconds",
+      "actual": "The server answers after 4 seconds",
+      "oracle": [
+        "perf-slow-response"
+      ],
+      "flag": "BUGS=SH-26",
+      "source": {
+        "file": "apps/demo-shop/app.py",
+        "line": 279
       }
     },
     {

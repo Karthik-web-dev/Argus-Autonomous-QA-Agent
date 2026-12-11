@@ -189,7 +189,11 @@
     }
 
     // Update the pager synchronously so its state never lags behind a click.
-    const go = page => { state.page = Math.min(Math.max(1, page), state.pages); updatePager(); loadTickets(); };
+    const go = page => {
+      state.page = Math.min(Math.max(1, page), state.pages); updatePager(); loadTickets();
+      // HD-30 (planted): the page label and the pager each load the same page of tickets again.
+      if (bug('HD-30')) { loadTickets(); loadTickets(); }
+    };
     $('#first-page').onclick = () => go(1);
     $('#prev-page').onclick = () => go(state.page - 1);
     $('#next-page').onclick = () => go(state.page + 1);

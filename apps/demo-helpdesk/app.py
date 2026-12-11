@@ -31,7 +31,7 @@ class BugRegistry:
 
 ALL_BUGS = ["HD-01", "HD-02", "HD-03", "HD-04", "HD-05", "HD-06", "HD-07", "HD-08",
             "HD-09", "HD-10", "HD-11", "HD-12", "HD-13", "HD-14", "HD-15", "HD-16", "HD-17",
-            "HD-18", "HD-19", "HD-20", "HD-21", "HD-22", "HD-23", "HD-24", "HD-25", "HD-26", "HD-27", "HD-28", "HD-29"]
+            "HD-18", "HD-19", "HD-20", "HD-21", "HD-22", "HD-23", "HD-24", "HD-25", "HD-26", "HD-27", "HD-28", "HD-29", "HD-30"]
 BUGS = BugRegistry(os.getenv("BUGS"))
 LOCK = threading.RLock()
 # Sent with every response. The pages use inline script and style.

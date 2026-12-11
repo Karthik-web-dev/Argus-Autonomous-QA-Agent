@@ -22,6 +22,8 @@ from argus_contracts.models import (
 )
 from playwright.async_api import Error as PlaywrightError
 
+from argus import config
+
 if TYPE_CHECKING:
     from playwright.async_api import Locator
 
@@ -39,6 +41,8 @@ _MAX_REQUEST_BODY = 2000
 _MAX_RESPONSE_BODY = 8000
 _MAX_CAPTURED_BODIES = 80
 _SETTLE_MAX_SECONDS = 1.5
+# How far past the slow-response limit an unanswered API call is followed at the end of a case.
+_SLOW_ANSWER_GRACE_SECONDS = 2.0
 _SETTLE_RENDER_SECONDS = 0.06
 _BODY_READ_SECONDS = 3.0
 _CAPTURE_TIMEOUT_MS = 3000
@@ -142,6 +146,13 @@ class EvidenceRedactor:
             if isinstance(value, str):
                 values[key] = self.redact_text(value)
         return Step.model_validate(values)
+
+
+def _server_time_ms(request: Any) -> int | None:
+    """Time the server took to start answering, without any time Argus held the request."""
+    timing = getattr(request, "timing", None) or {}
+    start, end = timing.get("requestStart", -1), timing.get("responseStart", -1)
+    return round(end - start) if 0 <= start <= end else None
 
 
 class EvidenceRecorder:
@@ -261,6 +272,7 @@ class EvidenceRecorder:
         if entry is None:
             return
         entry["status"] = response.status
+        entry["duration_ms"] = _server_time_ms(response.request)
         entry["response_seq"] = self._next_seq()
         if self._is_main_document(response.request):
             entry["response_headers"] = {
@@ -313,6 +325,19 @@ class EvidenceRecorder:
     def _api_requests_in_flight(self) -> bool:
         return any(entry["resource_type"] in _API_RESOURCE_TYPES
                    for queue in self._pending_requests.values() for entry in queue)
+
+    async def _await_slow_answers(self) -> None:
+        """Give API calls still unanswered at the end time to show how slow they are (Bug-10)."""
+        limit = config.settings.slow_response_ms / 1000 + _SLOW_ANSWER_GRACE_SECONDS
+        waited = False
+        while not self.page.is_closed() and any(
+                entry["resource_type"] in _API_RESOURCE_TYPES
+                and (datetime.now(UTC) - datetime.fromisoformat(entry["timestamp"])).total_seconds() < limit
+                for queue in self._pending_requests.values() for entry in queue):
+            waited = True
+            await asyncio.sleep(0.05)
+        if waited:
+            await asyncio.sleep(_SETTLE_RENDER_SECONDS)  # the page may react to it, or crash on it
 
     def _subresources_in_flight(self) -> bool:
         return any(entry["resource_type"] in _SUBRESOURCE_TYPES
@@ -497,6 +522,7 @@ class EvidenceRecorder:
         if self._finished:
             raise RuntimeError("EvidenceRecorder.finish() can only be called once")
         self._finished = True
+        await self._await_slow_answers()
         await self._drain_body_tasks()
         # Retain requests that never received a response/failure callback.
         for queue in self._pending_requests.values():

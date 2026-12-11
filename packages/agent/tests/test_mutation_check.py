@@ -48,7 +48,7 @@ def test_all_and_explicit_selection():
 
 
 def test_other_apps_fall_back_to_their_whole_dev_set():
-    assert len(mc.select_bugs(MANIFEST, app="demo-shop")) == 25
+    assert len(mc.select_bugs(MANIFEST, app="demo-shop")) == 26
 
 
 def test_bug_flags_come_from_the_manifest():

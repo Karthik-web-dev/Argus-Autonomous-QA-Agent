@@ -79,7 +79,7 @@ def test_parameterized_api_route_matches():
 
 def test_every_manifest_bug_names_a_known_class():
     manifest = json.loads((BENCH / "manifest.json").read_text(encoding="utf-8"))
-    assert len(manifest["bugs"]) == 79
+    assert len(manifest["bugs"]) == 81
     assert {bug["class"] for bug in manifest["bugs"]} <= set(SIGNALS)
     assert all(bug["split"] == "dev" for bug in manifest["bugs"])
 

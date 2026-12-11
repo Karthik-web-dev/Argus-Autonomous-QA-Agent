@@ -84,6 +84,10 @@
     {"id": "SH-25", "class": "network", "severity": "P2", "title": "An unknown product opens an empty white page",
      "trigger": "Open /products/no-such-product",
      "expected": "A page that says the product was not found", "actual": "HTTP 404 with an empty page",
-     "detected_by": "blank-error-page (playbook page-missing-route)"}
+     "detected_by": "blank-error-page (playbook page-missing-route)"},
+    {"id": "SH-26", "class": "performance", "severity": "P3", "title": "Applying a coupon takes four seconds",
+     "trigger": "Open the home page; Enter any coupon code; Click Apply coupon",
+     "expected": "An answer within 3 seconds", "actual": "The server answers after 4 seconds",
+     "detected_by": "perf-slow-response (PerformanceOracle)"}
   ]
 }
