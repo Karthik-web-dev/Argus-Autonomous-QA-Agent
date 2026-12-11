@@ -20,6 +20,8 @@ from playwright.async_api import (
 )
 from playwright.async_api import Error as PlaywrightError
 
+from argus.recorded.tape import is_offline_path
+
 BrowserTypeName = Literal["chromium", "firefox", "webkit"]
 DEFAULT_VIEWPORT = {"width": 1280, "height": 720}
 _MUTATION_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
@@ -27,6 +29,8 @@ _MAX_KEPT_BODY = 4096
 # Playwright calls on a crashed page can wait forever, so opening and closing are bounded.
 _OPEN_SECONDS = 60.0
 _CLOSE_SECONDS = 15.0
+# Chromium flag: every address except this computer fails as if there were no internet.
+_LOCAL_ONLY = "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1"
 
 
 class BrowserUnresponsive(RuntimeError):
@@ -292,7 +296,11 @@ class BrowserSessionFactory:
             if browser is None or not browser.is_connected():
                 assert self._playwright is not None
                 engine = getattr(self._playwright, browser_type)
-                browser = await engine.launch(headless=self.headless)
+                options: dict[str, Any] = {"headless": self.headless}
+                if browser_type == "chromium" and is_offline_path(self.artifact_dir):
+                    # A recorded run must behave the same with and without internet.
+                    options["args"] = [_LOCAL_ONLY]
+                browser = await engine.launch(**options)
                 self._browsers[browser_type] = browser
         return browser
 

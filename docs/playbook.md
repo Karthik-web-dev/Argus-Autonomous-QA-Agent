@@ -76,6 +76,10 @@ locators from that catalog and validate as shared `TestCase` contracts.
 | `list-refresh` | Refresh list state | Page-level: two reloads show the same items in the same order. Inconclusive if the items themselves changed (`assert_refresh_consistent`). |
 | `list-large-page` | Large result page | A list request seen with a page-size parameter (limit, per_page, …) is re-sent asking for 500: it must not return 5xx or take over 8 s (`assert_large_page`). |
 
+## Claims with a threshold
+
+`spec-threshold-message` (`packages/agent/src/argus/spec/playbook.py`) is the one check built from the description instead of the element catalog. For each sentence that promises a quoted message once an amount passes a threshold (for example "a 'Free shipping unlocked!' banner once it is over $50"), it clicks an add button until the total shown on the page (the largest amount labelled total or subtotal) is over the threshold, then requires the message. If the total never passes the threshold, for example because another bug makes it ignore quantity, the case is inconclusive, not failed. Model-written journeys often stop below the threshold, so without this check such a claim was not really tested.
+
 ## Cross-cutting security checks
 
 | ID | Check | Condition and expected behavior |

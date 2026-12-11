@@ -54,6 +54,15 @@ def test_truncated_answer_is_retried_with_double_the_tokens(tmp_path):
     assert provider.max_tokens == [2000, 4000]
 
 
+@pytest.mark.parametrize("first", [{"wrong": "shape"}, MalformedModelResponse("bad")])
+def test_a_cut_off_answer_gets_more_room_after_a_malformed_one(tmp_path, first):
+    provider = RecordingProvider([first, TruncatedModelResponse("cut"), {"verdict": "ok"}])
+    gateway = ModelGateway(_settings(tmp_path), provider=provider)
+    assert asyncio.run(gateway.generate(tier="strong", run_id="r", system="s", prompt="p",
+                                        schema=SCHEMA, max_tokens=2500)) == {"verdict": "ok"}
+    assert provider.max_tokens == [2500, 2500, 5000]
+
+
 def test_doubling_stops_at_the_per_call_cap(tmp_path):
     provider = RecordingProvider([TruncatedModelResponse("cut"), {"verdict": "ok"}])
     gateway = ModelGateway(_settings(tmp_path, per_call=3000), provider=provider)

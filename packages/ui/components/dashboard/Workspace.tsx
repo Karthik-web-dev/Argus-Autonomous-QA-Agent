@@ -3,6 +3,7 @@ import { BuildCrew } from "@/components/crew/build-crew";
 import { CrewDock } from "@/components/crew/crew-dock";
 import { HomeScreen } from "@/components/dashboard/home-screen";
 import { NewRunScreen, type RunDraft } from "@/components/dashboard/new-run-screen";
+import { RecordedRuns } from "@/components/dashboard/recorded-runs";
 import { RunRail } from "@/components/dashboard/run-rail";
 import { ReportScreen } from "@/components/report/report-screen";
 import { LiveRunScreen } from "@/components/run/live-run-screen";
@@ -32,6 +33,7 @@ export function Workspace() {
   const { screen, setScreen, run, status, stream, busy } = session;
   const [draft, setDraft] = useState<RunDraft>({ url: "", spec: "", mode: "real" });
   const [deleting, setDeleting] = useState<RunSummary | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const onRun = run !== null && (screen === "live" || screen === "report");
   const finished = isFinished(status);
   const now = useNow(onRun && !finished);
@@ -67,6 +69,7 @@ export function Workspace() {
           <div className="dash-context">
             <StatusPill tone={outcome.tone} label={outcome.label} live={!finished} />
             <strong title={run.target_url}>{hostName(run.target_url)}</strong>
+            {(session.detail ?? run).recorded && <span className="recorded-label">Recorded model responses</span>}
             {elapsed !== null && <span className="dash-clock">{formatDuration(elapsed)}</span>}
           </div>
         )}
@@ -81,7 +84,7 @@ export function Workspace() {
           {screen === "report" && onRun && !finished && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setScreen("live")}>Live view</button>}
           {screen === "report" && onRun && (
             <>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={rerun}>Run again</button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={(session.detail ?? run)?.recorded ? () => setChoosing(true) : rerun}>Run again</button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => void session.download("zip")} disabled={busy.downloading !== null || !session.reportsReady}
                 title={downloadHint ?? "Reports in every format plus runnable Playwright tests"}>{busy.downloading === "zip" ? "Preparing…" : "Download all"}</button>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => void session.download("pdf")} disabled={busy.downloading !== null || !session.reportsReady}
@@ -91,7 +94,7 @@ export function Workspace() {
         </div>
       </header>
 
-      <RunRail session={session} onNew={() => setScreen("new")} onDelete={setDeleting} collapsed={rail.collapsed} onToggle={rail.toggle} />
+      <RunRail session={session} onNew={() => setScreen("new")} onReplay={() => setChoosing(true)} onDelete={setDeleting} collapsed={rail.collapsed} onToggle={rail.toggle} />
 
       <main className="dash-main">
         {session.error && screen !== "new" && (
@@ -107,6 +110,8 @@ export function Workspace() {
           </BuildCrew>
         </RunStreamContext.Provider>
       </main>
+
+      {choosing && <RecordedRuns starting={busy.starting} onPlay={session.play} onClose={() => setChoosing(false)} />}
 
       {deleting && (
         <Modal title="Delete this run?" onClose={() => setDeleting(null)}>

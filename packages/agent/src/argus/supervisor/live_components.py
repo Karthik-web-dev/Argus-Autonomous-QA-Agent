@@ -203,7 +203,7 @@ class LivePlaybook:
     EVERY_FIELD_MAX: ClassVar[int] = 8
     # Page-level checks first: one run each, and they find the most real bugs.
     PRIORITY: ClassVar[tuple[str, ...]] = (
-        "list-broken-images", "list-broken-links", "list-console-errors", "list-accessible-names",
+        "spec-threshold-message", "list-broken-images", "list-broken-links", "list-console-errors", "list-accessible-names",
         "security-logged-out-protected", "security-protected-link", "list-pagination-boundary",
         "list-zero-result-filter", "form-empty-required", "form-xss-payload", "security-reflected-xss",
         "security-stored-xss", "security-sql-injection", "security-reflected-xss-url", "form-double-submit", "data-repeat-add",
@@ -807,9 +807,11 @@ def build_live_components(
         return lambda action: on_action({**action, "agent": agent})
 
     from argus.components import ROLE_PROTOCOLS
+    from argus.recorded.tape import get_run_tape
     from argus.stubs import GoldenFixtures, build_demo_registry
 
-    gateway = ModelGateway()
+    tape = get_run_tape(run_id)
+    gateway = ModelGateway(tape.model_settings() if tape is not None and tape.playing else None, tape=tape)
     # Shared between tester (writer) and gate (reader) so findings replay their own case.
     finding_cases: dict[str, TestCase] = {}
     fixtures = GoldenFixtures()

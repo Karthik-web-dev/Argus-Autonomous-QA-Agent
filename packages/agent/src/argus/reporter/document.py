@@ -176,7 +176,7 @@ def _where(report: BugReport, target_url: str) -> str:
     return ", ".join(named[:3]) if named else target_url
 
 
-def build_report_html(reports: list[BugReport], *, target_url: str, run_id: str) -> str:
+def build_report_html(reports: list[BugReport], *, target_url: str, run_id: str, note: str = "") -> str:
     """The shareable report: a cover, a run overview, then one page per bug.
 
     The layout follows a problem-statement document: a labelled cover with a contents
@@ -251,7 +251,7 @@ def build_report_html(reports: list[BugReport], *, target_url: str, run_id: str)
 </section>""")
 
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<title>Argus bug report: {esc(target_url)}</title>
+<title>OmniAgent bug report: {esc(target_url)}</title>
 <style>
   @page {{ size: A4; margin: 20mm 18mm 18mm; }}
   body {{ font-family: Helvetica, Arial, sans-serif; color: #2b2b33; font-size: 10.5pt; line-height: 1.5; margin: 0; }}
@@ -285,17 +285,17 @@ def build_report_html(reports: list[BugReport], *, target_url: str, run_id: str)
   .prepared {{ margin-top: 30mm; color: #6b6b78; font-size: 9.5pt; padding-top: 10px; border-top: 1px solid #e6e2de; }}
 </style></head><body>
 <section class="cover">
-  <p class="label">Argus · Autonomous QA</p>
+  <p class="label">OmniAgent · Autonomous QA</p>
   <div class="cover-title">Bug Report</div>
   <div class="cover-sub">{len(reports)} verified bug{"" if len(reports) == 1 else "s"} found on {esc(target_url)}</div>
   <h2>Bugs in this report</h2>
   <ul class="contents">{contents}</ul>
-  <p class="prepared">Prepared by Argus for {esc(target_url)}<br>Run {esc(run_id)} · {generated}</p>
+  <p class="prepared">Prepared by OmniAgent for {esc(target_url)}<br>Run {esc(run_id)} · {generated}{f"<br>{esc(note)}" if note else ""}</p>
 </section>
 <section class="page">
   <p class="label">Introduction</p>
   <h1>About this run</h1>
-  <p>Argus explored {esc(target_url)} like a real user, generated test cases for its main journeys and
+  <p>OmniAgent explored {esc(target_url)} like a real user, generated test cases for its main journeys and
   edge cases, and ran them in a browser. Every bug below was reproduced again in fresh browser sessions
   by the Evidence Gate before it was reported{f": {tally}" if tally else ""}.</p>
   <h2>Bugs at a glance</h2>
@@ -309,7 +309,7 @@ def build_report_html(reports: list[BugReport], *, target_url: str, run_id: str)
   </ul>
   <h2>Severity levels</h2>
   <table class="legend"><tr><th>Level</th><th>Name</th><th>Meaning</th></tr>{legend}</table>
-  <p class="aside"><b>Reading "reproduced 2 of 2".</b> Argus repeated the steps in that many fresh browser
+  <p class="aside"><b>Reading "reproduced 2 of 2".</b> OmniAgent repeated the steps in that many fresh browser
   sessions and saw the problem every time, so it is not a one-off glitch.</p>
 </section>
 {"".join(pages)}
@@ -317,7 +317,7 @@ def build_report_html(reports: list[BugReport], *, target_url: str, run_id: str)
 
 
 _HEADER = ('<div style="width:100%;font:8px Helvetica,Arial,sans-serif;color:#6b6b78;padding:0 18mm;'
-           'display:flex;justify-content:space-between"><span><b style="color:#f26522">ARGUS</b> · Autonomous QA · Bug Report</span>'
+           'display:flex;justify-content:space-between"><span><b style="color:#f26522">OMNIAGENT</b> · Autonomous QA · Bug Report</span>'
            '<span class="pageNumber"></span></div>')
 
 

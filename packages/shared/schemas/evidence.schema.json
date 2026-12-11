@@ -392,7 +392,8 @@
             "assert_single_submit",
             "assert_keyboard_operable",
             "assert_refresh_consistent",
-            "assert_row_identity"
+            "assert_row_identity",
+            "assert_threshold_message"
           ],
           "title": "Action",
           "type": "string"

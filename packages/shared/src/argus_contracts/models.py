@@ -29,7 +29,7 @@ class Step(ContractModel):
         "assert_sort_order", "assert_sort_repeatable", "assert_page_beyond_last", "assert_pages_distinct",
         "assert_large_page", "assert_filter_resets_page", "assert_stale_row_action", "assert_long_name_layout", "assert_unique_ids",
         "assert_control_responds", "assert_missing_page_explained", "assert_single_submit",
-        "assert_keyboard_operable", "assert_refresh_consistent", "assert_row_identity",
+        "assert_keyboard_operable", "assert_refresh_consistent", "assert_row_identity", "assert_threshold_message",
     ]
     locator: str = ""
     value: str | None = None

@@ -107,3 +107,34 @@ def test_steps_are_rendered_from_step_objects_not_model_text():
     assert original_steps
     assert document.markdown == format_markdown(document.report, summary=document.summary)
     assert document.markdown.index("1. Navigate") < document.markdown.index("2. Click")
+
+
+def test_unsupported_model_narrative_falls_back_instead_of_dropping_the_report():
+    finding, evidence, gate, verification = _inputs()
+    generator = FakeGenerator({
+        "title": "Attackers can steal every customer password",
+        "summary": "All customer payments were silently deleted across the system.",
+    })
+
+    document = asyncio.run(build_report(
+        finding, evidence, gate=gate, verification=verification,
+        generator=generator, run_id="fixture-run",
+    ))
+
+    assert "password" not in document.report.title.lower()
+    assert document.summary == finding.actual
+    validate_receipts(document.report, finding, summary=document.summary)
+
+
+def test_cookie_flags_and_headers_count_as_receipts():
+    from argus.agents.reporter import _claim_supported, _receipt_text
+    from argus_contracts.models import CookieFlags, NetworkEvent
+
+    _, evidence, _, _ = _inputs()
+    evidence = evidence.model_copy(update={"network": [NetworkEvent(
+        url="http://localhost:3101/", method="GET", status=200,
+        response_headers={"content-type": "text/html"},
+        set_cookies=[CookieFlags(name="pantry_sid")],
+    )]})
+    receipts = _receipt_text(evidence)
+    assert _claim_supported("Session cookie pantry_sid is missing the HttpOnly and SameSite flags", receipts, "")

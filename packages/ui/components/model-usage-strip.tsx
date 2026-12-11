@@ -201,13 +201,13 @@ function useModelUsage(events: RunEvent[], now: number): LiveModelUsage[] {
 const total = (models: LiveModelUsage[]) => models.reduce((sum, item) => sum + item.tokensUsed, 0).toLocaleString();
 
 /** During a run: one thin line above the browsers that opens into each model's figures. */
-export function ModelUsageBar({ events, now }: { events: RunEvent[]; now: number }) {
+export function ModelUsageBar({ events, now, recorded }: { events: RunEvent[]; now: number; recorded: boolean }) {
   const models = useModelUsage(events, now);
   const used = models.filter((item) => item.tokensUsed > 0).sort((a, b) => b.tokensUsed - a.tokensUsed);
   return (
     <details className="live-models-bar" data-crew-unit>
       <summary data-crew-skip>
-        <strong>{total(models)} tokens</strong>
+        <strong>{total(models)} {recorded ? "recorded tokens" : "tokens"}</strong>
         <span>{used.map((item) => <em key={item.id}>{item.model.split("/").pop()} <b>{item.tokensUsed.toLocaleString()}</b></em>)}</span>
         <small>Models</small>
       </summary>
@@ -217,12 +217,12 @@ export function ModelUsageBar({ events, now }: { events: RunEvent[]; now: number
 }
 
 /** After a run: what each model it called used. */
-export function ModelUsagePanel({ events }: { events: RunEvent[] }) {
+export function ModelUsagePanel({ events, recorded }: { events: RunEvent[]; recorded: boolean }) {
   const models = useModelUsage(events, 0).filter((item) => item.tokensUsed > 0);
   if (!models.length) return null;
   return (
     <section className="live-models-strip" aria-label="Model usage" data-crew-unit>
-      <div className="live-models-head"><strong>Model usage</strong><span>{total(models)} tokens</span></div>
+      <div className="live-models-head"><strong>Model usage</strong><span>{total(models)} {recorded ? "recorded tokens, none used now" : "tokens"}</span></div>
       <ModelGrid models={models} live={false} />
     </section>
   );

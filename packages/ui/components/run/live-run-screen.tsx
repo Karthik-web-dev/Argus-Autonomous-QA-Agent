@@ -48,7 +48,7 @@ export function LiveRunScreen({ session, run, now }: { session: RunSession; run:
   return (
     <div className="live-run">
       <h1 className="visually-hidden">Live run</h1>
-      <ModelUsageBar events={stream.events} now={now} />
+      <ModelUsageBar events={stream.events} now={now} recorded={Boolean(run.recorded)} />
       <div className="live-first" data-expanded={expanded || undefined}>
         <LivePanes stream={live} targets={targets} control={fullView} />
         <LiveStatus events={stream.events} doing={live.action?.rationale} onFindings={showFindings} />

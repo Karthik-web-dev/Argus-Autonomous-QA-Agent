@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import importlib
+import json
 import pkgutil
+import re
 from collections.abc import Sequence
 from pathlib import Path
 
-from argus_contracts.models import ElementCatalogEntry, Spec, TestCase
+from argus_contracts.models import ElementCatalogEntry, Spec, Step, TestCase
 
 from . import checks
 from .checks.common import Check
@@ -44,7 +46,6 @@ def generate(spec: Spec, elements: Sequence[ElementCatalogEntry] | None = None) 
     ``elements`` should be the current Explorer catalog. It defaults to the
     checked-in Conduit catalog to support offline use and reproducible demos.
     """
-    del spec  # The current check predicates are catalog-driven and deterministic.
     catalog = list(elements) if elements is not None else _fixture_catalog()
     generated: list[TestCase] = []
     for check in registered_checks():
@@ -52,7 +53,59 @@ def generate(spec: Spec, elements: Sequence[ElementCatalogEntry] | None = None) 
             continue
         for target in check.targets(catalog):
             generated.append(check.build(catalog, target))
+    generated.extend(threshold_cases(spec, catalog))
     return generated
+
+
+THRESHOLD_CHECK = "spec-threshold-message"
+# "a 'Free shipping unlocked!' banner ... once it is over $50": a quoted message promised
+# once an amount passes a threshold. Both orders of message and threshold are accepted.
+_AMOUNT = r"(?:over|above|more than|exceeds?|greater than|at least)\s+[$€£]\s?(\d+(?:[.,]\d+)?)"
+_QUOTE = r"['\"“‘]([^'\"”’]{4,80})['\"”’]"
+_THRESHOLD_CLAIMS = (re.compile(_QUOTE + r"[^.;]{0,120}?" + _AMOUNT, re.IGNORECASE),
+                     re.compile(_AMOUNT + r"[^.;]{0,120}?" + _QUOTE, re.IGNORECASE))
+
+
+def threshold_claims(text: str) -> list[tuple[float, str]]:
+    """(threshold, promised message) pairs stated in the description or its claims."""
+    found: dict[str, float] = {}
+    for index, pattern in enumerate(_THRESHOLD_CLAIMS):
+        for match in pattern.finditer(text):
+            message, amount = (match.group(1), match.group(2)) if index == 0 else (match.group(2), match.group(1))
+            found.setdefault(message.strip(), float(amount.replace(",", ".")))
+    return [(amount, message) for message, amount in found.items()]
+
+
+def threshold_cases(spec: Spec | None, elements: Sequence[ElementCatalogEntry]) -> list[TestCase]:
+    """Add items until the shown total passes a promised threshold, then expect the message.
+
+    Model-written journeys often stop below the threshold (one jar of honey is not $50),
+    so a claim like "free shipping over $50" was never really exercised."""
+    if spec is None:
+        return []
+    from .checks.common import _ADD_BUTTON
+
+    adders = [element for element in elements if element.visible and element.enabled
+              and element.role.casefold() == "button" and _ADD_BUTTON.search(element.name)]
+    if not adders:
+        return []
+    text = " ".join([spec.description, *(claim.statement for claim in spec.claims)])
+    cases = []
+    for amount, message in threshold_claims(text):
+        target = adders[0]
+        cases.append(TestCase(
+            id=f"playbook-{THRESHOLD_CHECK}-element-{target.id}-{len(cases)}",
+            journey="Promised message once a total passes a threshold",
+            description=f"Add items until the total is over {amount:g}, then expect {message!r}.",
+            steps=[Step(action="assert_threshold_message", locator=target.semantic_locator,
+                        value=json.dumps({"over": amount, "text": message,
+                                              "more": list(dict.fromkeys(other.semantic_locator for other in adders[1:8]
+                                                                     if other.semantic_locator != target.semantic_locator))}))],
+            expected=f"{message!r} is shown once the total is over {amount:g}.",
+            category="edge_case",
+            source="playbook",
+        ))
+    return cases
 
 
 class HeuristicPlaybookGenerator:

@@ -230,7 +230,7 @@ class Handler(BaseHTTPRequestHandler):
                 }
             self._send(200, stats)
         elif parsed.path == "/api/health":
-            self._send(200, {"ok": True})
+            self._send(200, {"ok": True, "bugs": [bug_id for bug_id in ALL_BUGS if BUGS.bug(bug_id)]})
         else:
             self._send(404, {"error": "Not found"})
 

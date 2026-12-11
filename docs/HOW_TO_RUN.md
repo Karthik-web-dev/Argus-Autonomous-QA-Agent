@@ -231,6 +231,38 @@ For real Chromium runs, the UI shows a live browser panel after submission. The 
 
 Set `ARGUS_API_TOKEN` in the API process environment to protect run and artifact endpoints with `Authorization: Bearer <token>`. `/health` remains public. For local Vite development, set the same value as `VITE_ARGUS_API_TOKEN`; for Docker Compose, provide both variables in the repository-root `.env`. Vite embeds its token in browser code, so this setting is for a local single-tenant demo, not a production secret.
 
+## Demo without internet (recorded runs)
+
+A recorded run is a full run on one of our apps. The browser, tests, Evidence Gate and reports are
+live; only the model's answers come from a file in `fixtures/replays/`. It needs no API keys, tokens
+or internet, and it is labelled "Recorded model responses" in the dashboard and the report.
+
+**Before the demo**, with internet and your model keys set, record the app once and check it:
+
+```powershell
+argus replay record demo-shop
+argus replay check demo-shop
+```
+
+Recording is a real run, so it uses tokens. It starts the app itself, so stop any copy that is already
+running. The apps are listed in `fixtures/replays/apps.json`: `demo-shop`, `demo-helpdesk`,
+`sample-realworld`, `temporal-rig` and `juice-shop`. Juice Shop is the exception: start it yourself
+with Docker first, and pull its image while you still have internet. Commit the new JSON file.
+
+**At the demo:**
+
+1. Start the app: `argus replay serve demo-shop`
+2. Start the API and the dashboard as described above.
+3. In the dashboard, choose **Recorded runs** in the side bar, then **Play**.
+
+If the app isn't running, or runs with other planted bugs, the dashboard says so and shows the command.
+`argus replay play demo-shop` does the same run from the command line; `--speed 0` skips the waits.
+
+**After changing a prompt, model call, check or app**, run `argus replay check`. It lists the answers
+that are missing or no longer used and the bugs that are no longer reported, and exits with 1 if an
+answer is missing. A recorded run never asks a real model: a missing answer makes that agent use its
+fallback. `argus replay record demo-shop --missing` asks the model only for what is missing.
+
 ## Run checks
 
 ```sh

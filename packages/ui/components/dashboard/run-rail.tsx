@@ -4,9 +4,10 @@ import { hostName, isFinished, runOutcome, type RunSummary } from "@/lib/run-mod
 import type { RunSession } from "@/lib/use-run-session";
 
 /** The runs list. Collapsed, it is a narrow strip that still shows and opens every run. */
-export function RunRail({ session, onNew, onDelete, collapsed, onToggle }: {
+export function RunRail({ session, onNew, onReplay, onDelete, collapsed, onToggle }: {
   session: RunSession;
   onNew: () => void;
+  onReplay: () => void;
   onDelete: (run: RunSummary) => void;
   collapsed: boolean;
   onToggle: () => void;
@@ -29,14 +30,14 @@ export function RunRail({ session, onNew, onDelete, collapsed, onToggle }: {
             <li key={run.run_id}>
               <button type="button" className="rail-run" title={collapsed ? `${hostName(run.target_url)} · ${outcome.label} · ${when}` : undefined} aria-current={current ? "page" : undefined} onClick={() => void session.open(run)}>
                 <StatusDot tone={outcome.tone} live={!isFinished(run.status)} />
-                <span><strong>{hostName(run.target_url)}</strong><small>{outcome.label} · {when}</small></span>
+                <span><strong>{hostName(run.target_url)}</strong><small>{outcome.label}{run.recorded ? " · recorded" : ""} · {when}</small></span>
               </button>
               <button type="button" className="rail-delete" aria-label={`Delete the run on ${hostName(run.target_url)}`} onClick={() => onDelete(run)}>×</button>
             </li>
           );
         })}
       </ul>
-      <a className="rail-link" href="/replay">Sample replay</a>
+      <button type="button" className="rail-link" aria-haspopup="dialog" onClick={onReplay}>Recorded runs</button>
       <AccountRow />
     </nav>
   );

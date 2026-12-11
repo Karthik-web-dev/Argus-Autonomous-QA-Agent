@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import math
 import re
 import unicodedata
@@ -43,6 +44,16 @@ _PROTECTED_PATH = re.compile(
     r"/(account|accounts|dashboard|settings|profile|admin|billing|orders|my[-_][\w-]+|me)(?:/|$)",
     re.IGNORECASE,
 )
+
+
+_THRESHOLD_MAX_ADDS = 20
+_TOTAL = re.compile(r"\b(?:sub)?total\b[^\d\n$€£]{0,24}[$€£]\s?(\d[\d,]*(?:\.\d+)?)", re.IGNORECASE)
+
+
+async def _shown_total(page: Page) -> float | None:
+    """The largest amount labelled as a total or subtotal on the page."""
+    amounts = [float(value.replace(",", "")) for value in _TOTAL.findall(await page.locator("body").inner_text())]
+    return max(amounts) if amounts else None
 
 
 class TestStepInconclusive(RuntimeError):
@@ -780,7 +791,7 @@ async def _point_at_link(page: Page, url: str) -> None:
 
 
 def _step_element(page: Page, step: Step):
-    if step.action in {"click", "double_click", "assert_double_submit", "assert_empty_action_rejected", "assert_input_rejected", "assert_inputs_kept", "assert_all_errors_shown", "assert_optional_submits", "assert_draft_kept", "assert_sort_order", "assert_sort_repeatable", "assert_pages_distinct", "assert_filter_resets_page", "assert_stale_row_action", "assert_offline_feedback", "assert_mobile_layout", "assert_back_mid_flow", "assert_refresh_mid_flow", "fill", "type_text", "hover", "press", "assert_invalid", "assert_password_masked", "assert_value_length", "assert_numeric_value", "assert_input_value", "assert_sort_stability", "assert_numeric_boundary", "assert_control_responds", "assert_single_submit", "assert_keyboard_operable", "assert_row_identity"} and step.locator:
+    if step.action in {"click", "double_click", "assert_double_submit", "assert_empty_action_rejected", "assert_input_rejected", "assert_inputs_kept", "assert_all_errors_shown", "assert_optional_submits", "assert_draft_kept", "assert_sort_order", "assert_sort_repeatable", "assert_pages_distinct", "assert_filter_resets_page", "assert_stale_row_action", "assert_offline_feedback", "assert_mobile_layout", "assert_back_mid_flow", "assert_refresh_mid_flow", "fill", "type_text", "hover", "press", "assert_invalid", "assert_password_masked", "assert_value_length", "assert_numeric_value", "assert_input_value", "assert_sort_stability", "assert_numeric_boundary", "assert_control_responds", "assert_single_submit", "assert_keyboard_operable", "assert_row_identity", "assert_threshold_message"} and step.locator:
         return _semantic_locator(page, step.locator)
     if step.action == "assert":
         return _assert_target(page, step)
@@ -1237,6 +1248,31 @@ async def _run_step(page: Page, step: Step, *, cdp_session: CDPSession | None = 
         raise AssertionError(
             f"{_locator_name(step.locator)!r} accepted {entered!r}: {method} {url} returned HTTP {status} "
             "and no error was shown")
+    elif step.action == "assert_threshold_message":
+        # A promised message once a total passes a threshold: add items until it does.
+        goal = json.loads(step.value or "{}")
+        over, message = float(goal.get("over", 0)), str(goal.get("text", ""))
+        # Other products' add buttons too: a total that ignores quantity (itself a bug)
+        # still passes the threshold once enough different items are in the basket.
+        adders = [step.locator, *goal.get("more", [])]
+        total = await _shown_total(page)
+        for _ in range(_THRESHOLD_MAX_ADDS):
+            if total is not None and total > over:
+                break
+            before = total
+            await _semantic_locator(page, adders[0]).click(timeout=step.timeout_ms)
+            await asyncio.sleep(0.35)
+            total = await _shown_total(page)
+            if total == before and len(adders) > 1:
+                adders = adders[1:] + adders[:1]
+        if total is None:
+            raise TestStepInconclusive("The page shows no total to compare with the threshold.")
+        if total <= over:
+            raise TestStepInconclusive(f"The total only reached {total:.2f}, not over {over:g}.")
+        with suppress(PlaywrightTimeoutError):
+            await page.get_by_text(message, exact=False).first.wait_for(state="visible", timeout=2500)
+            return
+        raise AssertionError(f"The total is {total:.2f}, over {over:g}, but {message!r} is not shown.")
     elif step.action == "assert_text_preserved":
         # Text was just saved (fill + submit before this step). It must come back exactly,
         # right away or after a reload. The first word is a plain-ASCII marker: if it shows

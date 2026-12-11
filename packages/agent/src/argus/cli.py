@@ -4,6 +4,8 @@ import asyncio
 import json
 import re
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -19,6 +21,11 @@ app = typer.Typer(
     help="Explore web applications and collect reproducible QA evidence.",
     no_args_is_help=True,
 )
+
+
+replay_app = typer.Typer(help="Full runs with recorded model answers: no API keys or internet needed.",
+                         no_args_is_help=True)
+app.add_typer(replay_app, name="replay")
 
 
 def _run(url: str | None, spec: str | None, output: Path,
@@ -404,3 +411,92 @@ def coverage(
             f"[bold]{metric.name}[/bold]: {metric.covered}/{metric.total} "
             f"({metric.ratio:.1%}, {metric.denominator_source})"
         )
+
+def _say(text: str) -> None:
+    typer.echo(_console_safe(text))
+
+
+@contextmanager
+def _clear_errors() -> Iterator[None]:
+    from argus.recorded.runs import RecordedRunError
+
+    try:
+        yield
+    except RecordedRunError as exc:
+        typer.echo(_console_safe(str(exc)), err=True)
+        raise typer.Exit(2) from exc
+
+
+@replay_app.command("serve")
+def replay_serve(name: str = typer.Argument(..., help="App to start, for example demo-shop")) -> None:
+    """Start an app the way its recording needs it. Stop it with Ctrl+C."""
+    from argus.recorded.runs import get_app, serve_app
+
+    with _clear_errors():
+        target = get_app(name)
+        with serve_app(target) as process:
+            _say(f"{target.title} is running at {target.url}. Press Ctrl+C to stop it.")
+            if process is not None:
+                with suppress(KeyboardInterrupt):
+                    process.wait()
+
+
+@replay_app.command("record")
+def replay_record(
+    name: str = typer.Argument(..., help="App to record, for example demo-shop"),
+    missing: bool = typer.Option(False, "--missing", help="Ask the model only for answers the recording lacks"),
+    output: Path = typer.Option(settings.artifact_dir, help="Directory for run evidence"),  # noqa: B008
+) -> None:
+    """Do one real run and save the model's answers. This uses your API keys and tokens."""
+    from argus.recorded.runs import record
+
+    with _clear_errors():
+        path, tape = record(name, output, missing_only=missing)
+    tokens = sum(call["total_tokens"] for call in tape.calls)
+    _say(f"Saved {path}: {len(tape.calls)} model calls, {tokens:,} tokens, "
+         f"{len(tape.header['bugs_reported'])} bugs reported.")
+    if tape.failures():
+        _say(f"{tape.failures()} answers are missing because the model call failed. "
+             f"Ask for them again with: argus replay record {name} --missing")
+
+
+@replay_app.command("play")
+def replay_play(
+    name: str = typer.Argument(..., help="Recorded app to run, for example demo-shop"),
+    speed: float = typer.Option(1.0, "--speed", min=0, help="1 = wait as long as the model did, 0 = do not wait"),
+    output: Path = typer.Option(settings.artifact_dir, help="Directory for run evidence"),  # noqa: B008
+) -> None:
+    """Start the app, do a full run from its recording, and stop the app."""
+    from argus.recorded.runs import check
+
+    with _clear_errors():
+        result = check(name, speed=speed, output=output)
+    _say(f"Run finished in {result.seconds:.0f} s. {len(result.missing)} answers were missing.")
+
+
+@replay_app.command("check")
+def replay_check(
+    names: list[str] | None = typer.Argument(None, help="Apps to check (default: every recording)"),  # noqa: B008
+) -> None:
+    """Play recordings without waiting and list what is out of date. Exit code 1 = answers are missing."""
+    from argus.recorded.runs import check, load_apps, tape_path
+
+    chosen = names or [name for name, target in load_apps().items() if target.script and tape_path(name).is_file()]
+    if not chosen:
+        _say("There are no recordings to check yet. Make one with: argus replay record demo-shop")
+        return
+    failed = False
+    for name in chosen:
+        with _clear_errors():
+            result = check(name)
+        failed = failed or bool(result.missing)
+        _say(f"{name}: {'OUT OF DATE' if result.missing else 'OK'}, {result.seconds:.0f} s, "
+             f"{len(result.missing)} missing, {len(result.unused)} unused, {result.near_matches} matched loosely")
+        for title, items in (("No answer for", result.missing), ("Never asked", result.unused),
+                             ("Changed since recording", result.changed), ("Bug no longer reported", result.lost_bugs),
+                             ("New bug reported", result.new_bugs)):
+            for item in items:
+                _say(f"  {title}: {item}")
+        if result.missing:
+            _say(f"  Fix it with: argus replay record {name} --missing")
+    raise typer.Exit(1 if failed else 0)

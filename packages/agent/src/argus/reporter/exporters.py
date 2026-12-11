@@ -23,6 +23,7 @@ from xml.etree import ElementTree as ET
 
 from argus_contracts.models import BugReport, TestCase, TestResult
 
+from argus.recorded.runs import recorded_marker
 from argus.reporter.plain_language import describe_step
 
 #: Section headings every Markdown report has, in this order.
@@ -71,9 +72,11 @@ def report_markdown(report: BugReport, *, target_url: str = "", heading: str = "
     return "\n".join(lines) + "\n"
 
 
-def reports_markdown(reports: Sequence[BugReport], *, target_url: str, run_id: str) -> str:
+def reports_markdown(reports: Sequence[BugReport], *, target_url: str, run_id: str, note: str = "") -> str:
     header = [f"# Argus bug report: {target_url}", "",
               f"Run `{run_id}`, generated {_now()}. {len(reports)} bug(s) found.", ""]
+    if note:
+        header += [f"_{note}_", ""]
     if not reports:
         header.append("No bug passed the Evidence Gate in this run.")
     return "\n".join(header) + "\n" + "\n".join(
@@ -170,6 +173,8 @@ def write_exports(reports: Sequence[BugReport], reports_dir: Path, *, target_url
     """Write every export for a run. The PDF is rendered by ``reporter.document``."""
     reports_dir.mkdir(parents=True, exist_ok=True)
     written: dict[str, Path] = {}
+    marker = recorded_marker(reports_dir.parent)
+    note = f"Recorded model responses from {marker['recorded_at'][:10]}. The browser tests ran live." if marker else ""
 
     def put(key: str, path: Path, text: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -179,7 +184,7 @@ def write_exports(reports: Sequence[BugReport], reports_dir: Path, *, target_url
     put("json", reports_dir / "bug_reports.json",
         json.dumps([item.model_dump(mode="json") for item in reports], indent=2) + "\n")
     put("markdown", reports_dir / "bug_reports.md",
-        reports_markdown(reports, target_url=target_url, run_id=run_id))
+        reports_markdown(reports, target_url=target_url, run_id=run_id, note=note))
     issues = reports_dir / "github_issues"
     for stale in issues.glob("*.md") if issues.is_dir() else ():
         stale.unlink()
@@ -191,7 +196,7 @@ def write_exports(reports: Sequence[BugReport], reports_dir: Path, *, target_url
     from argus.reporter.document import build_report_html
 
     put("html", reports_dir / "bug_report.html",
-        build_report_html(list(reports), target_url=target_url, run_id=run_id))
+        build_report_html(list(reports), target_url=target_url, run_id=run_id, note=note))
     return written
 
 
