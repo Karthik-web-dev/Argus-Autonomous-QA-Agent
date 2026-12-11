@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,6 +19,8 @@ from argus_contracts.models import (
 
 from argus.reporter.severity import Severity, confidence_score, severity_for
 from argus.safety.untrusted import UNTRUSTED_NOTICE, wrap_untrusted
+
+logger = logging.getLogger(__name__)
 
 REPORT_NARRATIVE_SCHEMA: dict[str, Any] = {
     "title": "argus_report_narrative",
@@ -143,6 +146,12 @@ async def build_report(
             max_tokens=384,
         )
         title, summary = narrative["title"].strip(), narrative["summary"].strip()
+        receipts = _receipt_text(evidence)
+        if not all(_claim_supported(claim, receipts, finding.symptom_signature) for claim in (title, summary)):
+            # A wording problem must not drop a reproduced finding: use the receipt-derived text.
+            logger.info("Report narrative for %s is not supported by its receipts; using the plain one", finding.id)
+            title = _fallback_title(finding, evidence)
+            summary = finding.actual or evidence.actual or finding.symptom_signature
 
     actual = finding.actual or evidence.actual
     report = BugReport(
@@ -257,6 +266,9 @@ def _receipt_text(evidence: Evidence) -> str:
         evidence.expected,
         evidence.dom_snapshot_after or "",
         *(event.url + " " + event.method + " " + str(event.status or "") for event in evidence.network),
+        *(f"{name}: {value}" for event in evidence.network for name, value in (event.response_headers or {}).items()),
+        *(f"cookie {cookie.name} session HttpOnly={cookie.http_only} Secure={cookie.secure} SameSite={cookie.same_site}"
+          for event in evidence.network for cookie in event.set_cookies),
         *(event.message for event in evidence.console),
         *evidence.screenshots,
     ]

@@ -19,3 +19,7 @@ benchmarks/runs/*
 !benchmarks/runs/.gitkeep
 docs/landing-qa/reference-slice-*.png
 .DS_Store
+/packages/ui-omniagent/
+/docs/paper/
+/docs/implementation-dossier.md
+/Student_Project_Log_Book.md

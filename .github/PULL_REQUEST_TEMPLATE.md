@@ -14,6 +14,7 @@ Closes #
 - [ ] `argus --stubs` remains working
 - [ ] Shared contracts and emitted events remain valid
 - [ ] Documentation updated where needed
+- [ ] Added a model call, prompt, check or planted bug? Ran `argus replay check`
 - [ ] No secrets or generated run artifacts included
 
 ## Review

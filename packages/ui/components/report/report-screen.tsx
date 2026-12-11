@@ -27,6 +27,7 @@ export function ReportScreen({ session, run, elapsed }: { session: RunSession; r
   const report = data?.reports.find((item) => item.id === selected?.id);
   const results = detail?.summary?.test_results ?? [];
   const coverage = coveragePercent(detail);
+  const recorded = (detail ?? run).recorded;
   const empty = status === "completed" ? "No bugs found in this run." : finished ? "Nothing was found before the run ended." : undefined;
 
   return (
@@ -36,6 +37,11 @@ export function ReportScreen({ session, run, elapsed }: { session: RunSession; r
       </header>
       {status === "failed" && <div className="notice error" role="alert"><p><strong>This run failed.</strong> {detail?.error ?? stream.error ?? "The API gave no reason."}</p></div>}
       {status === "cancelled" && <div className="notice"><p><strong>This run was stopped.</strong> The results below cover only what finished before that.</p></div>}
+
+      {recorded && (
+        <div className="notice"><p><strong>Recorded model responses</strong> from {new Date(recorded.recorded_at).toLocaleDateString([], { dateStyle: "medium" })}. The browser tests ran live.
+          {recorded.missing.length > 0 && ` ${recorded.missing.length} model ${recorded.missing.length === 1 ? "answer was" : "answers were"} not in the recording.`}</p></div>
+      )}
 
       <dl className="metrics" data-crew-unit>
         <div><dt>{detail?.summary?.bugs_found?.length ? "Bugs reported" : "Findings"}</dt><dd data-tone={findings.length ? "coral" : undefined}>{findings.length}</dd></div>
@@ -67,7 +73,7 @@ export function ReportScreen({ session, run, elapsed }: { session: RunSession; r
           {tab === "tests" ? <TestsPanelContainer runId={run.run_id} live /> : <CoveragePanel runId={run.run_id} live />}
         </div>
       </section>
-      <ModelUsagePanel events={stream.events} />
+      <ModelUsagePanel events={stream.events} recorded={Boolean(recorded)} />
     </div>
   );
 }

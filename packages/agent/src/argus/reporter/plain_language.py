@@ -45,6 +45,7 @@ _CHECK_PHRASES = {
     "assert_keyboard_operable": "Reach it with the keyboard, press Enter and confirm it works like a click",
     "assert_refresh_consistent": "Reload the page twice and confirm the list shows the same items in the same order",
     "assert_row_identity": "Sort the list and confirm each row keeps its own links and buttons",
+    "assert_threshold_message": "Add items until the total passes the promised threshold, then look for the promised message",
     "assert_session_invalidated": "Sign out, reuse the old session, and confirm you are signed out",
 }
 

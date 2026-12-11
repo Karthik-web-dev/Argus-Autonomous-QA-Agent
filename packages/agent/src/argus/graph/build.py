@@ -11,6 +11,7 @@ import logging
 import time
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import nullcontext
 from itertools import pairwise
 from pathlib import Path
 from typing import Annotated, Any, TypedDict
@@ -634,8 +635,10 @@ def run_supervisor(
     and an API key), each run is traced with its run id and worker count as metadata.
     """
     from langgraph.checkpoint.sqlite import SqliteSaver
+    from langsmith import tracing_context
 
     from argus.models import BudgetExceeded
+    from argus.recorded.tape import get_run_tape
     from argus.safety.budget import (
         BudgetKillSwitch,
         BudgetManager,
@@ -656,17 +659,20 @@ def run_supervisor(
     # Wall-clock run time for the dashboard (a resumed run counts from the resume).
     run_started_at = time.monotonic()
 
+    tape = get_run_tape(run_id)
+    recorded_models = tape.model_settings() if tape is not None and tape.playing else None
     owns_budget = get_run_budget(run_id) is None
     budget_manager = get_run_budget(run_id) or register_run_budget(
         run_id,
         BudgetManager(
             run_id=run_id,
-            policy=BudgetPolicy.from_env(),
+            policy=tape.budget_policy() if recorded_models is not None else BudgetPolicy.from_env(),
             event_bus=components["event_bus"],
             layout=layout,
         ),
     )
-    budget_manager.seed_models()
+    if recorded_models is None:
+        budget_manager.seed_models()
     owns_credentials = get_run_credentials(run_id) is None
     if owns_credentials:
         register_run_credentials(run_id, CredentialStore.from_env())
@@ -696,7 +702,7 @@ def run_supervisor(
             "output_dir": str(root),
             "explicit_journeys": [case.model_dump(mode="json") for case in (journeys or [])],
         }
-        initial_models = configured_model_specs()
+        initial_models = configured_model_specs(recorded_models)
         components["event_bus"].emit(RunEvent(
             id=uuid4().hex, run_id=run_id, agent="supervisor", correlation_id=run_id,
             type="run_started", payload={
@@ -720,7 +726,9 @@ def run_supervisor(
                 "metadata": {"argus_run_id": run_id, "target_url": target_url, "test_workers": workers},
             }
             try:
-                result = graph.invoke(initial_state, config)
+                # Playing a recording sends nothing out, so it is not traced either.
+                with tracing_context(enabled=False) if recorded_models is not None else nullcontext():
+                    result = graph.invoke(initial_state, config)
             except (BudgetKillSwitch, BudgetExceeded) as exc:
                 snapshot = graph.get_state(config)
                 result = dict(snapshot.values) if snapshot and snapshot.values else dict(initial_state or {})

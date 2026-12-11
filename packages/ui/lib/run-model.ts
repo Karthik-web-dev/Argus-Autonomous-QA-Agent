@@ -10,6 +10,8 @@ export interface RunSummary {
   status: string;
   error?: string | null;
   created_at: string;
+  /** Set when the model answers came from a recording; `missing` lists those it lacked. */
+  recorded?: { name: string; recorded_at: string; missing: string[] } | null;
 }
 
 export interface RunDetail extends RunSummary {

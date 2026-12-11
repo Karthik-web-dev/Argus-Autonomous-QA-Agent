@@ -1,0 +1,37 @@
+{
+  "apps": {
+    "demo-shop": {
+      "title": "Demo shop",
+      "url": "http://localhost:3101",
+      "script": "apps/demo-shop/app.py",
+      "bugs": "DEMO",
+      "spec": "A small grocery shop. Shoppers browse and search products, add items to a basket whose total reflects quantities, see a 'Free shipping unlocked!' banner in the basket once it is over $50, apply the coupon SAVE10 (unknown codes are refused with a message), save a non-empty basket for later, follow the header links, and check out with a required full name and email to place an order."
+    },
+    "demo-helpdesk": {
+      "title": "Demo helpdesk",
+      "url": "http://localhost:3102",
+      "script": "apps/demo-helpdesk/app.py",
+      "bugs": "DEMO",
+      "spec": "A support helpdesk. People search and page through tickets, open a new ticket with a subject (up to 120 characters) and their email and get a confirmation with the ticket number, sign in with a password, read popular help articles on the home page, and see their account page only when signed in."
+    },
+    "sample-realworld": {
+      "title": "Workbench (RealWorld sample)",
+      "url": "http://localhost:3100",
+      "script": "apps/sample-realworld/app.py",
+      "bugs": "DEMO",
+      "spec": "Workbench is a story-sharing site. Visitors browse a paginated feed of stories (5 per page), filter by topic, and open a story to read it and its comments. People can sign up with a username, a valid email and a password of at least 8 characters, and sign in. Signed-in or not, a person can write a story (a title is required), edit a story, delete it, post comments, and favorite stories; counts update right away. Closing the editor with unsaved changes asks before discarding them."
+    },
+    "temporal-rig": {
+      "title": "Temporal rig",
+      "url": "http://localhost:3200/oracle_rig.html",
+      "script": "apps/temporal-rig/serve.py",
+      "spec": "A page of small widgets. 'Load report' shows a spinner that stops when the report is ready. Saving a draft shows 'Draft saved'. 'Show details' opens and closes a section, 'Open settings' opens a dialog, 'Actions' opens a menu, and FAQ questions expand to show their answers. All of them can be used with the keyboard and a screen reader."
+    },
+    "juice-shop": {
+      "title": "OWASP Juice Shop",
+      "url": "http://localhost:3400",
+      "command": "docker run --rm -p 3400:3000 bkimminich/juice-shop",
+      "spec": "An online juice shop. Visitors browse and search products, open a product to see its description and reviews, register with an email and password, sign in, add products to their basket, and send customer feedback with a rating. The basket and order history are only for signed-in customers."
+    }
+  }
+}

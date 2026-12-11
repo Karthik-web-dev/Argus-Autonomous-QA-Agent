@@ -30,6 +30,8 @@ export interface RunSession {
   clearError: () => void;
   busy: { starting: boolean; stopping: boolean; deleting: boolean; downloading: DownloadKind | null };
   start: (url: string, spec: string, mode: RunMode) => Promise<void>;
+  /** Start a run from recorded model answers; resolves to what went wrong, or null. */
+  play: (name: string) => Promise<string | null>;
   open: (run: RunSummary) => Promise<void>;
   stop: () => Promise<void>;
   remove: (run: RunSummary) => Promise<boolean>;
@@ -126,6 +128,25 @@ export function useRunSession(): RunSession {
     }
   }
 
+  async function play(name: string): Promise<string | null> {
+    setStarting(true);
+    try {
+      const response = await apiFetch(`/replays/${encodeURIComponent(name)}/runs`, { method: "POST" });
+      const data = (await response.json()) as { run_id?: string; target_url?: string; spec?: string; detail?: unknown };
+      if (!response.ok || !data.run_id) return typeof data.detail === "string" ? data.detail : `The run could not start (${response.status}).`;
+      const now = new Date().toISOString();
+      const created: RunSummary = { run_id: data.run_id, target_url: data.target_url ?? "", spec: data.spec ?? "", status: "queued", created_at: now, recorded: { name, recorded_at: now, missing: [] } };
+      setRuns((current) => [created, ...current]);
+      select(created);
+      setScreen("live");
+      return null;
+    } catch (reason) {
+      return errorMessage(reason, "The run could not start.");
+    } finally {
+      setStarting(false);
+    }
+  }
+
   async function open(next: RunSummary) {
     select(next);
     setScreen(isFinished(next.status) ? "report" : "live");
@@ -199,6 +220,6 @@ export function useRunSession(): RunSession {
     reportsReady: Boolean(detail?.artifacts?.some((artifact) => artifact.path === "reports/bug_reports.json")),
     clearError: () => setError(""),
     busy: { starting, deleting, downloading, stopping: stoppingId !== null && stoppingId === runId },
-    start, open, stop, remove, download,
+    start, play, open, stop, remove, download,
   };
 }

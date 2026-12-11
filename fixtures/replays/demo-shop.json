@@ -1,0 +1,1192 @@
+{
+ "format": 1,
+ "app": "demo-shop",
+ "title": "Demo shop",
+ "target_url": "http://localhost:3101",
+ "spec": "A small grocery shop. Shoppers browse and search products, add items to a basket whose total reflects quantities, see a 'Free shipping unlocked!' banner in the basket once it is over $50, apply the coupon SAVE10 (unknown codes are refused with a message), save a non-empty basket for later, follow the header links, and check out with a required full name and email to place an order.",
+ "recorded_at": "2026-12-10T13:22:16+00:00",
+ "commit": "ed86bd7",
+ "seconds": 458.0,
+ "bugs_on": [
+  "SH-01",
+  "SH-02",
+  "SH-03",
+  "SH-04",
+  "SH-05",
+  "SH-06",
+  "SH-07",
+  "SH-08",
+  "SH-09",
+  "SH-10",
+  "SH-11",
+  "SH-12",
+  "SH-13",
+  "SH-14",
+  "SH-15",
+  "SH-16",
+  "SH-17",
+  "SH-18",
+  "SH-19",
+  "SH-20",
+  "SH-21",
+  "SH-22",
+  "SH-23",
+  "SH-24",
+  "SH-25"
+ ],
+ "bugs_reported": [
+  {
+   "id": "report-finding-1a074f1fd3845fb4f1683779",
+   "title": "A file is missing (HTTP 404): sourdough-loaf.png"
+  },
+  {
+   "id": "report-finding-9fbd200373a5b3fa06bdccc3",
+   "title": "A total does not equal the sum of its line items (/api/cart)"
+  },
+  {
+   "id": "report-finding-abfec99e0d75b5dd182b1a58",
+   "title": "Expected \"Products\" did not appear"
+  },
+  {
+   "id": "report-finding-94e7012f1f1fc5f575f2d891",
+   "title": "The page says it worked, but POST /api/orders failed (HTTP 500)"
+  },
+  {
+   "id": "report-finding-5fa356c180c5195b62b644ec",
+   "title": "Expected \"Full name is required\" did not appear"
+  },
+  {
+   "id": "report-finding-b02e89a3685e7f61e27ab707",
+   "title": "Broken link: /deals returns HTTP 404"
+  },
+  {
+   "id": "report-finding-9ce86d3269cb6499bdb66403",
+   "title": "A private page opens without signing in"
+  },
+  {
+   "id": "report-finding-2738a97c1615a04739fd583d",
+   "title": "Searching with no matches shows no \"nothing found\" message"
+  },
+  {
+   "id": "report-finding-33fc7ffff94e452f2cd02110",
+   "title": "Server error (HTTP 500) when loading /api/products with a quote in the input"
+  },
+  {
+   "id": "report-finding-431b3f203f41c9bef26b16db",
+   "title": "Server error (HTTP 500) when loading /api/products with a % sign in the input"
+  },
+  {
+   "id": "report-finding-0daa268387fcf1452c1e984c",
+   "title": "Typed text is run as code (cross-site scripting risk)"
+  },
+  {
+   "id": "report-finding-490bd917b623af9166e4e3ec",
+   "title": "Browser error: JavaScript dialog: alert"
+  },
+  {
+   "id": "report-finding-c3420210c9d0de347f65b772",
+   "title": "Double-clicking submits the same action twice"
+  },
+  {
+   "id": "report-finding-dd2651f0f9728a14880f3a0c",
+   "title": "A page is empty instead of explaining the problem"
+  },
+  {
+   "id": "report-finding-a54d416241eb89b2f04ea164",
+   "title": "Form input was not preserved after back/forward navigation"
+  },
+  {
+   "id": "report-finding-57272a36501535171d00618a",
+   "title": "Request accepted when it should have been refused (HTTP 200) when submitting to //localhost:3101/api/cart"
+  },
+  {
+   "id": "report-finding-4c6f5b060727095f1c52916f",
+   "title": "\"Save basket for later\" works even when there is nothing to act on"
+  },
+  {
+   "id": "report-finding-9ad099047c2205df1c64860a",
+   "title": "Pressing Enter from the keyboard did not submit the form"
+  },
+  {
+   "id": "report-finding-122648d9690a63340ae58fdd",
+   "title": "One action sends POST http://localhost:3101/api/orders 2 times"
+  },
+  {
+   "id": "report-finding-db52c8a355eaf3171c8d2806",
+   "title": "Asking for 500 items returned HTTP 500: GET http://localhost:3101/api/products?limit=500"
+  },
+  {
+   "id": "report-finding-b34e8e1d858a7f6330c7aba4",
+   "title": "id 'bulk-product' is used by 2 elements (p, select); the label 'Product' points to the p,"
+  },
+  {
+   "id": "report-finding-5dd757054d668b591e8d938a",
+   "title": "New browser error after test input: Cannot read properties of undefined (reading 'percent'"
+  },
+  {
+   "id": "report-finding-08985e02066b8bb9ca4dfe4d",
+   "title": "Request accepted when it should have been refused (HTTP 201) when submitting to //localhost:3101/api/newsletter"
+  },
+  {
+   "id": "report-finding-f40c509cdf8297a000977113",
+   "title": "The \"full name\" field accepts empty input"
+  }
+ ],
+ "models": {
+  "cheap": {
+   "provider": "nvidia_nim",
+   "model": "minimaxai/minimax-m3.1-flash"
+  },
+  "strong_alt": {
+   "provider": "nvidia_nim",
+   "model": "nvidia/nemotron-3.5-lightning-30b-a3b"
+  }
+ },
+ "explorer_tier": "cheap",
+ "max_tokens": 100000,
+ "settings": {
+  "browser": "chromium",
+  "playbook_max_cases": 100,
+  "playbook_max_targets_per_check": 2,
+  "allow_destructive": false
+ },
+ "fingerprint": {
+  "app": "abceeb91f0b35d45",
+  "prompts": "def5246a34c255df",
+  "checks": "8fbd879d7c5ef75b"
+ },
+ "calls": [
+  {
+   "purpose": "spec parser",
+   "tier": "cheap",
+   "provider": "groq",
+   "model": "qwen/qwen3.8-27b",
+   "seconds": 54.77,
+   "prompt_tokens": 1082,
+   "completion_tokens": 3470,
+   "total_tokens": 4552,
+   "answers": [
+    {
+     "key": "28386bbe5fc99f951d7c",
+     "label": "## Product description A small grocery shop. Shoppers browse and search products",
+     "answer": {
+      "description": "A small grocery shop where shoppers can browse and search products, manage a basket with quantity-based totals, unlock free shipping over $50, apply the SAVE10 coupon, save baskets for later, navigate via header links, and check out with required full name and email.",
+      "journeys": [
+       {
+        "id": "browse-search-products",
+        "journey": "Browse and search products",
+        "description": "Shoppers can browse the product catalog and use search to find specific items.",
+        "steps": [
+         {
+          "action": "goto",
+          "locator": "/",
+          "value": null
+         },
+         {
+          "action": "assert",
+          "locator": "",
+          "value": "Search"
+         },
+         {
+          "action": "fill",
+          "locator": "input[type='search']",
+          "value": "milk"
+         },
+         {
+          "action": "press",
+          "locator": "input[type='search']",
+          "value": "Enter"
+         },
+         {
+          "action": "assert",
+          "locator": "",
+          "value": "Milk"
+         }
+        ],
+        "expected": "Product list updates to show items matching the search query.",
+        "claim_ids": [
+         "browse-search-products"
+        ],
+        "category": "journey",
+        "source": "spec"
+       },
+       {
+        "id": "add-to-basket-quantity-total",
+        "journey": "Add items to basket and verify total reflects quantities",
+        "description": "Shoppers add products to the basket, adjust quantities, and verify the total updates correctly.",
+        "steps": [
+         {
+          "action": "goto",
+          "locator": "/",
+          "value": null
+         },
+         {
+          "action": "click",
+          "locator": "button:has-text('Add to Basket')",
+          "value": null
+         },
+         {
+          "action": "click",
+          "locator": "button:has-text('Add to Basket')",
+          "value": null
+         },
+         {
+          "action": "click",
+          "locator": "a:has-text('Basket')",
+          "value": null
+         },
+         {
+          "action": "assert",
+          "locator": "",
+          "value": "Total: $9.00"
+         }
+        ],
+        "expected": "Basket total reflects the sum of item prices multiplied by quantities.",
+        "claim_ids": [
+         "basket-total-quantities"
+        ],
+        "category": "journey",
+        "source": "spec"
+       },
+       {
+        "id": "free-shipping-banner",
+        "journey": "See free shipping banner when basket exceeds $50",
+        "description": "When the basket total is over $50, a 'Free shipping unlocked!' banner is displayed.",
+        "steps": [
+         {
+          "action": "goto",
+          "locator": "/",
+          "value": null
+         },
+         {
+          "action": "click",
+          "locator": "button:has-text('Add to Basket')",
+          "value": null
+         },
+         {
+          "action": "click",
+          "locator": "a:has-text('Basket')",
+          "value": null
+         },
+         {
+          "action": "assert",
+          "locator": "",
+          "value": "Free shipping unlocked!"
+         }
+        ],
+        "expected": "Banner 'Free shipping unlocked!' is visible when total > $50.",
+        "claim_ids": [
+         "free-shipping-banner"
+        ],
+        "category": "journey",
+        "source": "spec"
+       },
+       {
+        "id": "apply-coupon-save10",
+        "journey": "Apply valid coupon SAVE10",
+        "description": "Shoppers can apply the coupon code SAVE10 to receive a discount.",
+        "steps": [
+         {
+          "action": "goto",
+          "locator": "/basket",
+          "value": null
+         },
+         {
+          "action": "fill",
+          "locator": "input[placeholder='Coupon code']",
+          "value": "SAVE10"
+         },
+         {
+          "action": "click",
+          "locator": "button:has-text('Apply')",
+          "value": null
+         },
+         {
+          "action": "assert",
+          "locator": "",
+          "value": "Coupon applied"
+         }
+        ],
+        "expected": "Coupon SAVE10 is accepted and discount is applied.",
+        "claim_ids": [
+         "coupon-save10-valid"
+        ],
+        "category": "journey",
+        "source": "spec"
+       },
+       {
+        "id": "apply-coupon-invalid",
+        "journey": "Apply unknown coupon code",
+        "description": "Unknown coupon codes are refused with an error message.",
+        "steps": [
+         {
+          "action": "goto",
+          "locator": "/basket",
+          "value": null
+         },
+         {
+          "action": "fill",
+          "locator": "input[placeholder='Coupon code']",
+          "value": "INVALIDCODE"
+         },
+         {
+          "action": "click",
+          "locator": "button:has-text('Apply')",
+          "value": null
+         },
+         {
+          "action": "assert",
+          "locator": "",
+          "value": "Invalid coupon code"
+         }
+        ],
+        "expected": "Error message 'Invalid coupon code' is displayed.",
+        "claim_ids": [
+         "coupon-invalid-refused"
+        ],
+        "category": "edge_case",
+        "source": "spec"
+       },
+       {
+        "id": "save-basket-for-later",
+        "journey": "Save non-empty basket for later",
+        "description": "Shoppers can save a non-empty basket to retrieve it later.",
+        "steps": [
+         {
+          "action": "goto",
+          "locator": "/",
+          "value": null
+         },
+         {
+          "action": "click",
+          "locator": "button:has-text('Add to Basket')",
+          "value": null
+         },
+         {
+          "action": "click",
+          "locator": "a:has-text('Basket')",
+          "value": null
+         },
+         {
+          "action": "click",
+          "locator": "button:has-text('Save for Later')",
+          "value": null
+         },
+         {
+          "action": "assert",
+          "locator": "",
+          "value": "Basket saved"
+         }
+        ],
+        "expected": "Basket is saved and confirmation message is shown.",
+        "claim_ids": [
+         "save-basket-for-later"
+        ],
+        "category": "journey",
+        "source": "spec"
+       },
+       {
+        "id": "header-navigation",
+        "journey": "Follow header links",
+        "description": "Shoppers can navigate the site using header links.",
+        "steps": [
+         {
+          "action": "goto",
+          "locator": "/",
+          "value": null
+         },
+         {
+          "action": "click",
+          "locator": "header a:has-text('Products')",
+          "value": null
+         },
+         {
+          "action": "assert",
+          "locator": "",
+          "value": "Products"
+         },
+         {
+          "action": "click",
+          "locator": "header a:has-text('Basket')",
+          "value": null
+         },
+         {
+          "action": "assert",
+          "locator": "",
+          "value": "Basket"
+         }
+        ],
+        "expected": "Header links navigate to the correct pages.",
+        "claim_ids": [
+         "header-links-functional"
+        ],
+        "category": "journey",
+        "source": "spec"
+       },
+       {
+        "id": "checkout-place-order",
+        "journey": "Check out with full name and email to place order",
+        "description": "Shoppers provide required full name and email to complete checkout and place an order.",
+        "steps": [
+         {
+          "action": "goto",
+          "locator": "/",
+          "value": null
+         },
+         {
+          "action": "click",
+          "locator": "button:has-text('Add to Basket')",
+          "value": null
+         },
+         {
+          "action": "click",
+          "locator": "a:has-text('Basket')",
+          "value": null
+         },
+         {
+          "action": "click",
+          "locator": "button:has-text('Checkout')",
+          "value": null
+         },
+         {
+          "action": "fill",
+          "locator": "input[name='fullName']",
+          "value": "John Doe"
+         },
+         {
+          "action": "fill",
+          "locator": "input[name='email']",
+          "value": "john@example.com"
+         },
+         {
+          "action": "click",
+          "locator": "button:has-text('Place Order')",
+          "value": null
+         },
+         {
+          "action": "assert",
+          "locator": "",
+          "value": "Order placed!"
+         }
+        ],
+        "expected": "Order is placed successfully with confirmation message 'Order placed!'.",
+        "claim_ids": [
+         "checkout-required-fields",
+         "order-placed-confirmation"
+        ],
+        "category": "journey",
+        "source": "spec"
+       },
+       {
+        "id": "checkout-missing-fields",
+        "journey": "Checkout with missing required fields",
+        "description": "Checkout fails if full name or email is missing.",
+        "steps": [
+         {
+          "action": "goto",
+          "locator": "/",
+          "value": null
+         },
+         {
+          "action": "click",
+          "locator": "button:has-text('Add to Basket')",
+          "value": null
+         },
+         {
+          "action": "click",
+          "locator": "a:has-text('Basket')",
+          "value": null
+         },
+         {
+          "action": "click",
+          "locator": "button:has-text('Checkout')",
+          "value": null
+         },
+         {
+          "action": "click",
+          "locator": "button:has-text('Place Order')",
+          "value": null
+         },
+         {
+          "action": "assert",
+          "locator": "",
+          "value": "Full name is required"
+         }
+        ],
+        "expected": "Validation error is shown for missing required fields.",
+        "claim_ids": [
+         "checkout-required-fields"
+        ],
+        "category": "edge_case",
+        "source": "spec"
+       }
+      ],
+      "claims": [
+       {
+        "id": "browse-search-products",
+        "statement": "Shoppers can browse and search products.",
+        "priority": "high",
+        "journey_ids": [
+         "browse-search-products"
+        ]
+       },
+       {
+        "id": "basket-total-quantities",
+        "statement": "Basket total reflects quantities of items added.",
+        "priority": "critical",
+        "journey_ids": [
+         "add-to-basket-quantity-total"
+        ]
+       },
+       {
+        "id": "free-shipping-banner",
+        "statement": "A 'Free shipping unlocked!' banner is displayed in the basket when the total is over $50.",
+        "priority": "high",
+        "journey_ids": [
+         "free-shipping-banner"
+        ]
+       },
+       {
+        "id": "coupon-save10-valid",
+        "statement": "The coupon code SAVE10 is accepted and applies a discount.",
+        "priority": "high",
+        "journey_ids": [
+         "apply-coupon-save10"
+        ]
+       },
+       {
+        "id": "coupon-invalid-refused",
+        "statement": "Unknown coupon codes are refused with an error message.",
+        "priority": "high",
+        "journey_ids": [
+         "apply-coupon-invalid"
+        ]
+       },
+       {
+        "id": "save-basket-for-later",
+        "statement": "A non-empty basket can be saved for later.",
+        "priority": "normal",
+        "journey_ids": [
+         "save-basket-for-later"
+        ]
+       },
+       {
+        "id": "header-links-functional",
+        "statement": "Header links navigate to the correct pages.",
+        "priority": "normal",
+        "journey_ids": [
+         "header-navigation"
+        ]
+       },
+       {
+        "id": "checkout-required-fields",
+        "statement": "Checkout requires a full name and email to place an order.",
+        "priority": "critical",
+        "journey_ids": [
+         "checkout-place-order",
+         "checkout-missing-fields"
+        ]
+       },
+       {
+        "id": "order-placed-confirmation",
+        "statement": "A confirmation message 'Order placed!' is shown after successful checkout.",
+        "priority": "high",
+        "journey_ids": [
+         "checkout-place-order"
+        ]
+       }
+      ],
+      "entities": [
+       {
+        "name": "Product",
+        "description": "A grocery item available for purchase.",
+        "fields": [
+         "id",
+         "name",
+         "price",
+         "description"
+        ]
+       },
+       {
+        "name": "Basket",
+        "description": "A collection of products with quantities selected by the shopper.",
+        "fields": [
+         "id",
+         "items",
+         "total",
+         "coupon_code",
+         "saved"
+        ]
+       },
+       {
+        "name": "Order",
+        "description": "A completed purchase with customer details.",
+        "fields": [
+         "id",
+         "full_name",
+         "email",
+         "items",
+         "total",
+         "status"
+        ]
+       }
+      ],
+      "validation_rules": [
+       {
+        "field": "full_name",
+        "rule": "Required and non-empty",
+        "message": "Full name is required"
+       },
+       {
+        "field": "email",
+        "rule": "Required and valid email format",
+        "message": "Valid email is required"
+       },
+       {
+        "field": "coupon_code",
+        "rule": "Must be a valid coupon code (e.g., SAVE10)",
+        "message": "Invalid coupon code"
+       }
+      ],
+      "auth_requirements": []
+     }
+    }
+   ]
+  },
+  {
+   "purpose": "explorer",
+   "tier": "cheap",
+   "provider": "nvidia_nim",
+   "model": "minimaxai/minimax-m3.1-flash",
+   "seconds": 1.67,
+   "prompt_tokens": 3213,
+   "completion_tokens": 46,
+   "total_tokens": 3259,
+   "answers": [
+    {
+     "key": "553d4cc2386a1d3cf471",
+     "near": "482db139a06dc06d491d",
+     "label": "step 1 on http://localhost/",
+     "answer": {
+      "action": "fill",
+      "element_id": "element-cb1caa5ff5",
+      "target_url": "",
+      "value": "oat",
+      "rationale": "Exercise the product search flow by entering a synthetic product query before submitting it."
+     }
+    }
+   ]
+  },
+  {
+   "purpose": "explorer",
+   "tier": "cheap",
+   "provider": "nvidia_nim",
+   "model": "minimaxai/minimax-m3.1-flash",
+   "seconds": 2.2,
+   "prompt_tokens": 3229,
+   "completion_tokens": 45,
+   "total_tokens": 3274,
+   "answers": [
+    {
+     "key": "5ddceae1da3ca9b3e969",
+     "near": "a0a4cfee4c508dac71ab",
+     "label": "step 2 on http://localhost/",
+     "answer": {
+      "action": "click",
+      "element_id": "element-b878bd60ff",
+      "target_url": "",
+      "value": "",
+      "rationale": "Submit the entered product search term to exercise the browse-search-products journey and reveal search results."
+     }
+    }
+   ]
+  },
+  {
+   "purpose": "explorer",
+   "tier": "cheap",
+   "provider": "nvidia_nim",
+   "model": "minimaxai/minimax-m3.1-flash",
+   "seconds": 6.94,
+   "prompt_tokens": 3054,
+   "completion_tokens": 49,
+   "total_tokens": 3103,
+   "answers": [
+    {
+     "key": "fc7292ae8b4ebe62fa82",
+     "near": "9433c409efa69609e7c9",
+     "label": "step 3 on http://localhost/",
+     "answer": {
+      "action": "click",
+      "element_id": "element-9b18f35a70",
+      "target_url": "",
+      "value": "",
+      "rationale": "Add Oat Milk to the basket to begin verifying quantity-based totals and the free-shipping threshold."
+     }
+    }
+   ]
+  },
+  {
+   "purpose": "explorer",
+   "tier": "cheap",
+   "provider": "groq",
+   "model": "qwen/qwen3.8-27b",
+   "seconds": 24.08,
+   "prompt_tokens": 3226,
+   "completion_tokens": 82,
+   "total_tokens": 3308,
+   "answers": [
+    {
+     "key": "6bf7004cdbbd3246ebc9",
+     "near": "d94e3b464c761ced2351",
+     "label": "step 4 on http://localhost/",
+     "answer": {
+      "action": "fill",
+      "element_id": "element-ee99c4ae91",
+      "target_url": "",
+      "value": "SAVE10",
+      "rationale": "Fill the coupon code field with the valid code SAVE10 to test the apply-coupon-save10 journey."
+     }
+    }
+   ]
+  },
+  {
+   "purpose": "explorer",
+   "tier": "cheap",
+   "provider": "nvidia_nim",
+   "model": "minimaxai/minimax-m3.1-flash",
+   "seconds": 9.8,
+   "prompt_tokens": 3105,
+   "completion_tokens": 48,
+   "total_tokens": 3153,
+   "answers": [
+    {
+     "key": "cf8349759a08307423ec",
+     "near": "dd2c03cd12001e96920d",
+     "label": "step 5 on http://localhost/",
+     "answer": {
+      "action": "click",
+      "element_id": "element-65995fee66",
+      "target_url": "",
+      "value": "",
+      "rationale": "Apply the prefilled valid SAVE10 coupon to exercise the accepted-coupon journey and verify the basket discount."
+     }
+    }
+   ]
+  },
+  {
+   "purpose": "explorer",
+   "tier": "cheap",
+   "provider": "groq",
+   "model": "qwen/qwen3.8-27b",
+   "seconds": 0.7,
+   "prompt_tokens": 3297,
+   "completion_tokens": 73,
+   "total_tokens": 3370,
+   "answers": [
+    {
+     "key": "26c3102a590e7c2c7fbd",
+     "near": "dbedddeb82764b7bf784",
+     "label": "step 6 on http://localhost/",
+     "answer": {
+      "action": "fill",
+      "element_id": "element-e079644dce",
+      "target_url": "",
+      "value": "Jane Doe",
+      "rationale": "Fill the required full name field to progress toward the checkout-place-order journey."
+     }
+    }
+   ]
+  },
+  {
+   "purpose": "explorer",
+   "tier": "cheap",
+   "provider": "nvidia_nim",
+   "model": "minimaxai/minimax-m3.1-flash",
+   "seconds": 8.2,
+   "prompt_tokens": 3147,
+   "completion_tokens": 56,
+   "total_tokens": 3203,
+   "answers": [
+    {
+     "key": "5f8312669f6cca46b4a1",
+     "near": "1c5b2367be7dfbdf0a85",
+     "label": "step 7 on http://localhost/",
+     "answer": {
+      "action": "fill",
+      "element_id": "element-b49fe03fb7",
+      "target_url": "",
+      "value": "jane.doe@example.com",
+      "rationale": "Complete the required checkout email field so the order-placement journey can be exercised after the valid coupon was applied."
+     }
+    }
+   ]
+  },
+  {
+   "purpose": "explorer",
+   "tier": "cheap",
+   "provider": "nvidia_nim",
+   "model": "minimaxai/minimax-m3.1-flash",
+   "seconds": 9.94,
+   "prompt_tokens": 3163,
+   "completion_tokens": 55,
+   "total_tokens": 3218,
+   "answers": [
+    {
+     "key": "32751564659bc15efac3",
+     "near": "2002ece11feeb8b34264",
+     "label": "step 8 on http://localhost/",
+     "answer": {
+      "action": "click",
+      "element_id": "element-1a6b356020",
+      "target_url": "",
+      "value": "",
+      "rationale": "Add the selected bulk quantity of 6 Oat Milk to exercise quantity-based basket totals and exceed the $50 free-shipping threshold."
+     }
+    }
+   ]
+  },
+  {
+   "purpose": "explorer",
+   "tier": "cheap",
+   "provider": "groq",
+   "model": "qwen/qwen3.8-27b",
+   "seconds": 0.72,
+   "prompt_tokens": 3360,
+   "completion_tokens": 82,
+   "total_tokens": 3442,
+   "answers": [
+    {
+     "key": "bdf83d530651065bd150",
+     "near": "f30e617ca65dbdafd175",
+     "label": "step 9 on http://localhost/",
+     "answer": {
+      "action": "click",
+      "element_id": "element-1a100f62c3",
+      "target_url": "",
+      "value": "",
+      "rationale": "Submit the checkout form with the filled full name and email to verify the order is placed, covering the checkout-place-order journey."
+     }
+    }
+   ]
+  },
+  {
+   "purpose": "explorer",
+   "tier": "cheap",
+   "provider": "groq",
+   "model": "qwen/qwen3.8-27b",
+   "seconds": 22.17,
+   "prompt_tokens": 3358,
+   "completion_tokens": 79,
+   "total_tokens": 3437,
+   "answers": [
+    {
+     "key": "d4c6a6013dba95b2fa38",
+     "near": "610fda504eac519ac1b1",
+     "label": "step 10 on http://localhost/",
+     "answer": {
+      "action": "click",
+      "element_id": "element-1a100f62c3",
+      "target_url": "",
+      "value": "",
+      "rationale": "Submitting the checkout form with the filled full name and email exercises the checkout-place-order journey to place an order."
+     }
+    }
+   ]
+  },
+  {
+   "purpose": "explorer",
+   "tier": "cheap",
+   "provider": "nvidia_nim",
+   "model": "minimaxai/minimax-m3.1-flash",
+   "seconds": 13.09,
+   "prompt_tokens": 3172,
+   "completion_tokens": 57,
+   "total_tokens": 3229,
+   "answers": [
+    {
+     "key": "28f932749b242e962532",
+     "near": "fed3c95877e5f51412c3",
+     "label": "step 11 on http://localhost/",
+     "answer": {
+      "action": "click",
+      "element_id": "element-8cc250c80b",
+      "target_url": "",
+      "value": "",
+      "rationale": "Exercise the save-basket-for-later journey with the current non-empty basket, which is a specification-prioritized flow not yet completed."
+     }
+    }
+   ]
+  },
+  {
+   "purpose": "explorer",
+   "tier": "cheap",
+   "provider": "nvidia_nim",
+   "model": "minimaxai/minimax-m3.1-flash",
+   "seconds": 1.5,
+   "prompt_tokens": 3196,
+   "completion_tokens": 46,
+   "total_tokens": 3242,
+   "answers": [
+    {
+     "key": "01cd276a189bff3efefa",
+     "near": "d951b28835e7bdad6300",
+     "label": "step 12 on http://localhost/",
+     "answer": {
+      "action": "click",
+      "element_id": "element-2bb511e201",
+      "target_url": "",
+      "value": "",
+      "rationale": "Follow the Help header link to verify header navigation and explore an unvisited same-origin region."
+     }
+    }
+   ]
+  },
+  {
+   "purpose": "explorer",
+   "tier": "cheap",
+   "provider": "groq",
+   "model": "qwen/qwen3.8-27b",
+   "seconds": 12.8,
+   "prompt_tokens": 1507,
+   "completion_tokens": 67,
+   "total_tokens": 1574,
+   "answers": [
+    {
+     "key": "0185275917ac3e6397c9",
+     "near": "815d7bc4f3c693b457cc",
+     "label": "step 13 on http://localhost/help",
+     "answer": {
+      "action": "goto",
+      "element_id": "",
+      "target_url": "http://localhost:3101/deals",
+      "value": "",
+      "rationale": "Explore the unvisited /deals route to map header navigation and product browsing regions."
+     }
+    }
+   ]
+  },
+  {
+   "purpose": "explorer",
+   "tier": "cheap",
+   "provider": "groq",
+   "model": "qwen/qwen3.8-27b",
+   "seconds": 0.89,
+   "prompt_tokens": 1506,
+   "completion_tokens": 69,
+   "total_tokens": 1575,
+   "answers": [
+    {
+     "key": "e14c67df6ec613fee5d4",
+     "near": "557068661a90bbcb15b9",
+     "label": "step 14 on http://localhost/deals",
+     "answer": {
+      "action": "goto",
+      "element_id": "",
+      "target_url": "http://localhost:3101/products/oat-milk",
+      "value": "",
+      "rationale": "The /deals page is a 404; navigate to a product detail page to exercise the browse-products journey and product entity."
+     }
+    }
+   ]
+  },
+  {
+   "purpose": "explorer",
+   "tier": "cheap",
+   "provider": "nvidia_nim",
+   "model": "minimaxai/minimax-m3.1-flash",
+   "seconds": 24.41,
+   "prompt_tokens": 1563,
+   "completion_tokens": 55,
+   "total_tokens": 1618,
+   "answers": [
+    {
+     "key": "2976785ebb4537f816ee",
+     "near": "5b03fc84916269571eaf",
+     "label": "step 15 on http://localhost/products/oat-milk",
+     "answer": {
+      "action": "goto",
+      "element_id": "",
+      "target_url": "http://localhost:3101/products/sourdough-loaf",
+      "value": "",
+      "rationale": "Visit an unvisited product detail route to expand coverage of the product-browsing journey."
+     }
+    }
+   ]
+  },
+  {
+   "purpose": "explorer",
+   "tier": "cheap",
+   "provider": "groq",
+   "model": "qwen/qwen3.8-27b",
+   "seconds": 0.95,
+   "prompt_tokens": 1530,
+   "completion_tokens": 55,
+   "total_tokens": 1585,
+   "answers": [
+    {
+     "key": "a4bd620e507fd8493f07",
+     "near": "86f74492d8399adf33de",
+     "label": "step 16 on http://localhost/products/sourdough-loaf",
+     "answer": {
+      "action": "goto",
+      "element_id": "",
+      "target_url": "http://localhost:3101/products/cold-brew",
+      "value": "",
+      "rationale": "Visit the remaining unvisited product detail page to complete product browsing coverage."
+     }
+    }
+   ]
+  },
+  {
+   "purpose": "binder",
+   "tier": "cheap",
+   "provider": "nvidia_nim",
+   "model": "minimaxai/minimax-m3.1-flash",
+   "seconds": 3.11,
+   "prompt_tokens": 3268,
+   "completion_tokens": 160,
+   "total_tokens": 3428,
+   "answers": [
+    {
+     "key": "735d867e0cc3bd07b08d",
+     "label": "control for fill \"input[type='search']\"",
+     "answer": "element-cb1caa5ff5"
+    },
+    {
+     "key": "6f63057a9a265ce590f7",
+     "label": "control for press \"input[type='search']\"",
+     "answer": "element-cb1caa5ff5"
+    },
+    {
+     "key": "c590d3ba409d27c94861",
+     "label": "control for click \"a:has-text('Basket')\"",
+     "answer": "element-8cc250c80b"
+    },
+    {
+     "key": "48f16f0ae76b16426d9c",
+     "label": "control for click \"button:has-text('Save for Later')\"",
+     "answer": "element-8cc250c80b"
+    },
+    {
+     "key": "025c601c0f64fadd6ffa",
+     "label": "control for click \"header a:has-text('Products')\"",
+     "answer": "element-8d9388d7e3"
+    },
+    {
+     "key": "6019c240fffa804b2592",
+     "label": "control for click \"header a:has-text('Basket')\"",
+     "answer": "element-0665b6cf90"
+    },
+    {
+     "key": "77f1b0e91980c51c5570",
+     "label": "control for click \"button:has-text('Checkout')\"",
+     "answer": "element-1a100f62c3"
+    },
+    {
+     "key": "a0b1506e83219e1262c2",
+     "label": "control for fill \"input[name='fullName']\"",
+     "answer": "element-e079644dce"
+    },
+    {
+     "key": "054df7c2e44c8742d453",
+     "label": "control for click \"button:has-text('Place Order')\"",
+     "answer": "element-1a100f62c3"
+    }
+   ]
+  },
+  {
+   "purpose": "red team",
+   "tier": "strong_alt",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b",
+   "seconds": 3.27,
+   "prompt_tokens": 4364,
+   "completion_tokens": 1174,
+   "total_tokens": 5538,
+   "answers": [
+    {
+     "key": "b1d01fa98e6c0cc25340",
+     "label": "review of \"Assertion at step 5 was not satisfied within 5000 ms: expected text 'Full name is required' was not \"",
+     "answer": {
+      "verdict": "unclear",
+      "reason": "The test expected a validation message \"Full name is required\" after clicking Submit order, but the assertion failed (text not visible). However, the evidence does not show whether the order was actually placed or blocked, nor does it show any network request for order submission. Absence of the specific error message alone does not prove that the checkout does not require a full name and email, so the evidence is insufficient to confirm a violation.",
+      "cited_evidence": [
+       "Assertion at step 5 was not satisfied within 5000 ms: expected text 'Full name is required' was not visible on the page."
+      ]
+     }
+    },
+    {
+     "key": "26c55610ff47ab3fb846",
+     "label": "review of 'AssertionError: With an empty state, \"Save basket for later\" was accepted: POST http://localhost'",
+     "answer": {
+      "verdict": "violation",
+      "reason": "The application accepted the \"Save basket for later\" action when the basket was empty, sending a POST to /api/saved-baskets that returned HTTP 201, contrary to the claim that the action should be disabled or refused for an empty basket.",
+      "cited_evidence": [
+       "POST http://localhost:3101/api/saved-baskets returned HTTP 201 and no error was shown"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "purpose": "red team",
+   "tier": "strong_alt",
+   "provider": "nvidia_nim",
+   "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+   "seconds": 51.61,
+   "prompt_tokens": 10542,
+   "completion_tokens": 4983,
+   "total_tokens": 15525,
+   "answers": [
+    {
+     "key": "2f60b9374fa63b403443",
+     "label": "review of \"Assertion at step 4 was not satisfied within 5000 ms: expected text 'Total: $9.00' was not visible o\"",
+     "answer": {
+      "verdict": "no_violation",
+      "reason": "The basket total displayed ($54.00) correctly reflects the quantity of Oat Milk (12 × $4.50), so the claim that the total reflects quantities is not violated; the assertion failure was due to an incorrect expected value.",
+      "cited_evidence": [
+       "DOM snapshot: text: \"Oat Milk × 12 $54.00 12\"",
+       "Assertion failure: expected text 'Total: $9.00' was not visible on the page."
+      ]
+     }
+    },
+    {
+     "key": "7d7474f96eed0a6c1f1a",
+     "label": "review of \"Assertion at step 3 was not satisfied within 5000 ms: expected text 'Free shipping unlocked!' was no\"",
+     "answer": {
+      "verdict": "no_violation",
+      "reason": "The basket total is $27.00, which is under the $50 threshold; therefore the absence of the 'Free shipping unlocked!' banner is consistent with the claim that it appears only when total > $50.",
+      "cited_evidence": [
+       "DOM snapshot: text: \"Oat Milk × 6 $27.00 6 i\"",
+       "Assertion failure: expected text 'Free shipping unlocked!' was not visible on the page."
+      ]
+     }
+    },
+    {
+     "key": "560febdec92e54c2d879",
+     "label": "review of \"Assertion at step 4 was not satisfied within 5000 ms: expected text 'Basket saved' was not visible o\"",
+     "answer": {
+      "verdict": "no_violation",
+      "reason": "The saved-basket note updated to 'Saved baskets: 2', confirming the basket was saved for later; the claim that a non-empty basket can be saved is satisfied, and the missing 'Basket saved' text is not part of the claim.",
+      "cited_evidence": [
+       "DOM snapshot: text: \"Saved baskets: 2\"",
+       "Assertion failure: expected text 'Basket saved' was not visible on the page."
+      ]
+     }
+    },
+    {
+     "key": "46d937cb1fc1338d5e0a",
+     "label": "review of \"Assertion at step 2 was not satisfied within 5000 ms: expected text 'Products' was not visible on th\"",
+     "answer": {
+      "verdict": "violation",
+      "reason": "Clicking the 'Shop' header link did not result in a page showing 'Products'; the DOM snapshot still displays the home page, directly contradicting the claim that header links navigate to the correct pages.",
+      "cited_evidence": [
+       "Assertion failure: expected text 'Products' was not visible on the page.",
+       "DOM snapshot after step 2: home page still showing, no Products text"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

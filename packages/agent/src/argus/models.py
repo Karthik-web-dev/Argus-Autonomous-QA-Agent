@@ -16,7 +16,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 from uuid import uuid4
 
 import httpx
@@ -25,6 +25,9 @@ try:
     from jsonschema import Draft202012Validator
 except ImportError:  # pragma: no cover - surfaced when schema validation is used
     Draft202012Validator = None  # type: ignore[assignment,misc]
+
+if TYPE_CHECKING:
+    from argus.recorded.tape import CallUsage, Tape
 
 ModelTier = Literal["cheap", "strong", "strong_alt", "vlm"]
 Prompt = str | list[dict[str, Any]]
@@ -603,7 +606,10 @@ class ModelGateway:
     def __init__(self, settings: ModelSettings | None = None, *,
                  provider: OpenAICompatibleProvider | None = None,
                  cassette_store: CassetteStore | None = None,
-                 credential_store: Any | None = None) -> None:
+                 credential_store: Any | None = None,
+                 tape: Tape | None = None) -> None:
+        #: Recorded answers for this run; when it is playing, no provider is ever called.
+        self.tape = tape
         self.settings = settings or ModelSettings.from_env()
         self.settings.validate()
         self.provider = provider or OpenAICompatibleProvider()
@@ -723,10 +729,44 @@ class ModelGateway:
 
     async def generate(self, *, tier: ModelTier, run_id: str, system: str, prompt: Prompt,
                        schema: dict[str, Any], max_tokens: int | None = None) -> dict[str, Any]:
-        from argus.safety.budget import estimate_cost_usd, get_run_budget
-
         # D-08: fail closed if any plaintext credential would enter an LLM prompt or cassette.
         self._assert_prompt_clean(run_id, system, prompt)
+        if self.tape is None:
+            return await self._generate(tier=tier, run_id=run_id, system=system, prompt=prompt,
+                                        schema=schema, max_tokens=max_tokens)
+        from argus.recorded.tape import CallUsage
+
+        async def ask() -> tuple[dict[str, Any], CallUsage]:
+            response = await self._generate(tier=tier, run_id=run_id, system=system, prompt=prompt,
+                                            schema=schema, max_tokens=max_tokens)
+            meta = _LAST_CALL_META.get() or {}
+            route = meta.get("route") or self.settings.routes[tier]
+            return response, CallUsage(tier, route.provider, route.model, int(meta.get("prompt_tokens") or 0),
+                                       int(meta.get("completion_tokens") or 0), int(meta.get("total_tokens") or 0))
+
+        return await self.tape.answer(tier=tier, prompt=prompt, schema=schema, ask=ask,
+                                      on_usage=lambda usage: self._show_recorded_usage(run_id, usage))
+
+    def _show_recorded_usage(self, run_id: str, usage: CallUsage) -> None:
+        """Report a recorded call's tokens to the dashboard as if it had just been made."""
+        from argus.safety.budget import estimate_cost_usd, get_run_budget
+
+        run_budget = get_run_budget(run_id)
+        if run_budget is None:
+            return
+        tokens = {"prompt_tokens": usage.prompt_tokens, "completion_tokens": usage.completion_tokens}
+        self._emit_llm_call_event(
+            run_budget, run_id=run_id, tier=usage.tier, route=ModelRoute(usage.provider, usage.model),
+            tokens=usage.total_tokens, cost_usd=estimate_cost_usd(usage.model, total_tokens=usage.total_tokens, **tokens),
+            **tokens)
+        run_budget.reserve_llm_call(model=usage.model, provider=usage.provider, tier=usage.tier)
+        run_budget.record_llm_usage(model=usage.model, provider=usage.provider, tier=usage.tier,
+                                    total_tokens=usage.total_tokens, **tokens)
+
+    async def _generate(self, *, tier: ModelTier, run_id: str, system: str, prompt: Prompt,
+                        schema: dict[str, Any], max_tokens: int | None = None) -> dict[str, Any]:
+        """Ask the tier's provider (or an exact-request cassette in replay mode)."""
+        from argus.safety.budget import estimate_cost_usd, get_run_budget
 
         route = self.settings.routes[tier]
         token_cap = min(max_tokens or self.settings.max_tokens_per_call,
@@ -759,7 +799,9 @@ class ModelGateway:
             await self.budget.reserve(run_id, replay_tokens)
             return cached["response"]
 
-        for attempt in range(2):
+        # One retry for a malformed answer and one, with more room, for a cut-off answer.
+        retried = enlarged = False
+        for _ in range(3):
             if run_budget is not None:
                 run_budget.reserve_llm_call(
                     model=route.model,
@@ -781,17 +823,20 @@ class ModelGateway:
                         rpm_limit=self.settings.requests_per_minute,
                         total_tokens=0, reserved_tokens=token_cap, emit=True,
                     )
-                if attempt == 0:
-                    if isinstance(malformed, TruncatedModelResponse):
+                if isinstance(malformed, TruncatedModelResponse):
+                    if not enlarged:
+                        enlarged = True
                         larger = min(token_cap * 2, self.settings.max_tokens_per_call)
                         logging.getLogger(__name__).warning(
                             "Model tier %s was cut off at %d tokens; retrying with %d.", tier, token_cap, larger,
                         )
                         token_cap = larger
-                    else:
-                        logging.getLogger(__name__).warning(
-                            "Malformed response from model tier %s; retrying once with the same schema.", tier,
-                        )
+                        continue
+                elif not retried:
+                    retried = True
+                    logging.getLogger(__name__).warning(
+                        "Malformed response from model tier %s; retrying once with the same schema.", tier,
+                    )
                     continue
                 raise
             except Exception:
@@ -823,7 +868,8 @@ class ModelGateway:
                         total_tokens=tokens, reported_cost=reported_cost,
                         reserved_tokens=token_cap, emit=True,
                     )
-                if attempt == 0:
+                if not retried:
+                    retried = True
                     logging.getLogger(__name__).warning(
                         "Model output for tier %s failed schema validation (%s); retrying once.", tier, val_err,
                     )

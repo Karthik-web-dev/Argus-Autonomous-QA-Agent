@@ -96,8 +96,9 @@ class RunService:
         self.screencasts: dict[str, ScreencastHub] = {}
 
     def start(
-        self, request: CreateRunRequest, mode: Literal["real", "fixture"]
+        self, request: CreateRunRequest, mode: Literal["real", "fixture"], recording: str | None = None
     ) -> dict[str, str]:
+        """``recording``: the app whose recorded model answers the run uses instead of an API."""
         run_id = uuid4().hex
         RunArtifactLayout(self.store.runs_root, run_id).initialize()
         self.store.create(run_id, str(request.url), request.spec)
@@ -118,7 +119,8 @@ class RunService:
             event_loop.call_soon_threadsafe(hub.publish_clip, clip)
 
         task = asyncio.create_task(
-            self._execute(run_id, request, mode, publish_frame, publish_action, publish_replay, publish_clip)
+            self._execute(run_id, request, mode, publish_frame, publish_action, publish_replay, publish_clip,
+                          recording)
         )
         self._tasks[run_id] = task
         task.add_done_callback(lambda _task: self._tasks.pop(run_id, None))
@@ -140,6 +142,7 @@ class RunService:
         publish_action: Callable[[dict[str, Any]], None],
         publish_replay: Callable[[dict[str, Any]], None] | None = None,
         publish_clip: Callable[[dict[str, Any]], None] | None = None,
+        recording: str | None = None,
     ) -> None:
         self.store.update(run_id, status="running")
         try:
@@ -155,6 +158,12 @@ class RunService:
                 target_url = str(request.url)
                 layout = RunArtifactLayout(self.store.runs_root, run_id)
                 logger.info("Starting live run %s against %s", run_id, target_url)
+
+                def run_recorded() -> None:
+                    from argus.recorded.runs import get_app, load_tape, use_tape
+
+                    with use_tape(run_id, load_tape(recording), get_app(recording), layout):
+                        run_graph()
 
                 def run_graph() -> None:
                     components = build_live_components(
@@ -176,7 +185,7 @@ class RunService:
                     )
 
                 await asyncio.to_thread(
-                    run_graph,
+                    run_recorded if recording else run_graph,
                 )
             self.store.update(run_id, status="completed")
         except RunCancelled:
@@ -213,8 +222,12 @@ run_service = RunService(settings.artifact_dir)
 
 
 def _public_run(row: dict[str, Any]) -> dict[str, Any]:
+    from argus.recorded.runs import recorded_marker
+
     run_id = row["run_id"]
     return {
+        # Set when the run's model answers came from a recording.
+        "recorded": recorded_marker(run_service.store.runs_root / run_id),
         "run_id": run_id,
         "target_url": row["target_url"],
         "spec": row["spec"],
@@ -282,6 +295,30 @@ async def create_run(
 ) -> dict[str, str]:
     _validate_target(request)
     return run_service.start(request, mode)
+
+
+@app.get("/replays", dependencies=[Depends(require_api_token)])
+async def list_recorded_runs() -> dict[str, Any]:
+    """The apps with recorded model answers, and whether each can be played now."""
+    from argus.recorded.runs import list_recordings
+
+    return {"items": await asyncio.to_thread(list_recordings)}
+
+
+@app.post("/replays/{name}/runs", status_code=202, dependencies=[Depends(require_api_token)])
+async def play_recorded_run(name: str) -> dict[str, str]:
+    """Start a full run on one of our apps with recorded model answers: no keys, no internet."""
+    from argus.recorded.runs import RecordedRunError, get_app, load_tape, start_problem
+
+    try:
+        target, tape = get_app(name), load_tape(name)
+    except RecordedRunError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    problem = await asyncio.to_thread(start_problem, target, tape.header)
+    if problem:
+        raise HTTPException(status_code=409, detail=f"{problem} Start it with: {target.start_command}")
+    started = run_service.start(CreateRunRequest(url=target.url, spec=target.spec), "real", name)
+    return {**started, "target_url": target.url, "spec": target.spec}
 
 
 @app.get("/runs", dependencies=[Depends(require_api_token)])
@@ -356,7 +393,7 @@ async def get_report_pdf(run_id: str) -> FileResponse:
     """Serve the run's bug report PDF, re-rendered so it uses the current layout."""
     run_dir, _ = await _refresh_reports(run_id)
     return FileResponse(run_dir / "reports" / "bug_report.pdf", media_type="application/pdf",
-                        filename=f"argus-bug-report-{run_id[:8]}.pdf")
+                        filename=f"omniagent-bug-report-{run_id[:8]}.pdf")
 
 
 @app.get("/runs/{run_id}/bundle.zip", dependencies=[Depends(require_api_token)])
