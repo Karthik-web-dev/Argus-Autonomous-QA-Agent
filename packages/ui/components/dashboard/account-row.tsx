@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useBuildAnimation } from "@/lib/crew/preference";
+import { THEMES, useTheme } from "@/lib/theme";
+import { transitionName } from "@/lib/theme-transitions";
 
 /** Stands in until there are accounts: replace with the signed-in user's details. */
 const PLACEHOLDER = { name: "Guest", detail: "Not signed in" };
@@ -8,6 +10,8 @@ const PLACEHOLDER = { name: "Guest", detail: "Not signed in" };
 export function AccountRow() {
   const { on, toggle } = useBuildAnimation();
   const [open, setOpen] = useState(false);
+  const [themesOpen, setThemesOpen] = useState(false);
+  const { theme, setTheme } = useTheme();
   const rowRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -37,6 +41,18 @@ export function AccountRow() {
       {open && (
         <div id="account-menu" className="account-menu">
           <button type="button" className="account-switch" role="switch" aria-checked={on} onClick={toggle}><span>Animation</span><i /></button>
+          <button type="button" className="account-theme-toggle" aria-expanded={themesOpen} onClick={() => setThemesOpen((v) => !v)}>
+            <span>Theme</span><em><b style={{ background: theme.accent }} />{theme.name}</em>
+          </button>
+          {themesOpen && (
+            <div className="theme-grid" role="radiogroup" aria-label="Theme">
+              {THEMES.map((t, i) => (
+                <button key={t.id} type="button" role="radio" aria-checked={t.id === theme.id} title={`${t.name} · ${transitionName(i)}`} aria-label={t.name}
+                  className="theme-swatch" style={{ background: `linear-gradient(135deg, ${t.bg} 0 45%, ${t.accent} 45% 70%, ${t.bug} 70% 85%, ${t.info} 85%)` }}
+                  onClick={(e) => setTheme(t.id, { x: e.clientX, y: e.clientY })} />
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>
