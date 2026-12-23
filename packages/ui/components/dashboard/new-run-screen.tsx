@@ -1,15 +1,30 @@
-import type { FormEvent } from "react";
-import type { RunMode } from "@/lib/use-run-session";
+import { useEffect, useState, type FormEvent } from "react";
+import { apiFetch } from "@/lib/api";
+import type { BrowserEngine, RunMode } from "@/lib/use-run-session";
 
 export interface RunDraft {
   url: string;
   spec: string;
   mode: RunMode;
+  browser: BrowserEngine;
+}
+
+interface BrowserOptionInfo {
+  id: BrowserEngine;
+  label: string;
+  available: boolean;
+  cdp_url?: string | null;
+  error?: string | null;
 }
 
 const MODES: { id: RunMode; label: string; hint: string }[] = [
   { id: "real", label: "Live run", hint: "Tests the URL above in a real browser" },
   { id: "fixture", label: "Sample run", hint: "Instant, uses saved results, no model needed" },
+];
+
+const BROWSERS: { id: BrowserEngine; label: string; hint: string }[] = [
+  { id: "chromium", label: "Chromium", hint: "Full Playwright parity, default" },
+  { id: "obscura", label: "Obscura", hint: "Lightweight Rust browser connected over CDP" },
 ];
 
 export function NewRunScreen({ draft, onChange, starting, error, onSubmit }: {
@@ -19,6 +34,20 @@ export function NewRunScreen({ draft, onChange, starting, error, onSubmit }: {
   error: string;
   onSubmit: () => void;
 }) {
+  const [obscuraStatus, setObscuraStatus] = useState<BrowserOptionInfo | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch("/browsers")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { items?: BrowserOptionInfo[] } | null) => {
+        if (cancelled || !data?.items) return;
+        setObscuraStatus(data.items.find((item) => item.id === "obscura") ?? null);
+      })
+      .catch(() => { /* leave status unknown if API is unreachable */ });
+    return () => { cancelled = true; };
+  }, []);
+
   function submit(event: FormEvent) {
     event.preventDefault();
     onSubmit();
@@ -48,6 +77,35 @@ export function NewRunScreen({ draft, onChange, starting, error, onSubmit }: {
             </label>
           ))}
         </fieldset>
+
+        {draft.mode === "real" && (
+          <fieldset>
+            <legend>Browser engine</legend>
+            {BROWSERS.map((engine) => {
+              const unavailable = engine.id === "obscura" && obscuraStatus !== null && !obscuraStatus.available;
+              const hint = engine.id === "obscura" && obscuraStatus !== null
+                ? obscuraStatus.available
+                  ? `Connected via ${obscuraStatus.cdp_url ?? "CDP"}`
+                  : `Not reachable at ${obscuraStatus.cdp_url ?? "CDP"} — start "obscura serve"`
+                : engine.hint;
+              return (
+                <label key={engine.id} className="mode-option">
+                  <input
+                    type="radio"
+                    name="run-browser"
+                    value={engine.id}
+                    checked={draft.browser === engine.id}
+                    onChange={() => onChange({ ...draft, browser: engine.id })}
+                  />
+                  <span>
+                    <strong>{engine.label}{unavailable ? " (offline)" : ""}</strong>
+                    <small>{hint}</small>
+                  </span>
+                </label>
+              );
+            })}
+          </fieldset>
+        )}
 
         <button type="submit" className="btn btn-primary" disabled={starting}>{starting ? "Starting…" : "Start run"}</button>
       </form>

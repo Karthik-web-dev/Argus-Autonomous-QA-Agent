@@ -70,7 +70,7 @@ class LiveSpecParser:
 
             from playwright.async_api import Error as PlaywrightError
 
-            from argus.browser.session import BrowserSessionFactory
+            from argus.browser.session import BrowserSessionFactory, get_run_browser
 
             factory = BrowserSessionFactory(artifact_dir=self.layout.artifacts_dir)
             session = None
@@ -78,7 +78,7 @@ class LiveSpecParser:
             try:
                 try:
                     await factory.start()
-                    session, cdp_session = await factory.new_context("chromium")
+                    session, cdp_session = await factory.new_context(get_run_browser(self.run_id))
                     if cdp_session is not None:
                         capture = CdpScreencastCapture(
                             cdp_session, self.on_screencast_frame, page=session.page,
@@ -323,7 +323,11 @@ class LiveTester:
     def _run(self, test_cases: Sequence[TestCase], target_url: str, *, concurrency: int,
              worker_id: int | None) -> list[TestResult]:
         from argus.agents.tester import BROWSER_LOST, execute_case
-        from argus.browser.session import BrowserSessionFactory, BrowserUnresponsive
+        from argus.browser.session import (
+            BrowserSessionFactory,
+            BrowserUnresponsive,
+            get_run_browser,
+        )
         from argus.config import settings
         from argus.oracles import Execution, evaluate
         from argus.reporter.outcome import explain
@@ -356,7 +360,7 @@ class LiveTester:
                 foreground = self._claim_viewer(case.id, worker_id)
                 try:
                     session, cdp_session = await factory.new_context(
-                        settings.browser,
+                        get_run_browser(self.layout.run_dir.name),
                         record={"trace": True},
                         artifact_id="case-" + re.sub(r"[^A-Za-z0-9._-]", "_", case.id)[:100],
                     )
@@ -506,7 +510,11 @@ class LiveGate:
         symptoms share one set of replays; every finding still gets a result.
         """
         from argus.agents.tester import browser_lost, execute_case
-        from argus.browser.session import BrowserSessionFactory, BrowserUnresponsive
+        from argus.browser.session import (
+            BrowserSessionFactory,
+            BrowserUnresponsive,
+            get_run_browser,
+        )
         from argus.cancellation import is_cancelled
         from argus.config import settings
         from argus.oracles import Execution, evaluate
@@ -543,7 +551,7 @@ class LiveGate:
                                 break
                             try:
                                 session, _ = await factory.new_context(
-                                    settings.browser,
+                                    get_run_browser(self.layout.run_dir.name),
                                     artifact_id=f"gate-{representative.id[:32]}-{attempt + 1}",
                                 )
                             except BrowserUnresponsive:

@@ -31,7 +31,7 @@ function useNow(active: boolean): number {
 export function Workspace() {
   const session = useRunSession();
   const { screen, setScreen, run, status, stream, busy } = session;
-  const [draft, setDraft] = useState<RunDraft>({ url: "", spec: "", mode: "real" });
+  const [draft, setDraft] = useState<RunDraft>({ url: "", spec: "", mode: "real", browser: "chromium" });
   const [deleting, setDeleting] = useState<RunSummary | null>(null);
   const [choosing, setChoosing] = useState(false);
   const onRun = run !== null && (screen === "live" || screen === "report");
@@ -104,7 +104,7 @@ export function Workspace() {
           <BuildCrew key={`${screen}-${onRun ? run.run_id : ""}`}>
             {screen === "home" && <HomeScreen session={session} onNew={() => setScreen("new")} onDelete={setDeleting} />}
             {screen === "new" && <NewRunScreen draft={draft} onChange={setDraft} starting={busy.starting} error={session.error}
-              onSubmit={() => void session.start(draft.url, draft.spec, draft.mode)} />}
+              onSubmit={() => void session.start(draft.url, draft.spec, draft.mode, draft.browser)} />}
             {screen === "live" && run && <LiveRunScreen key={run.run_id} session={session} run={run} now={now} />}
             {screen === "report" && run && <ReportScreen key={run.run_id} session={session} run={run} elapsed={elapsed} />}
           </BuildCrew>
