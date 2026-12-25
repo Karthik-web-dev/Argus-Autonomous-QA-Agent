@@ -21,7 +21,7 @@ from playwright.async_api import Error as PlaywrightError
 from argus.agents.explorer import explore
 from argus.agents.tester import execute_case
 from argus.browser.screencast import CdpScreencastCapture
-from argus.browser.session import BrowserSessionFactory
+from argus.browser.session import BrowserSessionFactory, get_run_browser
 from argus.config import settings
 from argus.models import ModelGateway
 from argus.oracles import Execution
@@ -50,7 +50,8 @@ async def run_qa(target_url: str, spec: str, journeys: list[TestCase] | None = N
                                  correlation_id=run_id, type="run_started",
                                  payload={"target_url": target_url, "spec": spec}))
     async with BrowserSessionFactory(artifact_dir=layout.artifacts_dir) as browser_factory:
-        exploration_session, cdp_session = await browser_factory.new_context(settings.browser)
+        browser_type = get_run_browser(run_id)
+        exploration_session, cdp_session = await browser_factory.new_context(browser_type)
         page = exploration_session.page
         capture = None
         if on_screencast_frame is not None and cdp_session is not None:
@@ -138,7 +139,7 @@ async def run_qa(target_url: str, spec: str, journeys: list[TestCase] | None = N
                 verdict = "INCONCLUSIVE"
             else:
                 case_session, case_cdp = await browser_factory.new_context(
-                    settings.browser,
+                    browser_type,
                     record={"trace": True, "video": record_video},
                     artifact_id="case-" + uuid4().hex[:24],
                 )

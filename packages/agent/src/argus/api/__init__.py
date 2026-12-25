@@ -31,6 +31,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from argus.api.screencast import ScreencastHub
+from argus.browser.session import obscura_health, release_run_browser, set_run_browser
 from argus.cancellation import RunCancelled
 from argus.cancellation import cancel as cancel_run_flag
 from argus.cancellation import clear as clear_cancellation
@@ -156,6 +157,8 @@ class RunService:
                 )
             else:
                 target_url = str(request.url)
+                if request.browser is not None:
+                    set_run_browser(run_id, request.browser)
                 layout = RunArtifactLayout(self.store.runs_root, run_id)
                 logger.info("Starting live run %s against %s", run_id, target_url)
 
@@ -215,6 +218,7 @@ class RunService:
             release_run_guard(run_id)
             release_run_budget(run_id)
             release_run_credentials(run_id)
+            release_run_browser(run_id)
             self.screencasts[run_id].close()
 
 
@@ -278,6 +282,31 @@ def _validate_target(request: CreateRunRequest) -> None:
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok", "service": "argus-agent"}
+
+
+@app.get("/browsers")
+async def list_browsers() -> dict[str, Any]:
+    """Available browser engines and whether the optional Obscura CDP server is reachable."""
+    obscura = await asyncio.to_thread(obscura_health)
+    return {
+        "default": settings.browser if settings.browser in {"chromium", "obscura"} else "chromium",
+        "items": [
+            {
+                "id": "chromium",
+                "label": "Chromium",
+                "available": True,
+                "cdp_url": None,
+                "error": None,
+            },
+            {
+                "id": "obscura",
+                "label": "Obscura",
+                "available": obscura["reachable"],
+                "cdp_url": obscura["cdp_url"],
+                "error": obscura["error"],
+            },
+        ],
+    }
 
 
 @app.get("/v1/models")

@@ -5,6 +5,7 @@ import { useRunEvents, type RunEventStream } from "@/lib/use-run-events";
 
 export type Screen = "home" | "new" | "live" | "report";
 export type RunMode = "real" | "fixture";
+export type BrowserEngine = "chromium" | "obscura";
 export type DownloadKind = "pdf" | "zip";
 
 /** A readable message; fetch reports an unreachable API only as "Failed to fetch". */
@@ -29,7 +30,7 @@ export interface RunSession {
   error: string;
   clearError: () => void;
   busy: { starting: boolean; stopping: boolean; deleting: boolean; downloading: DownloadKind | null };
-  start: (url: string, spec: string, mode: RunMode) => Promise<void>;
+  start: (url: string, spec: string, mode: RunMode, browser?: BrowserEngine) => Promise<void>;
   /** Start a run from recorded model answers; resolves to what went wrong, or null. */
   play: (name: string) => Promise<string | null>;
   open: (run: RunSummary) => Promise<void>;
@@ -110,11 +111,11 @@ export function useRunSession(): RunSession {
     setError("");
   };
 
-  async function start(url: string, spec: string, mode: RunMode) {
+  async function start(url: string, spec: string, mode: RunMode, browser: BrowserEngine = "chromium") {
     setError("");
     setStarting(true);
     try {
-      const response = await apiFetch(`/runs?mode=${mode}`, { method: "POST", body: JSON.stringify({ url, spec }) });
+      const response = await apiFetch(`/runs?mode=${mode}`, { method: "POST", body: JSON.stringify({ url, spec, browser }) });
       const data = (await response.json()) as { run_id?: string; detail?: unknown };
       if (!response.ok || !data.run_id) throw new Error(typeof data.detail === "string" ? data.detail : `The run could not start (${response.status}).`);
       const created: RunSummary = { run_id: data.run_id, target_url: url, spec, status: "queued", created_at: new Date().toISOString() };

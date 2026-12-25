@@ -26,6 +26,7 @@ class Settings:
         if domain.strip()
     )
     browser: str = os.getenv("ARGUS_BROWSER", "chromium")
+    obscura_cdp_url: str = os.getenv("ARGUS_OBSCURA_CDP_URL", "http://127.0.0.1:9222")
     # Live-run budget: keeps a demo run to a few minutes instead of hundreds of cases.
     playbook_max_cases: int = int(os.getenv("ARGUS_PLAYBOOK_MAX_CASES", "100"))
     playbook_max_targets_per_check: int = int(os.getenv("ARGUS_PLAYBOOK_MAX_TARGETS_PER_CHECK", "2"))

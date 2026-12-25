@@ -261,6 +261,7 @@ export interface QAState {
 export interface CreateRunRequest {
   "url": string;
   "spec": string;
+  "browser"?: "chromium" | "obscura" | null;
 }
 
 export interface RunMetrics {

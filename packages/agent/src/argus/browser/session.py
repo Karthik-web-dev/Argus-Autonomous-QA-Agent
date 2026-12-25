@@ -2,7 +2,11 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
+import threading
+import urllib.error
+import urllib.request
 import uuid
 from collections.abc import Awaitable
 from dataclasses import dataclass, field
@@ -22,7 +26,8 @@ from playwright.async_api import Error as PlaywrightError
 
 from argus.recorded.tape import is_offline_path
 
-BrowserTypeName = Literal["chromium", "firefox", "webkit"]
+BrowserTypeName = Literal["chromium", "firefox", "webkit", "obscura"]
+SUPPORTED_BROWSER_TYPES: tuple[BrowserTypeName, ...] = ("chromium", "firefox", "webkit", "obscura")
 DEFAULT_VIEWPORT = {"width": 1280, "height": 720}
 _MUTATION_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _MAX_KEPT_BODY = 4096
@@ -31,6 +36,65 @@ _OPEN_SECONDS = 60.0
 _CLOSE_SECONDS = 15.0
 # Chromium flag: every address except this computer fails as if there were no internet.
 _LOCAL_ONLY = "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1"
+
+_RUN_BROWSERS_LOCK = threading.Lock()
+_RUN_BROWSERS: dict[str, BrowserTypeName] = {}
+
+
+def set_run_browser(run_id: str, browser_type: str) -> None:
+    """Bind a browser engine choice to ``run_id`` for all phases of that run."""
+    normalized = browser_type.strip().lower()
+    if normalized not in SUPPORTED_BROWSER_TYPES:
+        raise ValueError(f"Unsupported browser type: {browser_type}")
+    with _RUN_BROWSERS_LOCK:
+        _RUN_BROWSERS[run_id] = normalized  # type: ignore[assignment]
+
+
+def get_run_browser(run_id: str | None) -> BrowserTypeName:
+    """Return the browser engine selected for ``run_id``, else ``settings.browser``."""
+    if run_id is not None:
+        with _RUN_BROWSERS_LOCK:
+            chosen = _RUN_BROWSERS.get(run_id)
+        if chosen is not None:
+            return chosen
+    from argus.config import settings
+
+    configured = settings.browser.strip().lower()
+    if configured in SUPPORTED_BROWSER_TYPES:
+        return configured  # type: ignore[return-value]
+    return "chromium"
+
+
+def release_run_browser(run_id: str) -> None:
+    with _RUN_BROWSERS_LOCK:
+        _RUN_BROWSERS.pop(run_id, None)
+
+
+def obscura_health(cdp_url: str | None = None, *, timeout: float = 0.6) -> dict[str, Any]:
+    """Check whether an Obscura CDP endpoint is reachable via ``/json/version``."""
+    from argus.config import settings
+
+    raw_url = (cdp_url or settings.obscura_cdp_url).strip().rstrip("/")
+    probe_base = raw_url
+    if probe_base.startswith("ws://"):
+        probe_base = "http://" + probe_base.removeprefix("ws://")
+    elif probe_base.startswith("wss://"):
+        probe_base = "https://" + probe_base.removeprefix("wss://")
+    version_url = f"{probe_base}/json/version"
+    try:
+        with urllib.request.urlopen(version_url, timeout=timeout) as response:
+            status = getattr(response, "status", 200)
+            body = response.read(512).decode("utf-8", errors="ignore")
+        if 200 <= status < 400:
+            try:
+                data = json.loads(body) if body else {}
+                browser_name = data.get("Browser") if isinstance(data, dict) else None
+            except json.JSONDecodeError:
+                browser_name = None
+            return {"reachable": True, "cdp_url": raw_url, "browser": browser_name, "error": None}
+        return {"reachable": False, "cdp_url": raw_url, "browser": None, "error": f"HTTP {status}"}
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+        return {"reachable": False, "cdp_url": raw_url, "browser": None, "error": str(exc)}
 
 
 class BrowserUnresponsive(RuntimeError):
@@ -199,7 +263,7 @@ class BrowserSessionFactory:
         scripts. Keep these script-only: DOM and style injection are not exposed
         through the factory API.
         """
-        if browser_type not in ("chromium", "firefox", "webkit"):
+        if browser_type not in SUPPORTED_BROWSER_TYPES:
             raise ValueError(f"Unsupported browser type: {browser_type}")
         options = RecordingOptions.from_value(record)
         scripts = init_scripts or []
@@ -274,6 +338,11 @@ class BrowserSessionFactory:
             context.on("page", lambda new_page: self._attach_listeners(session, new_page))
             if browser_type == "chromium":
                 session.cdp_session = await context.new_cdp_session(page)
+            elif browser_type == "obscura":
+                try:
+                    session.cdp_session = await context.new_cdp_session(page)
+                except PlaywrightError:
+                    session.cdp_session = None
             self._sessions.append(session)
             return session, session.cdp_session
         except BaseException:
@@ -295,12 +364,17 @@ class BrowserSessionFactory:
             browser = self._browsers.get(browser_type)
             if browser is None or not browser.is_connected():
                 assert self._playwright is not None
-                engine = getattr(self._playwright, browser_type)
-                options: dict[str, Any] = {"headless": self.headless}
-                if browser_type == "chromium" and is_offline_path(self.artifact_dir):
-                    # A recorded run must behave the same with and without internet.
-                    options["args"] = [_LOCAL_ONLY]
-                browser = await engine.launch(**options)
+                if browser_type == "obscura":
+                    from argus.config import settings
+
+                    browser = await self._playwright.chromium.connect_over_cdp(settings.obscura_cdp_url)
+                else:
+                    engine = getattr(self._playwright, browser_type)
+                    options: dict[str, Any] = {"headless": self.headless}
+                    if browser_type == "chromium" and is_offline_path(self.artifact_dir):
+                        # A recorded run must behave the same with and without internet.
+                        options["args"] = [_LOCAL_ONLY]
+                    browser = await engine.launch(**options)
                 self._browsers[browser_type] = browser
         return browser
 

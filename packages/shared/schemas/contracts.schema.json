@@ -1781,6 +1781,22 @@
           "minLength": 1,
           "title": "Spec",
           "type": "string"
+        },
+        "browser": {
+          "anyOf": [
+            {
+              "enum": [
+                "chromium",
+                "obscura"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Browser"
         }
       },
       "required": [

@@ -325,6 +325,7 @@ class QAState(ContractModel):
 class CreateRunRequest(ContractModel):
     url: HttpUrl
     spec: str = Field(min_length=1)
+    browser: Literal["chromium", "obscura"] | None = None
 
 
 class RunMetrics(ContractModel):
